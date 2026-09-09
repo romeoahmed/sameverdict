@@ -1,0 +1,45 @@
+{
+  "created_at": "2026-09-09T03:26:59.054763+00:00",
+  "protocol": "local-residual-v2-exploration",
+  "extended": true,
+  "datasets": [
+    "local_noise",
+    "uniform_noise",
+    "moons",
+    "digits",
+    "covertype",
+    "spambase",
+    "banknote"
+  ],
+  "models": ["logistic", "mlp"],
+  "seeds": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  "python": "3.14.7",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "versions": {
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.0",
+    "matplotlib": "3.11.1",
+    "threadpoolctl": "3.6.0",
+    "knowwhen": "0.1.0"
+  },
+  "neighbors": [10, 25, 50],
+  "strengths": [0.0, 0.25, 0.5, 0.75, 1.0],
+  "source_sha256": {
+    "__init__.py": "69811fa67c6f0ff1cdfa1a749f45e6b6c953afab5e36b78eb2c2d649563d1f68",
+    "cli.py": "1ea8fd9a6b17e240e03ea7246c137698557da9af29978700e27f80a7ab0177d5",
+    "data.py": "5492d03f19d0edf81822101864a661afb62109dfe49bbb5d8f680a23d0685df8",
+    "diagnostics.py": "445b795b4fce3b15a33849cdc9e17c453ee8059c64e82c798151a1df89f80db8",
+    "evidence.py": "26b0b6ce1abc281743490a2ac5774eda082f9a1dd8cf1211e7b4c6d904ca75ed",
+    "experiment.py": "56de79087367e9a937d50e27d220810ed80430c759c4a2c16ad36ca1b216e39d",
+    "metrics.py": "be0ae091bdeea9d2ed226d60734517d1baf94163f07bda3eaf7310e14915d304",
+    "report.py": "cc469186d02625f0035819126b2836fd5d392da0f123ae46e5cff7e820074c92",
+    "scores.py": "b10f49bf5f53fc1047205e9a5272a85115e91e51067426f9baaf73e1c3876357"
+  },
+  "configuration_sha256": {
+    "pyproject.toml": "8c6ba883f782178a55e85aaf5bc7b3506ffaa01bc485e84692c3c826fa282a94",
+    "uv.lock": "d9c9112470923f3fbe0a26fd6c8760fe05ab2b9cd3582e1e7b74b42244616b82",
+    "pytest.toml": "0de4cfaa533c0316bf24e963ddcfe79e93e9ed720f01b5cbeea91f3dbfefe7c7",
+    ".python-version": "a876e0b10411037a012498b9fe18d9bc1df32ed8b722a13564dc944ddcfd9135"
+  }
+}

@@ -1,0 +1,194 @@
+{
+  "purpose": "Post-experiment explanatory quadrature, not new empirical evidence",
+  "points": 20000,
+  "b": 0.12,
+  "crossing": 0.06,
+  "records": [
+    {
+      "a": 0.0,
+      "residual_mse": 0.004799999951999999,
+      "local_mse": 0.0,
+      "difference_identity": 0.004799999952000001
+    },
+    {
+      "a": 0.005,
+      "residual_mse": 0.004408333289249999,
+      "local_mse": 8.33333325e-6,
+      "difference_identity": 0.0043999999560000004
+    },
+    {
+      "a": 0.01,
+      "residual_mse": 0.004033333292999999,
+      "local_mse": 3.3333333000000005e-5,
+      "difference_identity": 0.00399999996
+    },
+    {
+      "a": 0.015,
+      "residual_mse": 0.00367499996325,
+      "local_mse": 7.499999925e-5,
+      "difference_identity": 0.0035999999640000005
+    },
+    {
+      "a": 0.02,
+      "residual_mse": 0.0033333332999999996,
+      "local_mse": 0.00013333333200000005,
+      "difference_identity": 0.0031999999680000007
+    },
+    {
+      "a": 0.025,
+      "residual_mse": 0.0030083333032499995,
+      "local_mse": 0.00020833333124999998,
+      "difference_identity": 0.002799999972
+    },
+    {
+      "a": 0.03,
+      "residual_mse": 0.0026999999729999994,
+      "local_mse": 0.00029999999699999993,
+      "difference_identity": 0.0023999999760000003
+    },
+    {
+      "a": 0.035,
+      "residual_mse": 0.0024083333092499997,
+      "local_mse": 0.0004083333292500001,
+      "difference_identity": 0.0019999999799999997
+    },
+    {
+      "a": 0.04,
+      "residual_mse": 0.002133333312,
+      "local_mse": 0.0005333333280000001,
+      "difference_identity": 0.0015999999840000004
+    },
+    {
+      "a": 0.045,
+      "residual_mse": 0.0018749999812499997,
+      "local_mse": 0.00067499999325,
+      "difference_identity": 0.0011999999880000004
+    },
+    {
+      "a": 0.05,
+      "residual_mse": 0.0016333333169999997,
+      "local_mse": 0.0008333333249999999,
+      "difference_identity": 0.0007999999919999999
+    },
+    {
+      "a": 0.055,
+      "residual_mse": 0.0014083333192499996,
+      "local_mse": 0.00100833332325,
+      "difference_identity": 0.0003999999959999999
+    },
+    {
+      "a": 0.06,
+      "residual_mse": 0.0011999999879999997,
+      "local_mse": 0.0011999999879999997,
+      "difference_identity": 0.0
+    },
+    {
+      "a": 0.065,
+      "residual_mse": 0.0010083333232499998,
+      "local_mse": 0.0014083333192500002,
+      "difference_identity": -0.0003999999959999999
+    },
+    {
+      "a": 0.07,
+      "residual_mse": 0.0008333333249999996,
+      "local_mse": 0.0016333333170000003,
+      "difference_identity": -0.000799999992000001
+    },
+    {
+      "a": 0.075,
+      "residual_mse": 0.0006749999932499998,
+      "local_mse": 0.0018749999812499997,
+      "difference_identity": -0.0011999999879999997
+    },
+    {
+      "a": 0.08,
+      "residual_mse": 0.0005333333279999998,
+      "local_mse": 0.0021333333120000008,
+      "difference_identity": -0.0015999999839999997
+    },
+    {
+      "a": 0.085,
+      "residual_mse": 0.0004083333292499997,
+      "local_mse": 0.0024083333092500005,
+      "difference_identity": -0.001999999980000001
+    },
+    {
+      "a": 0.09,
+      "residual_mse": 0.00029999999699999993,
+      "local_mse": 0.002699999973,
+      "difference_identity": -0.0023999999759999995
+    },
+    {
+      "a": 0.095,
+      "residual_mse": 0.00020833333124999984,
+      "local_mse": 0.00300833330325,
+      "difference_identity": -0.0027999999720000005
+    },
+    {
+      "a": 0.1,
+      "residual_mse": 0.0001333333319999998,
+      "local_mse": 0.003333333300000001,
+      "difference_identity": -0.0031999999680000007
+    },
+    {
+      "a": 0.105,
+      "residual_mse": 7.499999924999998e-5,
+      "local_mse": 0.0036749999632499993,
+      "difference_identity": -0.0035999999639999996
+    },
+    {
+      "a": 0.11,
+      "residual_mse": 3.333333299999995e-5,
+      "local_mse": 0.004033333293,
+      "difference_identity": -0.00399999996
+    },
+    {
+      "a": 0.115,
+      "residual_mse": 8.333333249999962e-6,
+      "local_mse": 0.004408333289250001,
+      "difference_identity": -0.0043999999560000004
+    },
+    {
+      "a": 0.12,
+      "residual_mse": 4.259868147492908e-34,
+      "local_mse": 0.004799999951999999,
+      "difference_identity": -0.004799999952000001
+    },
+    {
+      "a": 0.125,
+      "residual_mse": 8.33333325000002e-6,
+      "local_mse": 0.005208333281250001,
+      "difference_identity": -0.005199999948
+    },
+    {
+      "a": 0.13,
+      "residual_mse": 3.333333300000007e-5,
+      "local_mse": 0.005633333277000001,
+      "difference_identity": -0.005599999944
+    },
+    {
+      "a": 0.135,
+      "residual_mse": 7.499999925000016e-5,
+      "local_mse": 0.00607499993925,
+      "difference_identity": -0.00599999994
+    },
+    {
+      "a": 0.14,
+      "residual_mse": 0.00013333333200000026,
+      "local_mse": 0.006533333268000001,
+      "difference_identity": -0.006399999936000002
+    },
+    {
+      "a": 0.145,
+      "residual_mse": 0.00020833333124999992,
+      "local_mse": 0.00700833326325,
+      "difference_identity": -0.006799999932
+    },
+    {
+      "a": 0.15,
+      "residual_mse": 0.00029999999700000004,
+      "local_mse": 0.007499999924999999,
+      "difference_identity": -0.007199999928
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "created_at": "2026-09-09T03:12:42.339831+00:00",
+  "protocol": "local-residual-v1",
+  "datasets": ["local_noise", "uniform_noise", "moons", "digits", "covertype"],
+  "models": ["logistic", "mlp"],
+  "seeds": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+  "python": "3.14.7",
+  "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "versions": {
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "scikit-learn": "1.9.0",
+    "matplotlib": "3.11.1",
+    "threadpoolctl": "3.6.0",
+    "knowwhen": "0.1.0"
+  },
+  "neighbors": [10, 25, 50],
+  "strengths": [0.0, 0.25, 0.5, 0.75, 1.0],
+  "source_sha256": {
+    "__init__.py": "69811fa67c6f0ff1cdfa1a749f45e6b6c953afab5e36b78eb2c2d649563d1f68",
+    "cli.py": "f9fe1c595c69898dbd2dc5e85014f9df1524f53ace6aed7c7e462f16ab786361",
+    "data.py": "826cf31e9d037c5b545198e76a4b711fe28b10478828bf95f6edf1c7187be625",
+    "evidence.py": "26b0b6ce1abc281743490a2ac5774eda082f9a1dd8cf1211e7b4c6d904ca75ed",
+    "experiment.py": "b94c84425a6226bc030cb4068446b8234b628be6326f44182269e7baad6e69c4",
+    "metrics.py": "39da6ee736fd92c719380c1976e47680480c21db8683617f28e72f550013ec87",
+    "report.py": "d4826dd573d9b9dbe0b9dd93d1e7ee073e0a14479926109565ec8e4fba994e56",
+    "scores.py": "5ee1f5bc645b8580e9bb33aef7e9aca581c541df59bfb426f6e52a6298adad44"
+  },
+  "configuration_sha256": {
+    "pyproject.toml": "8c6ba883f782178a55e85aaf5bc7b3506ffaa01bc485e84692c3c826fa282a94",
+    "uv.lock": "d9c9112470923f3fbe0a26fd6c8760fe05ab2b9cd3582e1e7b74b42244616b82",
+    "pytest.toml": "0de4cfaa533c0316bf24e963ddcfe79e93e9ed720f01b5cbeea91f3dbfefe7c7",
+    ".python-version": "a876e0b10411037a012498b9fe18d9bc1df32ed8b722a13564dc944ddcfd9135"
+  }
+}

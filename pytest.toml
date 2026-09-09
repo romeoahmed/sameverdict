@@ -1,0 +1,10 @@
+[pytest]
+minversion = "9.1"
+strict = true
+addopts = ["--import-mode=importlib"]
+testpaths = ["tests"]
+filterwarnings = [
+    "error",
+    # sklearn 1.9's Digits loader assigns ndarray.shape, deprecated in NumPy 2.5.
+    "ignore:Setting the shape on a NumPy array has been deprecated:DeprecationWarning:sklearn.datasets._base",
+]

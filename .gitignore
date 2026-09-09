@@ -1,0 +1,32 @@
+# Python bytecode and package builds
+__pycache__/
+*.py[co]
+*.egg-info/
+/build/
+/dist/
+/wheels/
+
+# Local environment and tool caches
+/.venv/
+/.uv-cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+.coverage.*
+/htmlcov/
+/coverage.xml
+
+# Downloaded data and raw experiments; curated docs/*results/ stay versioned
+/data/
+/runs/
+
+# Local credentials; sanitized examples may be versioned
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Operating-system metadata
+.DS_Store
+Thumbs.db

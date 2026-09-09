@@ -1,0 +1,40 @@
+[project]
+name = "knowwhen"
+version = "0.1.0"
+description = "Interpretable selective classification with local error residuals"
+readme = "README.md"
+authors = [
+    { name = "Romeo Ahmed", email = "ahmedorqwn@gmail.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "matplotlib>=3.11",
+    "numpy>=2.5",
+    "scikit-learn>=1.9",
+    "scipy>=1.18",
+    "threadpoolctl>=3.6",
+]
+
+[project.scripts]
+knowwhen = "knowwhen.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12.10,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.168.0",
+    "pytest>=9.1.1",
+    "ruff>=0.16.6",
+    "ty>=0.0.79",
+]
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "D", "NPY", "RUF", "PTH", "PERF", "RET"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
