@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy.optimize import minimize_scalar
+from scipy.spatial.distance import cdist
 from scipy.special import logsumexp, softmax, xlogy
 from sklearn.neighbors import NearestNeighbors
 
@@ -210,3 +211,85 @@ def trust_scores(reference, labels, queries, predictions, *, density_k=10, trim=
     distances[np.arange(len(predictions)), columns] = np.inf
     other = distances.min(axis=1)
     return -other / np.maximum(own, np.finfo(float).eps)
+
+
+def local_calibration(
+    reference, queries, errors, uncertainty, query_uncertainty, *, gamma
+):
+    """Apply LoRe's 15-bin Laplacian-kernel local accuracy recalibration.
+
+    Return error rather than accuracy so smaller means more confident. Geometry
+    is supplied by the caller and must be fitted without query labels. Empty
+    reference bins retain original uncertainty, an explicit finite-data fallback.
+    Rowwise exponent shifts prevent underflow without changing normalized weights.
+    """
+    reference, queries = np.asarray(reference), np.asarray(queries)
+    errors, uncertainty = np.asarray(errors), np.asarray(uncertainty)
+    query_uncertainty = np.asarray(query_uncertainty, dtype=float)
+    if (
+        reference.ndim != 2
+        or queries.ndim != 2
+        or reference.shape[1] != queries.shape[1]
+        or reference.shape[1] == 0
+        or errors.shape != (len(reference),)
+        or uncertainty.shape != errors.shape
+        or query_uncertainty.shape != (len(queries),)
+        or not np.isfinite(reference).all()
+        or not np.isfinite(queries).all()
+        or not np.isin(errors, [0, 1]).all()
+        or not ((uncertainty >= 0) & (uncertainty <= 1)).all()
+        or not ((query_uncertainty >= 0) & (query_uncertainty <= 1)).all()
+        or not np.isfinite(gamma)
+        or gamma <= 0
+    ):
+        raise ValueError("Expected aligned finite LoRe inputs and positive bandwidth.")
+    reference_bins = np.minimum(((1 - uncertainty) * 15).astype(int), 14)
+    query_bins = np.minimum(((1 - query_uncertainty) * 15).astype(int), 14)
+    scores = query_uncertainty.copy()
+    for index in range(15):
+        selected = reference_bins == index
+        locations = np.flatnonzero(query_bins == index)
+        if not selected.any() or not locations.size:
+            continue
+        for start in range(0, len(locations), 256):
+            rows = locations[start : start + 256]
+            distance = cdist(queries[rows], reference[selected], metric="cityblock")
+            distance -= distance.min(axis=1, keepdims=True)
+            weights = np.exp(-distance / (reference.shape[1] * gamma))
+            scores[rows] = weights @ errors[selected] / weights.sum(axis=1)
+    return scores
+
+
+def delta_knn(reference, queries, errors, *, k):
+    """Return negative mean-log-distance Delta-KNN confidence (Heng and Soh).
+
+    Query separate correct and error reference populations. Use the mean of log
+    distances as in the paper's implemented variant, with k reduced separately
+    when a population is small. Both populations must be nonempty; the caller
+    must record an unavailable comparator if Reference has no errors or successes.
+    """
+    reference = np.asarray(reference, dtype=float)
+    queries = np.asarray(queries, dtype=float)
+    errors = np.asarray(errors)
+    if (
+        reference.ndim != 2
+        or queries.ndim != 2
+        or reference.shape[1] != queries.shape[1]
+        or not np.isfinite(reference).all()
+        or not np.isfinite(queries).all()
+        or errors.shape != (len(reference),)
+        or not np.isin(errors, [0, 1]).all()
+        or len(np.unique(errors)) != 2
+        or not isinstance(k, (int, np.integer))
+        or k < 1
+    ):
+        raise ValueError(
+            "Delta-KNN needs finite aligned inputs and both error classes."
+        )
+    distances = []
+    for error in (0, 1):
+        points = reference[errors == error]
+        index = NearestNeighbors(n_neighbors=min(k, len(points))).fit(points)
+        values = index.kneighbors(queries)[0]
+        distances.append(np.log(np.maximum(values, np.finfo(float).eps)).mean(axis=1))
+    return distances[0] - distances[1]

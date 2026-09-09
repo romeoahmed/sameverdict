@@ -1,24 +1,18 @@
 """Explicit fitting boundaries and validation-only selector selection."""
 
 import hashlib
-import json
-import platform
 import time
 import warnings
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
-from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
-from sklearn.decomposition import PCA
-from sklearn.linear_model import LogisticRegression
-from sklearn.neural_network import MLPClassifier
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 
+from knowwhen.artifacts import provenance, write_json
 from knowwhen.data import Dataset, split_indices
+from knowwhen.fitting import fit_predictor
 from knowwhen.metrics import coverage_threshold, ranking_metrics, selective_metrics
 from knowwhen.protocol import NEIGHBORS, STRENGTHS, candidate_parameters
 from knowwhen.scores import (
@@ -95,30 +89,6 @@ def choose_local(validation_errors, uncertainties, neighborhoods_pair, *, method
         ),
         selected | {"candidates": evidence},
     )
-
-
-def _fit_predictor(dataset, split, model, seed):
-    if model == "logistic":
-        estimator = LogisticRegression(max_iter=1000, random_state=seed)
-    elif model == "mlp":
-        estimator = MLPClassifier(
-            hidden_layer_sizes=(64,),
-            max_iter=500,
-            early_stopping=True,
-            n_iter_no_change=30,
-            random_state=seed,
-        )
-    else:
-        msg = f"Unknown model: {model}."
-        raise ValueError(msg)
-    predictor = make_pipeline(StandardScaler(), estimator)
-    predictor.fit(dataset.features[split.train], dataset.labels[split.train])
-    # A shared, training-only geometry makes neighborhood comparisons fair.
-    geometry = make_pipeline(
-        StandardScaler(), PCA(n_components=0.95, svd_solver="full")
-    )
-    geometry.fit(dataset.features[split.train])
-    return predictor, geometry
 
 
 def _selectors(dataset, split, predictor, geometry, *, extended=False):
@@ -253,7 +223,7 @@ def run_trial(dataset: Dataset, *, model, seed, output: Path, extended=False):
     split = split_indices(dataset.labels, seed=seed)
     with threadpool_limits(limits=1), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        predictor, geometry = _fit_predictor(dataset, split, model, seed)
+        predictor, geometry = fit_predictor(dataset, split, model, seed)
         selections, errors, coordinates = _selectors(
             dataset, split, predictor, geometry, extended=extended
         )
@@ -288,9 +258,7 @@ def run_trial(dataset: Dataset, *, model, seed, output: Path, extended=False):
         "warnings": sorted({str(warning.message) for warning in caught}),
         "selectors": results,
     }
-    (destination / "result.json").write_text(
-        json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8"
-    )
+    write_json(destination / "result.json", result)
     return result
 
 
@@ -306,31 +274,8 @@ def write_manifest(output, *, datasets, models, seeds, extended=False):
         "datasets": list(datasets),
         "models": list(models),
         "seeds": list(seeds),
-        "python": platform.python_version(),
-        "platform": platform.platform(),
-        "versions": {
-            name: version(name)
-            for name in (
-                "numpy",
-                "scipy",
-                "scikit-learn",
-                "matplotlib",
-                "threadpoolctl",
-                "knowwhen",
-            )
-        },
         "neighbors": NEIGHBORS,
         "strengths": STRENGTHS,
-        "source_sha256": {
-            path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in sorted(Path(__file__).parent.glob("*.py"))
-        },
-        "configuration_sha256": {
-            name: hashlib.sha256(Path(name).read_bytes()).hexdigest()
-            for name in ("pyproject.toml", "uv.lock", "pytest.toml", ".python-version")
-            if Path(name).is_file()
-        },
+        **provenance(),
     }
-    with (output / "manifest.json").open("x", encoding="utf-8") as stream:
-        json.dump(manifest, stream, indent=2, allow_nan=False)
-        stream.write("\n")
+    write_json(output / "manifest.json", manifest)

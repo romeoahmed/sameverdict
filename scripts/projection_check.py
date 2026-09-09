@@ -1,12 +1,13 @@
 """Numerically check an oracle projection identity, not a fitted benchmark."""
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
+
+from knowwhen.artifacts import write_json
 
 
 def main():
@@ -44,10 +45,7 @@ def main():
         "crossing": b / 2,
         "records": records,
     }
-    (args.output / "projection.json").write_text(
-        json.dumps(evidence, indent=2, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
+    write_json(args.output / "projection.json", evidence)
     figure = Figure(figsize=(7, 4), layout="constrained")
     FigureCanvasAgg(figure)
     axis = figure.subplots()

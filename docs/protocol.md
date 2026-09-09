@@ -9,14 +9,15 @@ For a fixed classifier, does adding a local estimate of observed error minus rep
 uncertainty improve the ranking of future errors? The primary endpoint is the paired
 change in discrete AURC relative to maximum probability. Negative differences favor
 correction. Comparisons against local error, convex blending, Trust Score, entropy,
-probability margin, logit margin, and temperature scaling are necessary context, not
-optional favorable examples.
+probability margin, logit margin, and temperature scaling contextualize the
+paired comparison.
 
-The method is `u(x) + strength * mean_neighbor(error - u)`, without clipping. We test
+Write $u=1-\max_c p_c$, $r=e-u$, and $\bar r_k$ for the mean Reference residual
+in a $k$-neighborhood. The score is $s=u+\lambda\bar r_k$, without clipping. We test
 local structure, a matched uniform-noise control, a misspecified decision boundary, a
 small real multiclass task, and a larger real tabular task. We expect weaker benefits
 when the classifier already ranks its errors well or reference errors are scarce.
-Neither this hypothesis nor validation selection guarantees improvement on test data.
+Neither the hypothesis nor Validation selection guarantees improvement on Test.
 
 ## Datasets
 
@@ -62,17 +63,18 @@ thread; no GPU is required.
 
 ## Selectors and selection
 
-Every score is oriented so smaller means more confident.
+Every score is oriented so smaller means more confident. Write $p_{(1)}$ and
+$p_{(2)}$ for the largest and second-largest class probabilities.
 
 | Selector            | Score or fitting convention                                                                                       |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Maximum probability | $1-\max_c p_c$                                                                                                    |
 | Entropy             | $-\sum_c p_c\log p_c$, with $0\log0=0$                                                                            |
 | Probability margin  | second-largest p minus largest p                                                                                  |
-| Logit margin        | log(second-largest p) minus log(largest p); logs floored numerically                                              |
-| Temperature         | Minimize Reference NLL over log-temperature in [-3, 3]; use scaled maximum probability                            |
+| Logit margin        | $\log p_{(2)}-\log p_{(1)}$; probabilities floored at the smallest normal float                                   |
+| Temperature         | Minimize Reference NLL over $\log T\in[-3,3]$; use scaled maximum probability                                     |
 | Trust               | Negative other-class / predicted-class nearest distance after per-class density filtering; density k=10, trim=0.1 |
-| Local error         | Mean Reference error among k nearest neighbors                                                                    |
+| Local error         | Mean Reference error among $k$ nearest neighbors                                                                  |
 | Blend               | $(1-\lambda)u+\lambda\bar e_k$                                                                                    |
 | Residual            | $u+\lambda\bar r_k$                                                                                               |
 | Random reference    | Constant score; curve is the expectation under random tie ordering                                                |
@@ -101,11 +103,10 @@ geometry or hyperparameter grid is selected using main results.
 
 ## Metrics and operating policies
 
-AURC is the arithmetic mean of expected prefix error rates at coverages $1/n$ through
-
-1. Within an exact score tie, average over uniformly random permutations. Do not
-   invent a risk at zero coverage or use row order as a tie breaker. This definition
-   is permutation invariant. Numerical near-ties remain distinct.
+AURC is the arithmetic mean of expected prefix error rates at coverages
+$1/n,2/n,\ldots,1$. Within an exact score tie, average uniform permutations.
+Do not invent zero-coverage risk or use file order to break ties. Numerical
+near-ties remain distinct.
 
 Secondary ranking endpoints are risk at $\lfloor0.8n\rfloor$ and $\lfloor0.9n\rfloor$
 accepted examples, and the fraction of errors captured by rejecting the remainder after
@@ -162,6 +163,8 @@ timing. The run manifest records source hashes and dependency versions. The repo
 replays every metric and requires the complete manifest before publishing tables. Raw
 evidence remains in `runs/`; compact per-trial JSON is also copied to the report.
 
-Editorial cleanup preserves all original experimental choices. The executable grid now
-lives in `protocol.py`; the [citation audit](references.md) links sources for the
-methods and data. The exploration chronology above is retained.
+The executable grids and dataset/model names are defined in
+[protocol.py](../src/knowwhen/protocol.py); shared Train fitting is in
+[fitting.py](../src/knowwhen/fitting.py). The [citation audit](references.md)
+documents method and dataset attribution. Editorial revisions preserve the
+experimental choices and adaptation chronology recorded here.

@@ -1,7 +1,8 @@
 # Locality and noise extension protocol
 
-This exploratory extension was specified on 2026-09-09 before running the new selectors
-or examining outcomes on the two additional datasets. It responds to already observed v1
+Protocol identifier: `local-residual-v2-exploration`. Specified on 2026-09-09
+before running the new selectors or examining outcomes on the two additional
+datasets. It responds to already observed v1
 failures and is not an independent confirmation of v1. The [original
 protocol](protocol.md) and [original results](results/README.md) remain the reference
 study. The extension reuses their 100 dataset/model/seed combinations and adds 40
@@ -35,7 +36,7 @@ public UCI datasets under CC BY 4.0. They are newly evaluated in this project, n
 collected data or proofs of broad external validity.
 
 Archive URLs, expected SHA-256 hashes, member names, and original shapes are pinned in
-data.py. Reject nonfinite values and unexpected binary labels. Before splitting, retain
+[data.py](../src/knowwhen/data.py). Reject nonfinite values and unexpected binary labels. Before splitting, retain
 only the first source row of each exact feature vector, ignoring labels when deciding
 which row to keep; preserve source order. This prevents exact feature duplicates
 crossing partitions, but changes the evaluation population and does not remove near
@@ -44,8 +45,8 @@ as modern deployment benchmarks.
 
 ## Selectors
 
-Let $m$ be the mean reference residual in a $k$-neighborhood, and let $v$ be its sample
-variance divided by $k$. The shrinkage score is
+Let $m$ be the mean Reference residual in a $k$-neighborhood. Let $s_r^2$ be
+the residuals' unbiased sample variance and $v=s_r^2/k$. The shrinkage score is
 
 $$
 s=u+\lambda m\max(0,1-v/m^2),\qquad m\ne0.
@@ -60,8 +61,12 @@ instead of PCA features, then the original residual formula. It is not LoRe: LoR
 uses feature similarity and confidence bins and resets confidence to local accuracy. The
 shuffled control jointly permutes reference errors and uncertainties relative to
 reference positions with fixed RNG seed 731, preserving the marginal error/confidence
-relationship. It destroys feature-local evidence. One permutation is a mechanism
-control, not a permutation significance test.
+relationship while changing its alignment with feature positions. This single
+permutation is a mechanism control: it neither removes every possible association
+nor supplies a permutation significance test.
+
+The scalar rule is motivated by the [oracle bias–variance calculation](research-direction.md#4-oracle-approximation-and-finite-sample-shrinkage).
+It is not the multivariate James–Stein estimator.
 
 ## Evaluation and decisions
 
@@ -86,6 +91,6 @@ evidence and compact report artifacts separate.
 
 - Luo et al. (UAI 2022), [Local calibration: metrics and recalibration](https://proceedings.mlr.press/v180/luo22a.html).
 - Zhou et al. (ICML 2025), [A Novel Characterization of the Population Area Under the Risk Coverage Curve (AURC) and Rates of Finite Sample Estimators](https://proceedings.mlr.press/v267/zhou25y.html).
-- Traub et al. (NeurIPS 2024), [Overcoming Common Flaws in the Evaluation of Selective Classification Systems](https://arxiv.org/abs/2407.01032).
+- Traub et al. (NeurIPS 2024), [Overcoming Common Flaws in the Evaluation of Selective Classification Systems](https://proceedings.neurips.cc/paper_files/paper/2024/file/047c84ec50bd8ea29349b996fc64af4b-Paper-Conference.pdf).
 - UCI, [Spambase](https://archive.ics.uci.edu/dataset/94/spambase).
 - UCI, [Banknote Authentication](https://archive.ics.uci.edu/dataset/267/banknote+authentication).

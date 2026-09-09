@@ -9,8 +9,10 @@ from scipy.special import softmax
 
 from knowwhen.scores import (
     correct_uncertainty,
+    delta_knn,
     error_residuals,
     fit_temperature,
+    local_calibration,
     neighborhoods,
     probability_scores,
     temperature_score,
@@ -97,3 +99,37 @@ def test_shrinkage_respects_signal_and_noise():
     )
     assert_allclose(neighbors.shrunk_residual(2), [0.3, 0, 0])
     assert_allclose(residuals, [0.3, 0.3, -0.5, 0.5, -0.4, 0.6])
+
+
+def test_lore_uses_confidence_bins_and_normalized_laplacian_weights():
+    """A hand calculation covers weighted means, exact bins, and the empty fallback."""
+    reference = np.array([[0.0], [1.0], [2.0]])
+    uncertainty = np.array([0.1, 0.1, 0.4])
+    query_u = np.array([0.1, 0.4, 0.8])
+    values = local_calibration(
+        reference,
+        np.array([[0.5], [1.0], [7.0]]),
+        np.array([0, 1, 1]),
+        uncertainty,
+        query_u,
+        gamma=0.4,
+    )
+    assert_allclose(values, [0.5, 1, 0.8])
+    assert_array_equal(query_u, [0.1, 0.4, 0.8])
+    nearest = local_calibration(
+        reference, np.array([[0.1]]), [0, 1, 1], uncertainty, [0.1], gamma=1e-100
+    )
+    assert_array_equal(nearest, [0])
+
+
+def test_delta_knn_compares_correct_and_error_populations():
+    """The mean-log-distance variant agrees with a separate analytic calculation."""
+    values = delta_knn(
+        np.array([[0.0], [2.0], [4.0], [8.0]]),
+        np.array([[1.0]]),
+        np.array([0, 0, 1, 1]),
+        k=5,
+    )
+    assert_allclose(values, [-np.log(21) / 2])
+    with pytest.raises(ValueError, match="both error classes"):
+        delta_knn(np.zeros((4, 1)), np.ones((1, 1)), np.zeros(4), k=1)

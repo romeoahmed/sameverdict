@@ -1,12 +1,12 @@
 """Compact secondary diagnostics for the frozen locality extension."""
 
-import json
 from collections import defaultdict
 
 import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
+from knowwhen.artifacts import write_json
 from knowwhen.metrics import generalized_auc
 
 EXTENSION_METHODS = (
@@ -50,10 +50,7 @@ def extension_report(results, paths, destination):
                         "risk_80": selected["policies"]["0.8"]["test"]["risk"],
                     }
                 )
-    (destination / "diagnostics.json").write_text(
-        json.dumps(records, indent=2, allow_nan=False) + "\n",
-        encoding="utf-8",
-    )
+    write_json(destination / "diagnostics.json", records)
     grouped = defaultdict(list)
     for record in records:
         grouped[record["dataset"], record["model"], record["method"]].append(record)

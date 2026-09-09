@@ -1,91 +1,68 @@
-"""Audit saved scientific evidence before turning it into a research report."""
+"""Audit complete numerical evidence; dispatch only explicitly supported protocols."""
 
-import json
-from itertools import product
 from pathlib import Path
 
 import numpy as np
 
+from knowwhen.artifacts import audit_partitions, load_run
 from knowwhen.metrics import coverage_threshold, ranking_metrics, selective_metrics
-from knowwhen.protocol import NEIGHBORS, STRENGTHS, candidate_parameters, selector_names
+from knowwhen.protocol import (
+    ALPHA,
+    CAPS,
+    COVERAGES,
+    MODELS,
+    NEIGHBORS,
+    PAIR_LOOKS,
+    REPAIR_MODELS,
+    REPAIR_PROTOCOL,
+    STRENGTHS,
+    candidate_parameters,
+    proposal_specs,
+    selector_names,
+)
+from knowwhen.repair_evidence import audit_repair_trial
 
 
 def audit_run(source: Path):
-    """Require a complete manifest and replay every saved score and fixed policy.
-
-    This checks numerical consistency and split identity, not scientific novelty,
-    absence of all possible leakage, or external validity. Those require review
-    of the fitting boundaries and the experimental design.
-    """
-    manifest = json.loads((source / "manifest.json").read_text(encoding="utf-8"))
-    for key in ("datasets", "models", "seeds"):
-        if not manifest[key] or len(set(manifest[key])) != len(manifest[key]):
-            msg = f"Manifest {key} must be nonempty and unique."
-            raise ValueError(msg)
-    expected = set(product(manifest["datasets"], manifest["models"], manifest["seeds"]))
-    paths = sorted(source.glob("*/*/*/result.json"))
-    actual = set()
-    results = []
-    fingerprints = {}
-    required_names = selector_names(extended=manifest.get("extended", False))
-    if manifest["neighbors"] != list(NEIGHBORS) or manifest["strengths"] != list(
-        STRENGTHS
-    ):
-        raise ValueError("Manifest candidate grid differs from the supported protocol.")
-    for path in paths:
-        result = json.loads(path.read_text(encoding="utf-8"))
-        identity = (result["dataset"], result["model"], result["seed"])
-        if (
-            identity in actual
-            or path
-            != source / identity[0] / identity[1] / str(identity[2]) / "result.json"
+    """Replay complete saved evidence, without claiming to re-fit its predictors."""
+    manifest, results, paths = load_run(source)
+    repair = manifest.get("protocol") == REPAIR_PROTOCOL
+    if repair:
+        expected = {
+            "coverages": list(COVERAGES),
+            "caps": list(CAPS),
+            "pair_looks": list(PAIR_LOOKS),
+            "alpha": ALPHA,
+            "proposals": list(proposal_specs()),
+        }
+        if type(manifest.get("repetitions")) is not int or manifest["repetitions"] < 1:
+            raise ValueError("Repair repetitions must be a positive integer.")
+    else:
+        extended = manifest.get("extended")
+        if type(extended) is not bool or manifest.get("protocol") != (
+            "local-residual-v2-exploration" if extended else "local-residual-v1"
         ):
-            msg = f"Duplicate or misplaced trial: {path}."
-            raise ValueError(msg)
-        actual.add(identity)
-        previous = fingerprints.setdefault(result["dataset"], result["dataset_sha256"])
-        if previous != result["dataset_sha256"]:
-            msg = f"Dataset changed within the run: {result['dataset']}."
-            raise ValueError(msg)
-        names = set(result["selectors"])
-        if names != required_names:
-            msg = f"Selector set does not match the protocol: {path}."
-            raise ValueError(msg)
-        _audit_trial(path, result)
-        results.append(result)
-    if actual != expected:
-        msg = (
-            f"Incomplete or unexpected trials: missing={expected - actual}, "
-            f"extra={actual - expected}."
-        )
-        raise ValueError(msg)
+            raise ValueError("Unknown or inconsistent ranking protocol.")
+        expected = {"neighbors": list(NEIGHBORS), "strengths": list(STRENGTHS)}
+    if any(manifest.get(key) != value for key, value in expected.items()):
+        raise ValueError("Manifest differs from the frozen protocol.")
+    if not set(manifest["models"]) <= set(REPAIR_MODELS if repair else MODELS):
+        raise ValueError("Models differ from the frozen protocol.")
+    for path, result in zip(paths, results, strict=True):
+        if repair:
+            audit_repair_trial(path, result, manifest)
+        else:
+            if set(result["selectors"]) != selector_names(
+                extended=manifest["extended"]
+            ):
+                raise ValueError(f"Selector set does not match the protocol: {path}.")
+            _audit_trial(path, result)
     return manifest, results, paths
 
 
 def _audit_trial(path, result):
     with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
-        partitions = [
-            arrays[name] for name in ("train", "reference", "validation", "test")
-        ]
-        for name in ("train", "reference", "validation", "test"):
-            if (
-                arrays[name].ndim != 1
-                or not np.issubdtype(arrays[name].dtype, np.integer)
-                or arrays[name].size == 0
-                or len(arrays[name]) != result["split_sizes"][name]
-            ):
-                msg = f"Recorded split size does not match sample identities: {path}."
-                raise ValueError(msg)
-            if name != "train" and arrays[f"{name}_errors"].shape != arrays[name].shape:
-                msg = f"Error vector does not match its split: {path}, {name}."
-                raise ValueError(msg)
-        if not np.array_equal(
-            np.sort(np.concatenate(partitions)), np.arange(result["samples"])
-        ):
-            msg = f"Splits do not partition the dataset: {path}."
-            raise ValueError(msg)
-        if not np.isin(arrays["reference_errors"], [0, 1]).all():
-            raise ValueError(f"Reference errors must be binary: {path}.")
+        audit_partitions(arrays, result, final="test")
         if arrays["test_errors"].mean() != result["base_test_error"]:
             msg = f"Base error does not match saved predictions: {path}."
             raise ValueError(msg)

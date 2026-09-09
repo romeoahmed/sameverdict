@@ -1,10 +1,18 @@
-# Experimental results
+# Original ranking results
 
-Lower AURC is better. Delta is paired against maximum probability.
-SD describes variation across overlapping random splits, not an independent-sample confidence interval.
-All methods share a fixed classifier within each trial. These are empirical results, not risk guarantees.
+This table summarizes 100 fitted trials under the
+[frozen protocol](../protocol.md). Each dataset/model setting has ten overlapping
+splits; all methods within a trial share one fixed classifier.
 
-See [operating points and ablations](operating-points.md), [per-trial evidence](trials.json), and [run provenance](manifest.json).
+AURC is the mean risk over nonempty ranked prefixes; lower is better. Paired
+delta is the method's AURC minus maximum probability on the same trial. SD
+describes split variation, not uncertainty from independent replications.
+A win requires an unrounded paired difference below $-10^{-12}$; equal rounded
+values can therefore have different win counts.
+
+See [operating points and ablations](operating-points.md),
+[per-trial evidence](trials.json), and [run provenance](manifest.json).
+The [paper](../paper.md#6-original-results) interprets the complete comparison.
 
 | Dataset       | Model    | Method              |    AURC |  Paired delta ± SD | Wins / trials |
 | ------------- | -------- | ------------------- | ------: | -----------------: | ------------: |

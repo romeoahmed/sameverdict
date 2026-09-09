@@ -1,10 +1,16 @@
 # Operating points and reference-budget ablations
 
-Values are means across seeds. Undefined values are omitted from means and their counts are shown for fixed-policy risk.
+Values average trial-level rates across ten overlapping splits. Undefined
+values are omitted; fixed-policy risk reports the number of defined trials.
+This page separates retrospective ordering, frozen thresholds, and Reference
+budget effects. See the [main result table](README.md) for AURC comparisons.
 
 ## Retrospective ranking
 
-Risk uses the specified fraction of ranked Test examples. Error capture is the fraction of original errors removed by rejecting approximately 20%.
+Risk is evaluated on the first 80% or 90% of ranked Test examples, rounded
+down to an integer count, with expected ordering within exact ties. Error
+capture is the fraction of all Test errors excluded by rejecting the remaining
+approximately 20%. It is undefined on a trial with no Test errors.
 
 | Dataset       | Model    | Method              | Risk at 80% | Risk at 90% | Error capture at 20% rejection |
 | ------------- | -------- | ------------------- | ----------: | ----------: | -----------------------------: |
@@ -41,7 +47,10 @@ Risk uses the specified fraction of ranked Test examples. Error capture is the f
 
 ## Frozen validation thresholds
 
-These are actual Test coverage and conditional error after selecting a threshold on Validation. Coverage is measured, not guaranteed.
+Validation chooses a threshold that respects its coverage budget and accepts
+whole score-tie blocks. The table reports actual Test coverage and conditional
+risk after applying that frozen threshold. These policies can yield different
+Test coverages, so their risks are not comparisons at exactly equal coverage.
 
 | Dataset       | Model    | Method              | Validation budget | Test coverage | Test risk | Defined risks / trials |
 | ------------- | -------- | ------------------- | ----------------: | ------------: | --------: | ---------------------: |
@@ -108,7 +117,10 @@ These are actual Test coverage and conditional error after selecting a threshold
 
 ## Reference-budget ablation
 
-AURC with independently validation-selected parameters at each nested budget.
+Each method selects its parameters anew on the same Validation partition at
+each nested Reference budget. Classifier, geometry, and Test data remain fixed;
+only the amount of Reference evidence changes. Selection is separate across
+budgets, not statistically independent.
 
 | Dataset       | Model    | Method      | 25% Reference | 50% Reference | 100% Reference |
 | ------------- | -------- | ----------- | ------------: | ------------: | -------------: |

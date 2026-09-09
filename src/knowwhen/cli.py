@@ -1,13 +1,16 @@
 """Conventional command-line entry points for experiments and reports."""
 
 import argparse
+from functools import partial
 from pathlib import Path
 
-from knowwhen.data import DATASETS, EXTRA_DATASETS, load_dataset
-from knowwhen.evidence import audit_run
-from knowwhen.experiment import run_trial, write_manifest
-from knowwhen.protocol import MODELS
-from knowwhen.report import build_report
+from knowwhen.protocol import (
+    DATASETS,
+    EXTRA_DATASETS,
+    MODELS,
+    REPAIR_DATASETS,
+    REPAIR_MODELS,
+)
 
 
 def main():
@@ -17,20 +20,32 @@ def main():
     )
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run", help="Fit classifiers and evaluate selectors")
-    run.add_argument(
-        "--datasets",
-        nargs="+",
-        choices=DATASETS + EXTRA_DATASETS,
-        default=list(DATASETS),
+    repair = commands.add_parser(
+        "repair", help="Certify fixed-batch replacements at unchanged acceptance count"
     )
+    for command, models, output in (
+        (run, MODELS, "runs/main"),
+        (repair, REPAIR_MODELS, "runs/repair"),
+    ):
+        command.add_argument(
+            "--datasets",
+            nargs="+",
+            choices=DATASETS
+            + EXTRA_DATASETS
+            + (REPAIR_DATASETS if command is repair else ()),
+            default=list(DATASETS),
+        )
+        command.add_argument(
+            "--models", nargs="+", choices=models, default=list(models)
+        )
+        command.add_argument("--seeds", nargs="+", type=int, default=list(range(10)))
+        command.add_argument("--output", type=Path, default=Path(output))
     run.add_argument(
         "--extended",
         action="store_true",
         help="Add exploratory locality controls and variance shrinkage",
     )
-    run.add_argument("--models", nargs="+", choices=MODELS, default=list(MODELS))
-    run.add_argument("--seeds", nargs="+", type=int, default=list(range(10)))
-    run.add_argument("--output", type=Path, default=Path("runs/main"))
+    repair.add_argument("--audit-repetitions", type=int, default=100)
     report = commands.add_parser("report", help="Summarize saved trial evidence")
     report.add_argument("source", type=Path)
     report.add_argument("--output", type=Path, default=Path("docs/results"))
@@ -40,9 +55,13 @@ def main():
     audit.add_argument("source", type=Path)
     args = parser.parse_args()
     if args.command == "report":
+        from knowwhen.report import build_report
+
         build_report(args.source, args.output)
         return
     if args.command == "audit":
+        from knowwhen.evidence import audit_run
+
         _, results, _ = audit_run(args.source)
         print(f"Verified {len(results)} complete trials and all saved metrics.")
         return
@@ -56,28 +75,35 @@ def main():
         parser.error("Seeds must be unique integers between 0 and 2**32 - 3.")
     if (args.output / "manifest.json").exists():
         parser.error(f"A run already exists at {args.output}; choose a fresh --output.")
-    write_manifest(
-        args.output,
-        datasets=args.datasets,
-        models=args.models,
-        seeds=args.seeds,
-        extended=args.extended,
-    )
+    from knowwhen.data import load_dataset
+
+    if args.command == "repair":
+        from knowwhen.repair_study import run_repair_trial, write_repair_manifest
+
+        if args.audit_repetitions < 1:
+            parser.error("Audit repetitions must be positive.")
+        write = partial(write_repair_manifest, repetitions=args.audit_repetitions)
+        trial = partial(run_repair_trial, repetitions=args.audit_repetitions)
+    else:
+        from knowwhen.experiment import run_trial, write_manifest
+
+        write = partial(write_manifest, extended=args.extended)
+        trial = partial(run_trial, extended=args.extended)
+    write(args.output, datasets=args.datasets, models=args.models, seeds=args.seeds)
     for name in args.datasets:
         dataset = load_dataset(name)
         for model in args.models:
             for seed in args.seeds:
-                result = run_trial(
-                    dataset,
-                    model=model,
-                    seed=seed,
-                    output=args.output,
-                    extended=args.extended,
-                )
-                baseline = result["selectors"]["maximum_probability"]["test"]["aurc"]
-                corrected = result["selectors"]["residual"]["test"]["aurc"]
+                result = trial(dataset, model=model, seed=seed, output=args.output)
+                if args.command == "repair":
+                    outcome = "repair audit completed"
+                else:
+                    selectors = result["selectors"]
+                    baseline = selectors["maximum_probability"]["test"]["aurc"]
+                    corrected = selectors["residual"]["test"]["aurc"]
+                    outcome = f"AURC {baseline:.5f} -> {corrected:.5f}"
                 print(
-                    f"{name}/{model}/{seed}: AURC {baseline:.5f} -> {corrected:.5f} "
+                    f"{name}/{model}/{seed}: {outcome} "
                     f"({result['elapsed_seconds']:.1f}s)",
                     flush=True,
                 )

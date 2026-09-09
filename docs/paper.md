@@ -1,93 +1,66 @@
 # When Does Local Error Evidence Improve Selective Classification?
 
-_A reproducible undergraduate study of residual correction and its failure regimes_
+_A reproducible study of residual correction and its failure regimes_
+
+This manuscript covers the historical untouched-Test ranking study and its
+locality/shrinkage extension. The later [batch-repair study](repair-results/README.md)
+purchases Deployment labels and has a separate [theory](repair-theory.md) and
+[protocol](repair-protocol.md). Its guarantees concern that separate target.
+The [research record](research-direction.md) preserves the exploration chronology.
 
 ## Abstract
 
-We study whether held-out local error evidence improves selective classification for a
-fixed probabilistic classifier. The selector adds a nearest-neighbor mean of observed
-error minus reported uncertainty to maximum-probability uncertainty. We derive its
-conditional-expectation interpretation, its relation to convex blending, and the
-conditions under which preserving within-representation confidence improves an oracle
-squared-error objective.
+For a fixed probabilistic classifier, we adjust maximum-probability uncertainty
+by a nearest-neighbor average of observed error minus uncertainty. Performance is
+measured by the area under the risk–coverage curve (AURC). We derive the
+score's conditional-expectation interpretation, relation to convex blending,
+and oracle squared-error criterion. These calculations explain possible behavior
+without guaranteeing finite-sample ranking improvement.
 
-The original study evaluates five datasets, two classifiers, and ten stratified
-splits. Mean area under the risk-coverage curve (AURC) on a fixed 20,000-example
-Covertype subset decreases from 0.16767 to 0.14964 for logistic regression and from
-0.12691 to 0.12137 for an MLP. Correction nevertheless worsens Digits/logistic and
-Moons/MLP, and convex blending is often competitive or better. An exploratory
-extension evaluates seven datasets and three additional selectors over 140
-trials, including the 100 original dataset/model/seed combinations. It finds
-mixed effects from variance shrinkage and favors blending on Spambase. All local
-hyperparameters use Validation AURC; Test labels are reserved for evaluation.
+Across five datasets, two classifiers, and ten overlapping stratified splits,
+mean Test AURC on Covertype falls from 0.16767 to 0.14964 for logistic regression
+and from 0.12691 to 0.12137 for an MLP. Correction harms Digits/logistic and
+Moons/MLP. A 140-trial extension, including the original 100 combinations, finds
+mixed shrinkage effects and favors blending on Spambase. Local evidence is useful
+in some regimes; the residual formula is not consistently preferable to blending.
+The evidence establishes neither academic priority nor certified risk control.
 
-The evidence supports local error information in some regimes, while limiting claims for
-the residual formula itself. The study provides an interpretable comparison of favorable
-and unfavorable regimes, without establishing general dominance, academic priority, or
-certified risk control.
+## 1. Question
 
-## 1. Introduction
+A classifier may be confidently wrong in regions where its representation or
+model family misses structure. Selective classification accepts some predictions
+and abstains on the rest. Its useful target is low conditional error at meaningful
+coverage, so rejecting everything is not a solution.
 
-Conventional classification always returns a label, even when that label is unreliable.
-Selective classification adds the option to abstain. Its value depends on selecting a
-useful subset of predictions: rejecting every input trivially avoids accepted errors but
-provides no service. Evaluation must therefore consider both the fraction accepted and
-the error rate among accepted predictions.
+We ask whether held-out local error evidence improves a fixed
+classifier's acceptance ordering. The class predictions remain unchanged. The
+study makes the method, tie semantics, validation choices, resource costs, and
+unfavorable outcomes explicit. It examines a simple estimator rather than
+proposing a new general theory of local reliability.
 
-A natural selector rejects low maximum class probability. However, the quantity reported
-by the classifier can miss spatially structured errors. A linear model may confidently
-extrapolate across a nonlinear boundary. A model may also assign high confidence in a
-feature region where labels are unusually noisy. In such cases, held-out local evidence
-may complement the classifier's own probability.
+## 2. Related work
 
-Our question is deliberately narrow: **for a fixed classifier, can a local estimate of
-its error residual improve the ordering of future classification errors?** We study a
-nearest-neighbor residual correction rather than retraining a joint
-classification-and-rejection network. The method is small enough to explain
-algebraically and compare against equally simple alternatives.
+Post-hoc selective prediction [1], joint classification/rejection learning [2],
+and optimal reject strategies [3] establish the task and its conditional-error
+target. KnowWhen holds the classifier fixed. Temperature scaling [4] addresses
+probability calibration; post-hoc score comparisons [5] show why calibration and
+selective ranking must be distinguished. Our probability and logit margins do
+not reproduce [5]'s full normalization method or ImageNet experiments.
 
-The study contributes (i) an explicit residual-smoothing selector, (ii) simple
-properties separating calibration, ranking, and within-neighborhood resolution, and
-(iii) a reproducible comparison including unfavorable regimes. The protocol and compact
-per-trial records are versioned in this repository. Raw score arrays are regenerated by
-the documented commands; see Section 8.
+Trust Score [6] uses local class support. LoRe [9] recalibrates using feature
+similarity within confidence bins. These are direct predecessors for local
+reliability; neighborhood use is not a novelty claim. Our residual smoother
+uses observed classifier errors and preserves query uncertainty. Trust is
+implemented with explicit same-budget adaptations. The historical confidence-only
+control is not LoRe, and no historical superiority to LoRe is claimed. The later
+repair proposal pool adds a documented LoRe adaptation.
 
-## 2. Related work and scope
-
-Selective classification and rejection have a substantial history. Geifman and El-Yaniv
-construct selective classifiers from existing neural networks [1], while SelectiveNet
-learns prediction and selection jointly [2]. Franc, Prusa, and Voracek analyze optimal
-strategies for several rejection objectives [3]. Our setting fixes the classifier and
-changes only its uncertainty score.
-
-Probability calibration concerns whether reported probabilities agree with event
-frequencies. Temperature scaling is a simple post-hoc calibration technique [4].
-Selective ranking asks a different question: whether errors appear late in the
-acceptance order. Cattelan and Silva show that changing post-hoc confidence estimators
-can substantially affect selective performance [5]. We include both probability and
-logit margins rather than relying only on entropy as a comparator.
-
-Trust Score uses local class support to assess whether a classifier's prediction should
-be trusted [6]. Consequently, using neighbors is not itself novel. Our selector smooths
-**observed classifier error minus reported uncertainty**; it does not directly use the
-ratio of distances to competing class supports. We compare both approaches with the same
-labeled reference budget. The construction can also be viewed as one residual-regression
-step. Our contribution concerns its behavior under a controlled comparison, rather than
-the use of neighborhood information itself.
-
-LoRe [9] is particularly close: its local recalibration combines feature similarity with
-confidence bins. Our fixed-$k$ residual smoother is a distinct implementation, but
-locality and local recalibration are established ideas. The confidence-only control is
-not a faithful LoRe implementation, so we claim no empirical superiority over LoRe.
-Population AURC estimation [10] and generalized risk evaluation [11] motivate careful
-metric definitions; we retain the original finite-sample endpoint and expose a secondary
-AUGRC. Broader recent directions are reviewed, with their evidence limits, in the
-[research record](research-direction.md).
-
-All main partitions are drawn from the same underlying datasets. Distribution shift,
-out-of-distribution detection, and formal risk certification are outside this study. In
-particular, neither a useful uncertainty score nor empirical validation coverage implies
-a finite-sample guarantee for selected conditional error.
+Population AURC analysis [10] and generalized risk evaluation [11] motivate
+careful endpoint definitions. The finite-prefix identities below specify our
+estimator and are elementary derivations, not claims of new metrics. Broader
+recent selective-prediction and risk-control work is mapped in the
+[citation audit](references.md) and research record. Distribution shift, OOD
+recognition, and formal risk control were outside the ranking experiment.
 
 ## 3. Problem formulation
 
@@ -149,7 +122,8 @@ $$
 This finite-sample identity explains why early errors receive greater weight; it is
 consistent with the broader weighted-risk viewpoint [10], not a new metric. For the
 extension, define generalized risk at a prefix by $G_j=n^{-1}\sum_{i=1}^j q_i$ and
-$G_0=0$. We adopt AUGRC [11] and specify linear interpolation between these empirical
+$G_0=0$. We adopt the area under the generalized risk–coverage curve (AUGRC) [11],
+with linear interpolation between these empirical
 prefixes, yielding
 
 $$
@@ -204,7 +178,8 @@ measurable with respect to $Z$, up to null sets. Sufficiency of $Z$ for both $\e
 and $u$ would satisfy that requirement; retaining 95% of feature variance does not
 establish it.
 
-Even without representation loss, fixed small neighborhoods have sampling noise. We make
+Even without representation loss, fixed small neighborhoods have sampling noise.
+Nonparametric consistency requires asymptotic conditions [14]; we make
 no consistency claim for the fixed grid used here. Increasing $k$ can reduce sampling
 variance under suitable local regularity, but can also average across different error
 regimes. The parameter $\lambda$ provides a separate shrinkage tradeoff; neither effect
@@ -271,48 +246,36 @@ bound explains why approximating conditional error is useful. The experiment doe
 establish the assumed uniform approximation bound; the inequality therefore supplies no
 numerical certificate for the fitted method.
 
-## 5. Experimental design
+## 5. Frozen experimental design
 
-The [full protocol](protocol.md) fixes every dataset definition, candidate grid, and
-metric. We use localized label noise and its matched uniform-noise control, two noisy
-moons, Digits, and a fixed 20,000-row Covertype subset [7, 8]. Each of ten seeds
-produces stratified Train/Reference/Validation/Test splits of approximately 50/20/15/15
-percent. Labels are used to stratify these partitions; after allocation, Test labels are
-excluded from fitting and selection.
+The [original protocol](protocol.md) defines localized label noise, its matched
+uniform-noise control, noisy moons, Digits [7], and a fixed 20,000-row Covertype
+subset [8]. Seeds 0–9 give stratified Train/Reference/Validation/Test partitions
+of approximately 50/20/15/15%. Labels stratify the initial allocation; Test labels
+then remain outside fitting and selection.
 
-Classifiers are standardized logistic regression and a standardized 64-unit MLP. The MLP
-uses Adam, a 500-epoch cap, and patience 30 on an internal Train-only early-stopping
-holdout. The shared neighbor geometry is a Train-only standard scaler followed by
-unwhitened PCA retaining 95% variance. Scaling uses all of Train, including the MLP
-internal holdout; that holdout is not treated as an external evaluation set.
+Train fits standardized logistic regression or a 64-unit MLP, and a separate
+standardized, unwhitened PCA geometry retaining 95% variance. The MLP uses Adam,
+500 epochs at most, and patience 30 on its internal Train holdout. Scaling uses
+all Train; that internal holdout is not an external evaluation set. Pilot seeds
+90–91 informed the MLP budget before the main study.
 
-Selectors include maximum probability, entropy, probability margin, logit margin,
-temperature-scaled maximum probability, Trust Score, local error, convex blending, and
-residual correction. Local error tunes $k\in\{10,25,50\}$; blending and correction also
-tune $\lambda\in\{0,0.25,0.5,0.75,1\}$. The constant-score random-order reference is
-included for context. Selection minimizes Validation AURC. Exact ties favor smaller
-$\lambda$ and larger $k$. Reference-budget ablations use nested 25%, 50%, and 100%
-subsets, with independent validation selection for each budget.
+Reference supplies local errors/residuals, Trust class support, and temperature.
+Validation AURC selects $k\in\{10,25,50\}$ and, where applicable,
+$\lambda\in\{0,0.25,0.5,0.75,1\}$. Exact ties favor smaller strength, then
+larger neighborhoods. Nested 25%, 50%, and full Reference budgets are selected
+separately. Baselines include probability/entropy/margins, temperature, Trust,
+local error, blending, and a constant-score random-order reference.
 
-We report paired AURC differences, their sample standard deviation, and wins relative to
-maximum probability. Repeated random splits overlap and are dependent; the standard
-deviation describes variation, not a confidence interval. Pilot seeds 90 and 91 informed
-a stronger MLP training budget and additional baselines. Main seeds 0–9 use the frozen
-protocol but the same underlying data, so they are not an independent external
-confirmation.
+Validation also chooses thresholds at 80% and 90% coverage budgets, rejecting
+whole boundary tie blocks. Test reports actual coverage and risk. Retrospective
+Test prefixes answer a different question. Paired deltas share each fitted
+classifier; their split SD is descriptive because repeated splits overlap.
 
-Ranking evaluation and deployment simulation are separated. For the latter, Validation
-scores set an 80% or 90% acceptance budget, rejecting a boundary tie block if necessary.
-The fixed threshold is applied to Test and actual coverage is reported. Neither
-requested risk nor population coverage is certified.
+## 6. Original results
 
-## 6. Results
-
-### 6.1 Primary comparison
-
-Table 1 reports all dataset/model combinations. Values are means over ten splits; delta
-is correction minus maximum probability. The SD is computed on paired differences, not
-on unrelated means.
+Table 1 gives mean Test AURC across ten splits. Delta is residual minus maximum
+probability; its SD is computed on paired differences. Lower AURC is better.
 
 | Dataset       | Classifier | Maximum probability | Residual |         Delta ± SD |  Wins |
 | ------------- | ---------- | ------------------: | -------: | -----------------: | ----: |
@@ -327,21 +290,13 @@ on unrelated means.
 | Covertype     | Logistic   |             0.16767 |  0.14964 | -0.01803 ± 0.00284 | 10/10 |
 | Covertype     | MLP        |             0.12691 |  0.12137 | -0.00554 ± 0.00350 |  9/10 |
 
-The localized-noise task is consistent with the intended mechanism. The classifier's
-original score fails to isolate the noisy strip; reference residuals provide the missing
-local evidence. Logistic/Moons exhibits a similar opportunity from a misspecified linear
-decision boundary. The stronger MLP already ranks Moons errors well and does not benefit
-on mean AURC. The uniform-noise control has small, inconsistent changes rather than the
-large localized-noise gains.
+Localized noise supplies the intended favorable mechanism; uniform noise gives
+small and inconsistent changes. Logistic/Moons benefits under linear-model
+misspecification, whereas the stronger MLP already ranks those errors well.
+Covertype's relative AURC reductions are about 10.8% and 4.4%; these are changes
+in an integrated ranking metric, not ordinary classification-accuracy gains.
 
-On Covertype, relative reductions in mean AURC are approximately 10.8% for logistic
-regression and 4.4% for the MLP. Those percentages are reductions in an integrated
-ranking metric, **not percentage-point gains in ordinary classification accuracy**. The
-accepted label predictions come from the same classifier in both cases.
-
-### 6.2 Comparisons with alternative selectors
-
-Table 2. Mean Test AURC for local-evidence comparators over the same ten splits.
+Table 2 compares local evidence with the same labeled Reference budget.
 
 | Dataset / classifier     | Local error | Convex blend |   Trust | Residual |
 | ------------------------ | ----------: | -----------: | ------: | -------: |
@@ -356,147 +311,102 @@ Table 2. Mean Test AURC for local-evidence comparators over the same ten splits.
 | Covertype / Logistic     |     0.18057 |      0.15042 | 0.16797 |  0.14964 |
 | Covertype / MLP          |     0.16363 |      0.11955 | 0.15006 |  0.12137 |
 
-The table illustrates both sides of the method. On Covertype, replacing confidence with
-local error alone is harmful, while both ways of combining them improve ranking.
-Residual correction has a small mean advantage over blending for the logistic
-classifier, but blending is better for the MLP. On localized noise, local error alone
-already explains much of the improvement. On Digits/MLP, Trust is better than either
-combination. The evidence does **not** establish a general advantage for residual
-correction over a simple blend.
-
-The [complete report](results/README.md) includes the remaining probability scores,
-temperature scaling, random-order reference, and budget ablations. No per-dataset best
-method is selected on Test and then presented as a deployable policy.
-
-### 6.3 Retrospective and fixed-threshold outcomes
-
-At retrospective 80% coverage, logistic/Covertype selective error decreases from
-0.22646 to 0.21779. With thresholds actually selected on Validation, mean Test
-coverage is 0.79923 versus 0.80270 and mean selected error is 0.22624 versus 0.21845.
-The absolute selected-error reduction is approximately 0.00779 (0.779 percentage
-points), at slightly different actual coverages. This comparison is distinct from
-the relative AURC reduction and does not establish matched-coverage dominance.
-
-Digits/MLP illustrates why AURC is insufficient by itself. Mean AURC improves, but risk
-at 80% coverage slightly worsens from 0.00926 to 0.00972. Conversely, Moons/MLP has
-worse AURC but slightly better risk at that operating point. A method can reorder a few
-very early errors and change AURC substantially without helping the particular
-acceptance budget a user needs.
+On Covertype, local error alone harms ranking while both combinations help.
+Residual slightly beats blending for logistic regression; blending wins for the
+MLP. Local error already explains much of the localized-noise improvement, and
+Trust wins on Digits/MLP. The [complete report](results/README.md) retains all
+probability scores and Reference-budget ablations.
 
 ![Mean risk-coverage curves](results/risk-coverage.png)
 
-Figure 1. Curves averaged over ten splits. All methods meet at full coverage for each
-fixed classifier. Exact tie ordering is averaged analytically. Variability is reported
-numerically in the accompanying tables rather than hidden by smoothing.
+Figure 1. Ten-split mean curves; exact ties average all within-block orders.
+Methods share the same classifier and meet at full coverage. No smoothing imposes
+monotonic risk. Numerical tables retain split variation.
 
-### 6.4 Reference size and failure cases
+### Operating points and failures
 
-For logistic/Covertype, residual AURC is 0.16518, 0.15915, and 0.14964 with 25%, 50%,
-and 100% of Reference. For MLP/Covertype, it is 0.12635, 0.12508, and 0.12137. These
-results are consistent with a benefit from additional local evidence. The pattern is not
-universal: Digits/logistic gives 0.00387, 0.00323, and 0.00566. Reference size interacts
-with neighbor bias, sparse observed errors, and validation selection; more data alone
-does not guarantee a better chosen ranking.
+For logistic/Covertype, retrospective 80%-coverage risk falls from 0.22646 to
+0.21779. Validation-chosen thresholds instead yield Test coverages 0.79923 and
+0.80270, with risks 0.22624 and 0.21845. Their roughly 0.779-percentage-point
+risk difference is measured at slightly different coverages. Digits/MLP improves
+AURC but worsens retrospective 80% risk from 0.00926 to 0.00972; Moons/MLP has
+the reverse pattern. An aggregate ranking gain need not help a chosen budget.
 
-Digits/logistic is the clearest negative result. Its baseline already puts most errors
-near the end. Correction can move a few errors into very early prefixes, which have high
-leverage on AURC. Seed 5 rises from approximately 0.00517 to 0.02229. Validation
-includes a zero-correction candidate but still selects nonzero values on eight of ten
-Digits/logistic splits. A finite validation set cannot guarantee test-time protection
-against ranking deterioration.
+Reference size also has mixed effects. Covertype/logistic residual AURC is
+0.16518, 0.15915, and 0.14964 at 25%, 50%, and full Reference; Covertype/MLP
+gives 0.12635, 0.12508, and 0.12137. Digits/logistic instead gives 0.00387,
+0.00323, and 0.00566. More Reference data does not guarantee a better selected
+ranking.
+
+Digits/logistic exposes Validation selection error. Its seed-5 AURC rises from
+about 0.00517 to 0.02229, and eight of ten splits choose nonzero correction despite
+a zero-strength candidate. The harmonic rank penalties explain why a few early
+errors can dominate this metric; the candidate menu alone offers no protection.
 
 ![Local-noise selection mechanism](results/mechanism.png)
 
-Figure 2. The preselected seed 0 illustrates the shift from rejecting the model's
-low-margin region to rejecting more of the genuinely noisy strip. Both policies use an
-80% Validation coverage budget. Blue points are accepted correct predictions, red
-crosses are accepted errors, and gray points are rejected. The dashed line marks the
-change in label-noise probability. The right panel shows the score correction, which is
-not a probability estimate or a causal feature explanation.
+Figure 2. Preselected seed 0, with an 80% Validation budget. Blue points are
+accepted correct predictions, red crosses accepted errors, and gray points
+rejections. The dashed line marks the designed noise change. Score correction
+is an association diagnostic, not a causal explanation or probability estimate.
 
-## 7. Exploratory extension: locality, noise, and additional data
+## 7. Extension and analytical interpretation
 
-The [frozen extension protocol](extension-protocol.md) retains the original models,
-splits, grids, and primary endpoint. It adds two UCI datasets, bringing the real dataset
-count to four; all seven datasets receive the same ten seeds and two models. The dataset
-sources are Spambase [12] and Banknote Authentication [13]. Exact feature duplicates are
-removed from the new datasets before splitting, yielding 4,207 Spambase and 1,348
-Banknote examples. The extension repeats the original 100 dataset/model/seed
-combinations and adds 40 combinations on the new datasets. These repeated fits do not
-increase the number of independent observations.
+The [extension protocol](extension-protocol.md) reuses the original models,
+splits, and grids. It adds Spambase [12] and Banknote [13], deduplicated by feature
+identity to 4,207 and 1,348 rows, and three selectors: positive-part variance
+shrinkage, confidence-only neighbors, and jointly shuffled reference evidence.
+Its 140 fits include the original 100 combinations; they are not independent
+confirmation. [Full diagnostics](extension-results/diagnostics.md) include AUGRC,
+fixed thresholds, error counts, and paired comparisons.
 
-Three additional 15-candidate selectors test variance shrinkage, confidence-only
-neighborhoods, and jointly shuffled reference error/uncertainty pairs. The full
-[results](extension-results/README.md) and [diagnostics](extension-results/diagnostics.md)
-include AUGRC, fixed-threshold outcomes, error counts, and paired differences.
+On Covertype/logistic, residual AURC 0.14964 compares with 0.16857 for
+confidence-only neighbors and 0.16784 after shuffling. Those implemented controls
+do not reproduce the gain, but one shuffle supplies neither a permutation test
+nor a causal explanation. Shrinkage improves eight of 14 setting means and worsens
+six, including both Covertype models; it does not resolve Digits/logistic.
 
-On Covertype/logistic, residual AURC remains 0.14964, compared with 0.16857 for
-confidence-only neighborhoods and 0.16784 after shuffling. The implemented
-confidence-only and shuffled-reference controls do not reproduce the observed mean gain.
-This does not exclude other confidence-based estimators or isolate every effect of
-geometry, neighborhood bias, and parameter selection. The same pattern appears on the
-localized-noise task and Moons/logistic. The fixed shuffle is a mechanism control rather
-than a significance test.
+Spambase/logistic gives 0.02174 for maximum probability, 0.02466 for residual,
+and 0.01940 for blending. Blending beats residual on every split. Banknote/MLP
+is favorable to residual, falling from 0.00423 to 0.00225; Banknote/logistic has
+very few errors and negligible room to improve. These outcomes retain blending
+and residual as parallel comparators, with shrinkage exploratory.
 
-Variance shrinkage improves mean AURC over residual correction in eight of 14 settings
-but worsens six, including both Covertype models. It does not fix the Digits/logistic
-failure. On the new Spambase/logistic task, maximum probability, residual correction,
-and blending have mean AURCs 0.02174, 0.02466, and 0.01940; blending beats residual on
-all ten splits. Banknote/MLP supplies a new favorable case, improving from 0.00423 to
-0.00225 with residual correction. Sparse Banknote logistic errors leave very little room
-for a meaningful practical improvement.
-
-The [research reassessment](research-direction.md) derives an idealized
-representation-level identity. Write $u=u(X)$ and let $\eta=\eta_f(X)$, $Z=z(X)$,
-$s_E=E[\eta\mid Z]$, and
-$s_R=u+E[\eta-u\mid Z]$. The oracle squared-error difference is
+The research record gives a useful oracle explanation. For fixed classifier and
+representation, let $\eta=\eta_f(X)$, $Z=z(X)$,
+$s_E=E[\eta\mid Z]$, and $s_R=u+E[\eta-u\mid Z]$. Expanding conditional
+squares yields
 
 $$
- E[(s_R-\eta)^2]-E[(s_E-\eta)^2]
- =E[\operatorname{Var}(u\mid Z)]
- -2E[\operatorname{Cov}(\eta,u\mid Z)].
+E[(s_R-\eta)^2]-E[(s_E-\eta)^2]
+=E[\operatorname{Var}(u\mid Z)]
+-2E[\operatorname{Cov}(\eta,u\mid Z)].
 $$
 
-Residual correction strictly improves this oracle objective precisely when
-$2E[\operatorname{Cov}(\eta,u\mid Z)]>E[\operatorname{Var}(u\mid Z)]$. The identity and
-its numerical illustration are explanatory, not a finite-sample AURC theorem. They
-suggest a tighter research question than assuming that additional correction complexity
-helps. The variance heuristic remains optional; it is not promoted to the main method,
-and no superiority to LoRe or academic priority is asserted.
+Retaining within-representation uncertainty helps this oracle objective precisely
+when twice the expected conditional covariance exceeds the expected conditional
+uncertainty variance. The [derivation and illustration](research-direction.md#4-oracle-approximation-and-finite-sample-shrinkage)
+are preserved. This is an approximation-error identity, not an AURC theorem or
+an estimate used to choose a method on Test labels.
 
-## 8. Limitations and reproducibility
+## 8. Limits and reproducibility
 
-The synthetic mechanism was designed to expose locality and must not be treated as a
-natural benchmark discovery. The original real-data evaluation contains only two
-datasets, with Covertype represented by a fixed subset. There is no distribution shift
-test, group-level fairness analysis, extensive model tuning, or comparison to large
-modern vision networks. Euclidean PCA geometry can be poor in high dimensions. Both the
-residual and blending selectors use additional labeled Reference data unavailable to raw
-maximum probability; the local-error, Trust, temperature, and blending comparisons make
-this resource distinction visible.
+The synthetic locality mechanism was designed for the hypothesis. Natural-data
+support is narrow; repeated splits overlap, pilots informed the design, and PCA
+geometry can be unsuitable. No shift, group-fairness, or modern large-network
+benchmark is included. Local selectors consume Reference labels unavailable to
+raw maximum probability, while Trust, temperature, local error, and blending
+expose useful same-resource comparisons.
 
-Repeated splits share samples, and pilot observations informed the final protocol. No
-independent-sample significance claim is made. The comparison does not establish a
-generally superior algorithm. The exploratory extension does not supply independent
-confirmation. A future study of adaptive geometry would likewise need fresh evaluation
-data.
+The conclusions are conditional: local evidence can add information, but finite
+estimation and selection can damage an already effective ranking. Neither tests,
+replay, nor algebra establish universal improvement or academic novelty. The later
+finite-batch study addresses a different guarantee and retains its own limitations.
 
-The original compact evidence records no fitting warnings; the extension records one
-environment-specific core-discovery warning. Exact versions, source hashes, selected
-score arrays, candidate Validation AURCs, thresholds, and split identities are recorded
-across compact and raw artifacts. The [reproducibility guide](reproducibility.md)
-distinguishes these artifacts and the limitations of numerical replay. An audit requires
-the raw run tree; compact reports alone cannot replay sample-level scores. Execution
-time is retained in trial records but is not an online latency benchmark.
-
-## 9. Conclusion
-
-Local error residuals provide a simple way to supplement a fixed classifier's
-uncertainty with observed neighborhood evidence. Their clearest benefit occurs when
-confidence misses structured local errors. The method improves Covertype ranking in this
-study, but can harm already effective rankings and is often matched or beaten by convex
-blending. The defensible result is therefore a conditional one: local correction is
-useful evidence, while the best way to combine that evidence remains task-dependent.
+[Reproducibility](reproducibility.md) provides commands, source/environment hashes,
+raw-array layout, and dated checks. Compact reports cannot alone replay sample-level
+scores or prove how a predictor was fitted. Historical manifests remain attached
+to their original source; refactoring is checked by numerical reproduction.
 
 ## References
 
@@ -510,6 +420,7 @@ useful evidence, while the best way to combine that evidence remains task-depend
 8. scikit-learn. [Covertype dataset loader and provenance](https://scikit-learn.org/stable/modules/generated/sklearn.datasets.fetch_covtype.html). Accessed 2026-09-09.
 9. Luo, R., et al. (2022). [Local calibration: metrics and recalibration](https://proceedings.mlr.press/v180/luo22a.html). UAI, PMLR 180, 1286–1295.
 10. Zhou, H., Van Landeghem, J., Popordanoska, T., and Blaschko, M. B. (2025). [A Novel Characterization of the Population Area Under the Risk Coverage Curve (AURC) and Rates of Finite Sample Estimators](https://proceedings.mlr.press/v267/zhou25y.html). ICML, PMLR 267, 79226–79253.
-11. Traub, J., et al. (2024). [Overcoming Common Flaws in the Evaluation of Selective Classification Systems](https://arxiv.org/abs/2407.01032). NeurIPS 2024.
+11. Traub, J., et al. (2024). [Overcoming Common Flaws in the Evaluation of Selective Classification Systems](https://proceedings.neurips.cc/paper_files/paper/2024/file/047c84ec50bd8ea29349b996fc64af4b-Paper-Conference.pdf). NeurIPS 2024.
 12. Hopkins, M., Reeber, E., Forman, G., and Suermondt, J. (1999). [Spambase](https://archive.ics.uci.edu/dataset/94/spambase). UCI, DOI 10.24432/C53G6X.
 13. Lohweg, V. (2012). [Banknote Authentication](https://archive.ics.uci.edu/dataset/267/banknote+authentication). UCI, DOI 10.24432/C55P57; repository donation 2013.
+14. Stone, C. J. (1977). [Consistent Nonparametric Regression](https://websites.umich.edu/~jizhu/jizhu/wuke/Stone-AoS77.pdf). Annals of Statistics, 5(4), 595–620.

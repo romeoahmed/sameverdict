@@ -1,78 +1,89 @@
 # Architecture
 
-The project uses a functional core with explicit fitting and I/O boundaries. Ordinary
-arrays flow through small transformations; no custom estimator framework, registry, or
-dependency injection layer is needed.
+Small array functions implement the scientific rules. Fitting, randomness, files,
+and figures have explicit boundaries. The two protocols share infrastructure
+without sharing their incompatible statistical claims.
 
-## Module responsibilities
+## Dependency direction
 
-| Module                        | Owns                                                                   |
-| ----------------------------- | ---------------------------------------------------------------------- |
-| `data.py`                     | Fixed datasets, downloads, deduplication, stratified sample identities |
-| `protocol.py`                 | Frozen models, candidate order, complete selector set                  |
-| `scores.py`                   | Probability scores, residuals, local statistics, explicit fitting      |
-| `metrics.py`                  | Tie-aware ranking, generalized risk, fixed-threshold decisions         |
-| `experiment.py`               | Train/Reference fitting, Validation selection, trial persistence       |
-| `evidence.py`                 | Required protocol evidence and numerical replay                        |
-| `report.py`, `diagnostics.py` | Derived tables and Matplotlib PNG figures                              |
-| `cli.py`                      | Small argparse interface                                               |
-
-`Dataset`, `Split`, `Neighborhood`, `Selection`, and `Curve` are frozen, slotted
-records. Arrays inside them remain mutable Python objects. Functions do not modify
-caller-owned arrays; temporary local arrays may be updated when that is clearer and
-avoids unnecessary copies. This is an ownership convention, not deep freezing.
-
-## Data and statistical flow
+The following map shows the main imports; arrows point from a consumer to the
+modules it uses. Shared helpers are listed once rather than on every branch.
 
 ```text
-Train -> predictor and PCA geometry
-Reference -> errors, residuals, Trust class support, temperature
-Validation -> candidate AURCs -> selected parameters -> coverage thresholds
-Test -> scores for selected parameters -> final metrics
+cli ──> experiment / repair_study ──> fitting / data / scores / repair
+    ├─> evidence ──> repair_evidence ──> repair
+    └─> report ──> evidence / diagnostics / repair_report
+
+scientific rules ──> protocol
+persistence and replay ──> artifacts
+ranking evaluation ──> metrics
 ```
 
-Both fitted pipelines see Train only. Reference is disjoint from classifier training.
-Validation selects parameters and deployment thresholds. Test labels are used for final
-evaluation; they never enter candidate choice.
+| Module                                            | Responsibility                                                                |
+| ------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `protocol.py`                                     | Dataset/model names, frozen grids, candidate order, audit budgets             |
+| `data.py`                                         | Source verification, feature deduplication, stratified split identities       |
+| `fitting.py`                                      | Train-only predictor and PCA pipelines, shared by both studies                |
+| `scores.py`                                       | Probability/local scores, Reference temperature fit, neighbor queries         |
+| `metrics.py`                                      | Exact-tie prefix risks, AUGRC, fixed-threshold acceptance                     |
+| `repair.py`                                       | Exact-count replacements, Validation choice, explicit sampled-label decisions |
+| `experiment.py`, `repair_study.py`                | Compose fitting and scoring; persist trial evidence                           |
+| `artifacts.py`                                    | Strict JSON, provenance, complete trial products, partition checks            |
+| `evidence.py`, `repair_evidence.py`               | Protocol validation and numerical replay                                      |
+| `report.py`, `diagnostics.py`, `repair_report.py` | Aggregate audited records and render PNG figures                              |
+| `cli.py`                                          | Parse commands and run the explicit dataset/model/seed product                |
 
-`choose_local` computes each Validation neighborhood statistic once per $k$, visits
-candidates in deterministic simplicity order, then scores Test only for the winner. All
-candidate Validation AURCs are retained, but unsuccessful Test candidates are neither
-calculated nor stored. The full Reference neighbor query is reused by the extension. A
-changed Test query batch cannot change Validation selection.
+The audit path imports neither scikit-learn fitting nor Matplotlib. The CLI loads
+those dependencies only for commands that need them. No compatibility aliases,
+custom estimators, registries, or configuration framework are maintained.
 
-scikit-learn's stateful estimators remain at the explicit fitting boundary. After
-fitting, they are treated as fixed prediction functions. Every selector shares the same
-classifier. Feature-based neighborhood methods share the training-fitted geometry; the
-confidence-only control uses uncertainty as its one-dimensional coordinate.
-Probability-only selectors use no geometry. Numerical thread limits are scoped to a
-trial.
+## Ownership and effects
 
-## Metrics and cost
+`Dataset`, `Split`, `Neighborhood`, `Selection`, `Curve`, and `Replacement` are
+frozen, slotted value groups. Their NumPy arrays are not deeply immutable.
+Functions leave caller-owned arrays unchanged; local temporary updates avoid
+unnecessary copies. Do not infer array equality or deep freezing from a dataclass.
 
-Scores are sorted once. Adjacent score changes identify exact tie blocks; their error
-fractions give expected prefix errors under random within-block ordering. The curve
-needs $O(n\log n)$ sorting and $O(n)$ further work and storage. It does not perform a
-second unique-value sort. Near-ties remain distinct.
+scikit-learn fitting occurs on Train, except the explicitly Reference-trained
+error predictor and temperature fit. After fitting, estimators supply fixed
+prediction functions. Randomness uses explicit seeds or supplied permutations;
+native thread limits are scoped to a trial. JSON rejects nonfinite values and
+duplicate keys, and writes never overwrite evidence. Numerical archives disable
+pickle. Matplotlib uses explicit Figure/Agg objects.
 
-Reference storage is $O(md)$ for $m$ examples in $d$ dimensions. Neighbor lookup uses
-scikit-learn; brute-force distance work is $O(md)$ per query before neighbor selection,
-with different tree behavior in suitable low-dimensional cases. Local means cost $O(k)$
-per query. Reusing statistics avoids repeating this work for each strength. Correction
-and blending use 15 Validation rankings; local error uses three. Only the selected
-configuration produces a Test score for each local method. There is no asymptotic or
-measured end-to-end speedup claim beyond these removed computations.
+## Statistical flow
 
-## Evidence boundary
+Train fits the classifier and standardized, unwhitened 95%-variance PCA geometry.
+Reference supplies error residuals, class support, and temperature. Validation
+chooses parameters. In the ranking study, it also chooses coverage thresholds;
+Test only evaluates the resulting policies and selected score arrays.
 
-The audit requires the manifest's full Cartesian product, the protocol's entire selector
-set and candidate grids, both policy budgets, valid split identities, and binary errors.
-It then reconstructs ranking metrics and threshold outcomes. It cannot reconstruct
-unselected candidate scores because those arrays were never persisted; their recorded
-AURCs and chosen minimum are checked instead.
+The repair study instead freezes a baseline, challenger, and cap on Validation.
+It computes only their scores on an initially unlabeled Deployment batch. Matching
+preserves both acceptance sets. Supplied pair permutations determine acquisition;
+certificate functions receive only queried prefixes. The simulator retains hidden
+labels for evaluation, but they cannot affect a stopping decision. Every algorithm
+pays for both endpoints up to its first passing look, or the last scheduled look
+if it never certifies.
 
-Reports read audited NPZ files with pickle loading disabled, then write to a fresh
-directory. Each trial archive is opened once when drawing the risk curves. Fresh report
-destinations prevent stale extension figures from surviving a base report. The original
-compact evidence remains historical provenance; source hashes belong to the run that
-produced them. See [reproducibility](reproducibility.md).
+## Computation and replay
+
+Rank curves sort once in $O(n\log n)$, then average exact ties in $O(n)$ storage
+and work. Local selection reuses neighbor queries and per-$k$ Validation means;
+unselected Test scores are not computed. Repair selection sorts each proposal
+and reuses each replacement ordering across caps. LoRe processes 256 queries
+per distance block to bound temporary storage.
+
+The paired certificate evaluates one symmetric hypergeometric tail. The
+[endpoint proof](repair-theory.md#one-tail-evaluation-of-the-supremum) removes an
+$O(r-m+1)$ nuisance-total array and that many tail evaluations; it does not claim
+that SciPy's tail routine itself has constant cost. Local audit memoization reuses
+identical observed count tables and never supplies additional labels.
+
+Audits validate complete trial identities, frozen protocol metadata, partitions,
+and saved decisions. Ranking replay cannot recover unselected candidate scores;
+it checks the recorded candidate grid/minimum and reconstructs selected metrics.
+Repair replay also regenerates tie orders, pair orders, and Validation choices.
+Neither audit refits the classifier or establishes that a claimed error vector
+came from it. Full numerical reproduction and boundary review remain separate
+checks, documented in [reproducibility](reproducibility.md).

@@ -1,17 +1,25 @@
 # When Does Local Evidence Help Selective Classification?
 
-This record preserves the progression from the original residual-correction study to the
-locality and variance-shrinkage extension. It distinguishes the questions posed before
-the extension, the observed outcomes, and subsequent analytical interpretation. The
-[paper](paper.md) presents the consolidated argument; this document retains the
-reasoning behind the research decisions.
+This record preserves hypotheses, decisions, failures, and later refinements.
+Sections 1–8 describe the locality/shrinkage extension as it was investigated;
+Sections 9–11 record subsequent analysis and the separate fixed-batch study.
+Statements about unimplemented comparators in the early sections describe that
+stage, not the current repair proposal pool. The [paper](paper.md) consolidates
+the historical ranking argument; the [repair results](repair-results/README.md)
+cover the later target.
 
-The extension covers seven datasets, two classifiers, and ten splits: 140
-combinations, including the original 100. Its mixed results did not satisfy the
-criterion for replacing residual correction with variance shrinkage. Shrinkage
-remains an experimental comparator. The [protocol](extension-protocol.md),
-[complete results](extension-results/README.md), and
-[paired diagnostics](extension-results/diagnostics.md) document that decision.
+| Stage                        | Decision retained                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------- |
+| Original ranking             | Residual helps structured errors but can damage strong rankings                    |
+| Locality/shrinkage extension | Keep blending and residual; do not promote failed variance shrinkage               |
+| Oracle analysis              | Separate squared-error resolution from finite-sample ranking                       |
+| Finite-batch repair          | Freeze equal-size replacements; certify with explicitly purchased labels           |
+| Closer comparator review     | Classical conditioning explains some gains; finite-population savings are narrower |
+
+The extension's 140 combinations include the original 100. Its [protocol](extension-protocol.md),
+[results](extension-results/README.md), and [diagnostics](extension-results/diagnostics.md)
+retain all negative outcomes. Later fits and audit repetitions do not make reused
+observations independent.
 
 ## 1. What needed reconsideration
 
@@ -19,7 +27,8 @@ The initial study established that feature-local residuals can reveal errors mis
 maximum probability. However, its strongest synthetic example was constructed to have
 that structure, and its natural-data support was narrow. Digits/logistic also showed
 that including a zero-correction validation candidate does not prevent harmful
-selection. Those observations make a universal-method narrative difficult to defend.
+selection. The results therefore motivated a study of when correction helps
+and when it harms.
 
 Three ambiguities remained. Was the information feature-local, or could a
 one-dimensional confidence recalibrator recover it? Was local sampling variance the main
@@ -54,9 +63,9 @@ LoRe is the closest previously omitted calibration comparator. It uses feature
 similarity within confidence bins and replaces confidence with weighted local
 accuracy. [[4]](#source-4) KnowWhen instead retains the query's uncertainty and adds a local
 error-minus-uncertainty mean. This is a real algebraic difference, but it does not
-establish a new research territory. A full LoRe implementation is not included; our
-confidence-only control is explicitly not its reproduction. No superiority to LoRe is
-claimed.
+establish novelty. The extension's confidence-only control did not implement
+LoRe. The later batch proposal pool adds a documented adaptation, without
+claiming superiority to the published system.
 
 Multicalibration asks for calibration across a specified rich collection of
 subpopulations. [[5]](#source-5) It reinforces the distinction between global average confidence and
@@ -95,12 +104,13 @@ already emphasizes that monotone recalibration cannot repair score ordering. Kno
 monotonicity observation should therefore be presented as background reasoning, not a
 novel proposition establishing priority.
 
-Heng and Soh's _Know When to Abstain_ (first posted in 2025, revised March 2026) uses a
+Heng and Soh's _Know When to Abstain_ (first posted in 2025; ICLR 2026) uses a
 Neyman–Pearson likelihood-ratio perspective, including covariate shift. [[9]](#source-9) It overlaps
 both in task language and in the broad goal of post-hoc selection. The repository name
 can remain a practical identifier, but the paper should use a descriptive title about
-local evidence rather than suggest association with that method. We do not implement
-their shift-focused methods or claim robustness under changed input distributions.
+local evidence to avoid suggesting an association with that method. The extension
+did not implement their methods or evaluate input shift. Section 10 records the
+later Delta-KNN adaptation; shift robustness remains untested.
 
 Recent work also includes zero-shot SC/OOD detector aggregation at UAI 2025 and
 pairwise-query selective classification reported in May 2026. [[10]](#source-10), [[11]](#source-11) Those methods
@@ -206,12 +216,13 @@ outcomes; it does not resolve label ambiguity or near-duplicate dependence. Spam
 also contains personalized vocabulary indicators, limiting modern-email external
 validity. Random stratified splits cannot remove those source effects.
 
-The next proposed comparison prioritizes mechanism discrimination over increasing the
-number of tabular benchmarks. Large vision/language benchmarks would require
+At this stage, the proposed next comparison prioritized mechanism discrimination
+over increasing the number of tabular benchmarks. Large vision/language benchmarks would require
 pretrained-model and representation decisions beyond this small project. A later
 replication should prioritize one independently chosen moderate-error dataset with
 provenance or group-aware partitions, and a faithful LoRe comparator, after freezing one
-primary hypothesis. This is a proposed research direction, not a completed evaluation.
+primary hypothesis. Section 10 records which parts of this extension-stage
+proposal were later evaluated under the different finite-batch target.
 
 ## 6. Extension outcomes
 
@@ -294,12 +305,12 @@ an explanation to investigate, rather than a reason to rename the heuristic or p
 it to the default.
 
 The present evidence does not justify a universal safe-improvement claim or academic
-novelty claim. It does justify a stronger course-project conclusion: feature-local
+novelty claim. It supports a narrower empirical conclusion: feature-local
 evidence can add information beyond confidence, but preserving within-neighborhood
 confidence and trusting finite residual estimates both have costs. Those costs remain
 visible across new data and secondary endpoints.
 
-If publication-level development is pursued, the next narrow step is a frozen comparison
+The extension-stage next step proposed for publication-level development was a frozen comparison
 with faithful LoRe and one independent dataset, together with a validation-only decision
 rule whose label budget is counted. Formal certification would be a separate subsequent
 step with its own held-out data. Those extensions are deliberately not presented as
@@ -318,6 +329,73 @@ bias–variance calculation from being misused as an AURC guarantee. The [citati
 audit](references.md) records direct sources and access limitations; the [verification
 record](reproducibility.md#verification-record) records reproduction of the rewritten
 pipeline.
+
+## 10. Subsequent finite-population repair study
+
+The next stage implemented a separate partially labeled deployment-batch target,
+recorded in [the repair protocol](repair-protocol.md). It keeps exact acceptance
+count, freezes the replacement before querying labels, and uses a conditional
+hypergeometric test of net error reduction. Its mathematical review covers
+conditional validity, a union bound over looks, the variance role of pairing,
+and a coupling bound for rare gains. These use classical ingredients; they do
+not establish a new area of research.
+
+The 42-fit pilot was followed by the unchanged 210-fit main development study,
+then 90 fits on three newly introduced datasets. A controlled study separates
+joint discordance from marginal error totals. Review then added a closer
+conditional Chernoff comparator using exactly the same saved observations. It
+explained away the original sparse-case advantage; an additional cost advantage
+remained in mixed-sign controlled populations and some logistic-model datasets.
+The full chronology and negative cases remain in
+[the result assessment](repair-results/README.md).
+
+Two hoped-for claims failed: estimated-score matching did not materially reduce
+annotation cost, and strong MLP/histogram models on the new datasets generally
+had little repairable risk. LoRe and Delta-KNN score adaptations are now present
+in this separate proposal pool; statements above about their absence describe
+the historical extension. The current implementation is not a reproduction of
+their complete published experiments.
+
+The retained direction is finite-batch certification with explicit label costs,
+not a universally improved residual score. The experiment is useful and the
+guarantee is precise; publication-level novelty and broadly significant benefits
+for strong predictors remain unestablished. Large neural or LLM experiments are
+therefore deferred rather than added as a substitute for a mathematical advance.
+
+## 11. Whole-project review: exact computation and a stronger comparator
+
+The next review separated fitting, pure policy calculations, evidence I/O, replay,
+and rendering. This made a removable computation in the certificate visible:
+the supremum over feasible population discordance totals is attained at the
+largest feasible even total. The proof uses symmetry and a one-crossing ratio
+of hypergeometric masses; an odd census is the boundary case. The
+[full derivation](repair-theory.md#one-tail-evaluation-of-the-supremum) and independent
+combinatorial test preserve the original test's meaning while replacing the
+nuisance-total scan with one tail evaluation. Candidate ordering is also reused
+across replacement caps. Neither change retunes an experiment.
+
+Taking the even-population limit gives the conditional binomial tail as a valid
+closer comparator. P-values are nondecreasing from the exact finite-population tail to
+the binomial tail and then the conditional KL bound. At identical thresholds and
+looks, the exact method therefore stops no later than binomial, which stops no
+later than KL. The stronger comparator was added after seeing v2,
+with the same observations and looks; it is an explicitly post-outcome analysis.
+
+For 512-pair `gain_dense`, mean label costs are 423.296 (exact), 489.088
+(binomial), and 671.776 (KL). `gain_sparse` gives 159.072 for all three. On the
+new Letter/logistic and MAGIC/logistic batches at 80% acceptance, savings over
+binomial are 10.9% and 11.7%, smaller than the earlier 28–30% KL comparison.
+The conservative conditional Monte Carlo interval includes zero for Letter and
+excludes it for MAGIC. Complete [five-method evidence](repair-results/binomial/README.md)
+retains all other settings and the no-gain cases.
+
+The clarified contribution is a compact, auditable implementation with a precise
+finite-batch guarantee and demonstrated savings in some regimes. Conditioning,
+local error modeling, active comparison, and finite-population tails are all
+established ideas. The endpoint proof improves computation and interpretation;
+it does not by itself establish publication-level novelty. The earlier failures
+of shrinkage, estimated-score matching, and strong-model repair remain part of
+the research assessment alongside the refined comparator results.
 
 ## Sources
 
@@ -342,7 +420,9 @@ and records the limits of the comparisons.
 - <a id="source-3"></a>**[3] [Estimation with Quadratic Loss](https://www.math.tau.ac.il/~yekutiel/eBayes/james_stein_1961.pdf)**
 
   W. James and C. Stein (1961). Proceedings of the Fourth Berkeley Symposium, 361–379.
-  Original paper, university-hosted copy.
+  University-hosted source link retained from the exploration stage; direct PDF
+  retrieval was unsuccessful during the later review. The bibliographic record
+  and scope checks are documented in the [citation audit](references.md).
 
 - <a id="source-4"></a>**[4] [Local Calibration: Metrics and Recalibration](https://proceedings.mlr.press/v180/luo22a.html)**
 
@@ -372,8 +452,10 @@ and records the limits of the comparisons.
 
 - <a id="source-9"></a>**[9] [Know When to Abstain: Optimal Selective Classification with Likelihood Ratios](https://arxiv.org/abs/2505.15008v3)**
 
-  Alvin Heng and Harold Soh (2025/2026). arXiv, version 3, 3 March 2026. Scope
-  comparison based on the authors' abstract and revision record.
+  Alvin Heng and Harold Soh. First posted 2025; version 3, 3 March 2026;
+  [ICLR 2026 proceedings](https://proceedings.iclr.cc/paper_files/paper/2026/file/3fe2a777282299ecb4f9e7ebb531f0ab-Paper-Conference.pdf).
+  The extension-stage comparison used the abstract. Full-paper formula checking
+  followed when the repair study added Delta-KNN.
 
 - <a id="source-10"></a>**[10] [Optimal Zero-shot Regret Minimization for Selective Classification with Out-of-Distribution Detection](https://proceedings.mlr.press/v286/dadalto-camara-gomes25a.html)**
 

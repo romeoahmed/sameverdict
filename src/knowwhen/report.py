@@ -1,6 +1,5 @@
 """Rebuild compact tables and publication figures from saved trial evidence."""
 
-import json
 from collections import defaultdict
 from pathlib import Path
 
@@ -8,9 +7,12 @@ import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
+from knowwhen.artifacts import read_json, write_json
 from knowwhen.diagnostics import extension_report
 from knowwhen.evidence import audit_run
 from knowwhen.metrics import acceptance_mask, risk_coverage_curve
+from knowwhen.protocol import REPAIR_PROTOCOL
+from knowwhen.repair_report import write_repair_report
 
 DISPLAY_METHODS = (
     "maximum_probability",
@@ -61,7 +63,7 @@ def summarize(results):
 def _risk_figure(paths, destination):
     groups = defaultdict(list)
     for path in paths:
-        result = json.loads(path.read_text(encoding="utf-8"))
+        result = read_json(path)
         groups[result["dataset"], result["model"]].append(path)
     figure = Figure(figsize=(11, 3.1 * ((len(groups) + 1) // 2)), layout="constrained")
     FigureCanvasAgg(figure)
@@ -100,15 +102,13 @@ def _risk_figure(paths, destination):
 def build_report(source: Path, destination: Path):
     """Audit a complete run and write English tables, JSON evidence, and PNG figures."""
     manifest, results, paths = audit_run(source)
+    if manifest["protocol"] == REPAIR_PROTOCOL:
+        return write_repair_report(manifest, results, destination)
     rows = summarize(results)
     destination.mkdir(parents=True, exist_ok=False)
     for name, evidence in (("manifest", manifest), ("trials", results)):
-        (destination / f"{name}.json").write_text(
-            json.dumps(evidence, indent=2, allow_nan=False) + "\n", encoding="utf-8"
-        )
-    (destination / "summary.json").write_text(
-        json.dumps(rows, indent=2, allow_nan=False) + "\n", encoding="utf-8"
-    )
+        write_json(destination / f"{name}.json", evidence)
+    write_json(destination / "summary.json", rows)
     lines = [
         "# Experimental results",
         "",
@@ -248,7 +248,7 @@ def _mechanism_figure(paths, destination):
     if not selected:
         return
     path = min(selected, key=lambda item: int(item.parent.name))
-    result = json.loads(path.read_text(encoding="utf-8"))
+    result = read_json(path)
     with np.load(path.with_name("predictions.npz")) as arrays:
         if "test_features" not in arrays:
             return

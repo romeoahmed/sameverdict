@@ -2,6 +2,7 @@
 
 import hashlib
 from dataclasses import dataclass
+from io import TextIOWrapper
 from pathlib import Path
 from urllib.request import urlopen
 from zipfile import ZipFile
@@ -10,8 +11,8 @@ import numpy as np
 from sklearn.datasets import fetch_covtype, load_digits, make_moons
 from sklearn.model_selection import train_test_split
 
-DATASETS = ("local_noise", "uniform_noise", "moons", "digits", "covertype")
-EXTRA_DATASETS = ("spambase", "banknote")
+from knowwhen.protocol import DATASETS, EXTRA_DATASETS, REPAIR_DATASETS
+
 UCI_FILES = {
     "spambase": (
         "https://archive.ics.uci.edu/static/public/94/spambase.zip",
@@ -24,6 +25,24 @@ UCI_FILES = {
         "data_banknote_authentication.txt",
         "1e2acd9a2085fadf3d8145c12d3d22af853320d52294a6590c2eaf75fdc05227",
         (1372, 5),
+    ),
+    "magic": (
+        "https://archive.ics.uci.edu/static/public/159/magic+gamma+telescope.zip",
+        "magic04.data",
+        "252e0a78333c108d0ea54537b61154aa781e95a15675e65ddf9b76993617191d",
+        (19020, 11),
+    ),
+    "htru2": (
+        "https://archive.ics.uci.edu/static/public/372/htru2.zip",
+        "HTRU_2.csv",
+        "ba442c076dd22a8952700f26e38499fc1806037dcf7bea0e125e6bfba393f379",
+        (17898, 9),
+    ),
+    "letter": (
+        "https://archive.ics.uci.edu/static/public/59/letter+recognition.zip",
+        "letter-recognition.data",
+        "3b5f07a334697b6cace4fbae22940393a18fee596e73f68d97ce5973d52dc60f",
+        (20000, 17),
     ),
 }
 
@@ -42,13 +61,29 @@ def _load_uci(name, cache):
     if hashlib.sha256(path.read_bytes()).hexdigest() != expected_hash:
         msg = f"UCI cache checksum mismatch: {path}."
         raise ValueError(msg)
-    with ZipFile(path) as archive, archive.open(member) as stream:
-        values = np.loadtxt(stream, delimiter=",")
+    with (
+        ZipFile(path) as archive,
+        archive.open(member) as raw,
+        TextIOWrapper(raw, encoding="utf-8", newline=None) as stream,
+    ):
+        if name in {"magic", "letter"}:
+            table = np.loadtxt(stream, delimiter=",", dtype=str)
+            if name == "letter":
+                labels, features = table[:, 0], table[:, 1:].astype(float)
+                classes = np.asarray(list("ABCDEFGHIJKLMNOPQRSTUVWXYZ"))
+            else:
+                labels, features = table[:, -1], table[:, :-1].astype(float)
+                classes = np.asarray(["g", "h"])
+            if not np.isin(labels, classes).all():
+                raise ValueError(f"Unexpected UCI class label: {name}.")
+            values = np.column_stack((features, np.searchsorted(classes, labels)))
+        else:
+            values = np.loadtxt(stream, delimiter=",")
     if values.shape != shape or not np.isfinite(values).all():
         msg = f"Unexpected UCI numeric table: {name}."
         raise ValueError(msg)
-    if not np.isin(values[:, -1], [0, 1]).all():
-        msg = f"Expected binary UCI labels: {name}."
+    if not np.isin(values[:, -1], np.arange(26 if name == "letter" else 2)).all():
+        msg = f"Unexpected numeric UCI labels: {name}."
         raise ValueError(msg)
     # Feature-only deduplication keeps the first source row, without choosing by
     # outcome. This avoids identical feature vectors crossing the four splits.
@@ -121,10 +156,13 @@ def load_dataset(name, *, cache=Path("data")):
             random_state=2026,
         )
         features, labels = features[selected], labels[selected] - 1
-    elif name in EXTRA_DATASETS:
+    elif name in EXTRA_DATASETS + REPAIR_DATASETS:
         features, labels = _load_uci(name, cache)
     else:
-        msg = f"Unknown dataset: {name}. Choose from {DATASETS + EXTRA_DATASETS}."
+        msg = (
+            f"Unknown dataset: {name}. "
+            f"Choose from {DATASETS + EXTRA_DATASETS + REPAIR_DATASETS}."
+        )
         raise ValueError(msg)
     return Dataset(
         name, np.asarray(features, dtype=float), np.asarray(labels, dtype=int)

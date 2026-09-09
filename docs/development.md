@@ -1,11 +1,10 @@
 # Development
 
-Use Python 3.14 and `uv sync --locked`, then run tools through `uv run`. The standard
-`src/` layout and `uv_build` produce an installable package. NumPy, SciPy, scikit-learn,
-Matplotlib, and threadpoolctl are the complete runtime stack. The exploratory methods
-use the same runtime dependencies.
+Use Python 3.14, the committed `uv.lock`, and the existing `src/` package layout.
+The runtime stack is NumPy, SciPy, scikit-learn, Matplotlib, and threadpoolctl.
+The research extensions use those same dependencies.
 
-## Checks
+## Required checks
 
 ```sh
 uv sync --locked
@@ -13,96 +12,73 @@ uv run ruff check .
 uv run ruff format --check .
 uv run ty check --error-on-warning
 uv run pytest
-uv build --no-sources
 ```
 
-Run lint, type, and test checks for code or environment changes; run the build check for
-packaging changes. Documentation edits require link, notation, and claim/evidence
-checks, without rerunning the full benchmark.
+For packaging changes also run `uv build --no-sources`, then import the wheel and
+invoke its CLI outside the checkout. For documentation changes check commands,
+local links, citations, and both the syntax and meaning of mathematics. Do not
+add a permanent rendering dependency for an editorial check.
 
-Audit a completed experiment separately with `uv run knowwhen audit <run>`. Tests
-establish semantics; an audit establishes saved-record consistency; reproduction
-compares actual fitted results. None replaces scientific review.
+pytest uses one native `pytest.toml`: strict mode, importlib imports, warnings as
+errors. The one narrow exception covers scikit-learn's Digits-loader shape
+assignment warning under NumPy 2.5; reassess it when those dependencies change.
+Trial fitting warnings are captured in evidence. Ruff and ty have no blanket
+suppression. In restricted environments, point `UV_CACHE_DIR` and `MPLCONFIGDIR`
+at writable temporary directories.
 
-Ruff selects explicit rule families and NumPy docstrings. ty uses ordinary project and
-environment discovery, without ignored diagnostics. pytest uses native `pytest.toml`,
-strict mode, importlib imports, and warnings as errors.
+## Test contracts, then reproduce
 
-One exception matches only scikit-learn's Digits-loader `ndarray.shape`
-deprecation under NumPy 2.5: message, category, and emitting module are constrained.
-Reassess it when upgrading those libraries. Fitting warnings are captured in trial
-evidence, not silently filtered. In restricted environments, set `UV_CACHE_DIR`
-and `MPLCONFIGDIR` to writable temporary directories if necessary.
+| Boundary           | Independent checks                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| Scores and ranking | Tie enumeration, monotone-order invariance, analytical residual and distance examples, empty-selection semantics |
+| Data and selection | Disjoint stratified identities, pinned archive parsing, Validation choice independent of Test queries            |
+| Certification      | Combinatorial null size, interval coverage, endpoint-supremum identity, nested comparator tails, exact census    |
+| Simulation         | Accepted-count preservation, pairing variance identity, unqueried labels cannot change early decisions           |
+| Evidence           | Real fitted trial/report, corrupted protocols/arrays/decisions, strict JSON, fresh writes                        |
 
-## Tests worth keeping
+Hypothesis cases are bounded. Fitted fixtures are shared only across isolated
+copies. Avoid trained-weight snapshots, library-internal mocks, timing thresholds,
+and assertions that a research method must beat a baseline. A negative experiment
+belongs in the research record, not in a failing performance test.
 
-- Exhaustive tie randomization and permutation/increasing-transform invariance.
-- Attainable coverage boundaries and undefined empty-selection risk.
-- Independent pairwise AUGRC and harmonic AURC error-swap identities.
-- Residual identities, calibration semantics, and shrinkage counterexamples.
-- Disjoint reproducible sample partitions and Test-batch-independent selection
-  for every local method.
-- Real fitted trial replay, extension preservation, and derived report generation.
-- Rejection of deleted selectors/candidates/policies and invalid persisted arrays.
+Tests establish contracts, audits establish saved-record consistency, and full
+reproduction compares fitted arrays and scientific records. For numerical changes,
+start with a small trial, then reproduce the affected frozen study. Preserve prior
+raw outputs and source hashes; explain differences rather than overwrite them.
+Complete commands and dated verification are in [reproducibility](reproducibility.md).
 
-Hypothesis explores bounded numeric cases. One fixture shares a real fitted trial across
-isolated copies for evidence-damage tests. Tests avoid trained-weight snapshots, timing
-limits, library mocks, and assertions that a research method must improve accuracy.
-Failed scientific hypotheses stay in the research record.
+## Official practices applied
 
-## Official practices reviewed on 2026-09-09
+Reviewed on 2026-09-09 against the installed stack:
 
-| Source                                                                                                                                                           | Applied decision                                                   |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| [Python functional HOWTO](https://docs.python.org/3.14/howto/functional.html)                                                                                    | Explicit inputs/results; effects at boundaries; ordinary iteration |
-| [uv project layout](https://docs.astral.sh/uv/concepts/projects/layout/), [build backend](https://docs.astral.sh/uv/configuration/build-backend/)                | Locked packaged src layout; no extra build system                  |
-| [Ruff](https://docs.astral.sh/ruff/linter/), [ty](https://docs.astral.sh/ty/configuration/)                                                                      | Explicit lint rules and unsuppressed type diagnostics              |
-| [pytest](https://docs.pytest.org/en/stable/explanation/goodpractices.html), [Hypothesis](https://hypothesis.readthedocs.io/en/latest/tutorial/introduction.html) | Importlib imports and meaningful invariant exploration             |
-| [NumPy unique](https://numpy.org/doc/stable/reference/generated/numpy.unique.html)                                                                               | Avoid another unique-value ordering after an explicit sort         |
-| [SciPy scalar optimization](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.minimize_scalar.html)                                            | Bounded positive-temperature fit with convergence check            |
-| [scikit-learn pitfalls](https://scikit-learn.org/stable/common_pitfalls.html)                                                                                    | Train-only preprocessing pipelines and held-out evaluation         |
-| [Matplotlib interfaces](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html)                                                                  | Explicit Figure/Agg rendering without pyplot global state          |
-| [threadpoolctl](https://github.com/joblib/threadpoolctl)                                                                                                         | Scoped native thread limits                                        |
+| Official source                                                                                                                                                  | Project decision                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| [Python functional HOWTO](https://docs.python.org/3.14/howto/functional.html), [dataclasses](https://docs.python.org/3/library/dataclasses.html)                 | Explicit transformations and effects; frozen records without claiming deep array immutability |
+| [NumPy copies/views](https://numpy.org/doc/stable/user/basics.copies.html), [broadcasting](https://numpy.org/doc/stable/user/basics.broadcasting.html)           | Input ownership, reusable local arrays, bounded distance blocks                               |
+| [SciPy hypergeometric distribution](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.hypergeom.html)                                             | Direct survival tails rather than subtracting a CDF from one                                  |
+| [scikit-learn pitfalls](https://scikit-learn.org/stable/common_pitfalls.html)                                                                                    | Train-only preprocessing pipelines; explicit seeds and split roles                            |
+| [Matplotlib interfaces](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html), [threadpoolctl](https://github.com/joblib/threadpoolctl)        | Explicit rendering objects and scoped native thread limits                                    |
+| [uv sync](https://docs.astral.sh/uv/concepts/projects/sync/), [build backend](https://docs.astral.sh/uv/configuration/build-backend/)                            | Locked packaged environment; no incidental upgrades                                           |
+| [pytest](https://docs.pytest.org/en/stable/explanation/goodpractices.html), [Hypothesis](https://hypothesis.readthedocs.io/en/latest/tutorial/introduction.html) | Importlib mode and behavioral invariants                                                      |
+| [Ruff](https://docs.astral.sh/ruff/linter/), [ty](https://docs.astral.sh/ty/configuration/)                                                                      | Explicit lint families and normal type discovery                                              |
 
-The lockfile and executed checks establish compatibility. Implementation choices should
-clarify the experiment and keep its search space explicit.
+These sources guide implementation decisions. They do not establish the scientific
+validity of a new selector or replace the project's mathematical arguments.
 
-## Repository contents
+## Repository policy
 
-| Treatment             | Content                                                                                               | Reason                                                                            |
-| --------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| Version               | `src/`, `tests/`, `scripts/projection_check.py`                                                       | Implementation, scientific invariants, executable analytical illustration         |
-| Version               | `pyproject.toml`, `uv.lock`, `.python-version`, `pytest.toml`, `.gitignore`, `AGENTS.md`              | Reproducible environment and shared working rules                                 |
-| Version               | README, paper, protocols, research record, citation audit, architecture, development, reproducibility | Reader guidance and preserved research decisions                                  |
-| Version               | `docs/results/`, `docs/extension-results/`, `docs/projection-results/`                                | Selected evidence supporting the paper, including failures and provenance         |
-| Ignore locally        | `.venv/`, tool caches, `data/`, `runs/`, coverage output                                              | Machine-specific or reproducible working material; raw runs retain research value |
-| Ignore locally        | `.env` variants and OS metadata                                                                       | Local credentials and machine noise; sanitized environment examples are allowed   |
-| Delete when redundant | Old distributions, OS metadata, duplicate progress reports                                            | Regenerable packaging output or information already in durable documentation      |
+Version source, tests, research scripts, environment configuration, protocols,
+the paper, exploration history, and curated evidence. Keep downloaded
+`data/`, raw `runs/`, environments, caches, and distribution builds local. Ignoring
+raw evidence is not permission to delete it. Do not broadly ignore JSON, figures,
+or hidden directories that could contain legitimate shared material.
 
-Ignoring a file does not mean deleting it. Preserve raw exploratory runs until research
-provenance is archived or intentionally retired. Do not broadly ignore JSON, PNG,
-notebooks, or all hidden directories: those rules can hide legitimate evidence or future
-shared tooling. Editor/agent preferences belong in personal Git excludes unless the
-repository deliberately adopts shared settings.
-
-The curated per-trial JSON explains chosen configurations and negative outcomes; keep it
-even though reports are generated. The two study manifests identify distinct research
-stages. Reducing duplication would require changing the report/evidence format, not
-simply deleting one study's records. Large future raw archives belong in a research
-archive or release asset, with a durable link, rather than ordinary Git history.
-
-Do not maintain a separate cleanup-completion document or a manually updated test count
-in README. Dated verification belongs in reproducibility notes; scientific exploration
-remains in the research record. Add a changelog when releases exist, not as a substitute
-for version history.
-
-Before public release, the author must choose a license and verify attribution. Add
-citation metadata when author names and a stable repository/release URL are confirmed;
-never invent a DOI, publication venue, or release date. Automated checks are useful once
-a hosting platform is chosen; full benchmark runs should remain an explicit research
-action rather than every-commit CI.
-
-These boundaries follow [Git's ignore semantics](https://git-scm.com/docs/gitignore),
-[uv's lockfile guidance](https://docs.astral.sh/uv/guides/projects/#uvlock), and
-[GitHub's citation-file guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-citation-files).
-Already tracked files are not removed from the index by adding an ignore rule.
+Generated result directories are research evidence, not disposable build output.
+Rebuild reports from audited runs into fresh paths; keep historical manifests
+attached to their original source. Store a future large raw-data release in a
+research archive with a persistent link. No external archival release exists yet.
+Repository licensing and author-approved citation metadata remain release decisions;
+do not invent a license, DOI, venue, or author list. Keep verification notes here
+or in reproducibility. Keep editorial interpretation in overview pages and
+preserve numerical table bodies in curated reports. Avoid task-completion reports
+and duplicate agent instructions. The shared working rules are in [AGENTS.md](../AGENTS.md).
