@@ -1,10 +1,9 @@
 # Finite-population repair: guarantees and limits
 
-The target is a fixed, initially unlabeled Deployment batch. This note proves
-the certificate in [the frozen protocol](repair-protocol.md), its equivalent
-one-tail implementation, and the ordering of two classical comparators. The
-arguments use elementary finite-population sampling; academic priority is not
-claimed. [Results](repair-results/README.md) concern these exact boundaries.
+The [repair protocol](repair-protocol.md) asks whether exchanging two equally
+sized sets reduces errors on a fixed batch. Uniform sampling of whole pairs
+leads to a conditional hypergeometric test. Its finite-population tail can be
+evaluated at one endpoint and compared directly with a binomial tail.
 
 ## Target and observations
 
@@ -57,7 +56,7 @@ separate outgoing and incoming error-rate estimates. Here _discordant_ means
 that exactly one member of a pair is misclassified; concordant pairs have $Z_j=0$.
 
 Paired proportions and sign-based inference are classical, including
-[McNemar's 1947 work](https://doi.org/10.1007/BF02295996) and earlier
+[McNemar's 1947 work](https://doi.org/10.1007/BF02295996) and
 [finite-population sign inference](https://www.tandfonline.com/doi/full/10.1080/03610920500498915).
 These citations establish relevant prior work; the conditional finite-batch
 argument above is written out rather than attributed to an unread theorem.
@@ -99,10 +98,8 @@ tail at every integer $a>h/2$ is nondecreasing in $k$.
 
 All feasible totals are therefore dominated by the largest feasible even one.
 If none exists, $U=h$ is an odd census. This proves the formula, including the
-support boundary. It replaces $r-m+1$ tail evaluations and their temporary
-array by one call to SciPy's survival function. This is exact algebraic reduction,
-not an approximation or a claim that the numerical tail routine has constant
-runtime. The former supremum is retained as an independent combinatorial test.
+support boundary. The implementation needs at most one survival-function
+evaluation. The test suite compares it with the maximum of independently summed tails over feasible totals.
 
 ## Classical comparators and repeated looks
 

@@ -2,11 +2,10 @@
 
 Protocol identifier: `local-residual-v2-exploration`. Specified on 2026-09-09
 before running the new selectors or examining outcomes on the two additional
-datasets. It responds to already observed v1
-failures and is not an independent confirmation of v1. The [original
-protocol](protocol.md) and [original results](results/README.md) remain the reference
-study. The extension reuses their 100 dataset/model/seed combinations and adds 40
-combinations; repeated fits are not additional independent observations.
+datasets. The design followed the [original ranking results](results/README.md).
+It reuses all 100 original dataset/model/seed combinations and adds 40 on
+Spambase and Banknote. See the [original protocol](protocol.md) for fitting,
+partitioning, and metric definitions.
 
 ## Question and hypotheses
 
@@ -32,8 +31,7 @@ is beaten.
 Spambase has 4,601 original rows and 57 features; Banknote has 1,372 rows and four
 wavelet-derived features. Their roles are respectively a distinct moderate-error binary
 application and a low-dimensional sparse-error stress test. Both are small numeric
-public UCI datasets under CC BY 4.0. They are newly evaluated in this project, not newly
-collected data or proofs of broad external validity.
+public UCI datasets under CC BY 4.0.
 
 Archive URLs, expected SHA-256 hashes, member names, and original shapes are pinned in
 [data.py](../src/knowwhen/data.py). Reject nonfinite values and unexpected binary labels. Before splitting, retain

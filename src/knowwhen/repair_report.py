@@ -1,5 +1,6 @@
 """Summarize audited repair evidence and render batch-risk and label-cost figures."""
 
+from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -13,100 +14,86 @@ from knowwhen.protocol import CERTIFICATES, COVERAGES
 def summarize_repairs(results):
     """Keep fitted-trial variation separate from conditional audit repetitions."""
     rows = []
-    settings = sorted({(result["dataset"], result["model"]) for result in results})
-    for dataset, model in settings:
-        trials = [r for r in results if (r["dataset"], r["model"]) == (dataset, model)]
+    groups = defaultdict(list)
+    for result in results:
+        groups[result["dataset"], result["model"]].append(result)
+    for (dataset, model), trials in sorted(groups.items()):
         for coverage in COVERAGES:
             policies = [trial["policies"][str(coverage)] for trial in trials]
-            for matching in ("matched", "random"):
-                for method in CERTIFICATES:
-                    differences, labels, approved, early, false, improving = (
-                        [],
-                        [],
-                        [],
-                        [],
-                        [],
-                        [],
-                    )
-                    for policy in policies:
-                        gain = (
-                            policy["baseline_errors"] - policy["proposal_errors"]
-                        ) / policy["accepted"]
-                        audit = [
-                            record["decisions"][method]
-                            for record in policy["audit"]["records"]
-                            if record["matching"] == matching
+            context = {
+                "dataset": dataset,
+                "model": model,
+                "coverage": coverage,
+                "trials": len(trials),
+                "mean_baseline_risk": float(
+                    np.mean([p["baseline_errors"] / p["accepted"] for p in policies])
+                ),
+                "mean_unguarded_delta": float(
+                    np.mean(
+                        [
+                            (p["proposal_errors"] - p["baseline_errors"])
+                            / p["accepted"]
+                            for p in policies
                         ]
-                        differences.append(
-                            float(np.mean([-gain * item["approved"] for item in audit]))
-                        )
-                        labels.append(
-                            float(np.mean([2 * item["pairs"] for item in audit]))
-                        )
-                        approved.extend(item["approved"] for item in audit)
-                        early.extend(
-                            item["approved"]
-                            and item["pairs"] < policy["replacement_pairs"]
-                            for item in audit
-                        )
-                        if gain <= 0:
-                            false.extend(item["approved"] for item in audit)
-                        else:
-                            improving.extend(item["approved"] for item in audit)
-                    rows.append(
-                        {
-                            "dataset": dataset,
-                            "model": model,
-                            "coverage": coverage,
-                            "matching": matching,
-                            "certificate": method,
-                            "trials": len(trials),
-                            "mean_baseline_risk": float(
-                                np.mean(
-                                    [
-                                        p["baseline_errors"] / p["accepted"]
-                                        for p in policies
-                                    ]
-                                )
-                            ),
-                            "mean_unguarded_delta": float(
-                                np.mean(
-                                    [
-                                        (p["proposal_errors"] - p["baseline_errors"])
-                                        / p["accepted"]
-                                        for p in policies
-                                    ]
-                                )
-                            ),
-                            "mean_delta": float(np.mean(differences)),
-                            "paired_sd": float(np.std(differences, ddof=1))
-                            if len(trials) > 1
-                            else None,
-                            "mean_audit_labels": float(np.mean(labels)),
-                            "adoption_rate": float(np.mean(approved)),
-                            "early_certificate_rate": float(np.mean(early)),
-                            "false_adoptions": int(sum(false)),
-                            "null_audits": len(false),
-                            "improving_adoption_rate": float(np.mean(improving))
-                            if improving
-                            else None,
-                            "mean_disagreement_census_labels": float(
-                                np.mean([2 * p["replacement_pairs"] for p in policies])
-                            ),
-                            "mean_batch_size": float(
-                                np.mean([t["split_sizes"]["batch"] for t in trials])
-                            ),
-                            "mean_reference_labels": float(
-                                np.mean([t["split_sizes"]["reference"] for t in trials])
-                            ),
-                            "mean_validation_labels": float(
-                                np.mean(
-                                    [t["split_sizes"]["validation"] for t in trials]
-                                )
-                            ),
-                        }
                     )
+                ),
+                "mean_disagreement_census_labels": float(
+                    np.mean([2 * p["replacement_pairs"] for p in policies])
+                ),
+                "mean_batch_size": float(
+                    np.mean([t["split_sizes"]["batch"] for t in trials])
+                ),
+                "mean_reference_labels": float(
+                    np.mean([t["split_sizes"]["reference"] for t in trials])
+                ),
+                "mean_validation_labels": float(
+                    np.mean([t["split_sizes"]["validation"] for t in trials])
+                ),
+            }
+            rows.extend(
+                context | _audit_summary(policies, matching, method)
+                for matching in ("matched", "random")
+                for method in CERTIFICATES
+            )
     return rows
+
+
+def _audit_summary(policies, matching, method):
+    differences, labels = [], []
+    approved, early, false, improving = [], [], [], []
+    for policy in policies:
+        gain = (policy["baseline_errors"] - policy["proposal_errors"]) / policy[
+            "accepted"
+        ]
+        decisions = [
+            record["decisions"][method]
+            for record in policy["audit"]["records"]
+            if record["matching"] == matching
+        ]
+        adoptions = [decision["approved"] for decision in decisions]
+        differences.append(float(np.mean([-gain * adopted for adopted in adoptions])))
+        labels.append(float(np.mean([2 * decision["pairs"] for decision in decisions])))
+        approved.extend(adoptions)
+        early.extend(
+            d["approved"] and d["pairs"] < policy["replacement_pairs"]
+            for d in decisions
+        )
+        if gain <= 0:
+            false.extend(adoptions)
+        else:
+            improving.extend(adoptions)
+    return {
+        "matching": matching,
+        "certificate": method,
+        "mean_delta": float(np.mean(differences)),
+        "paired_sd": float(np.std(differences, ddof=1)) if len(policies) > 1 else None,
+        "mean_audit_labels": float(np.mean(labels)),
+        "adoption_rate": float(np.mean(approved)),
+        "early_certificate_rate": float(np.mean(early)),
+        "false_adoptions": sum(false),
+        "null_audits": len(false),
+        "improving_adoption_rate": float(np.mean(improving)) if improving else None,
+    }
 
 
 def write_repair_report(manifest, results, output):
@@ -119,20 +106,18 @@ def write_repair_report(manifest, results, output):
     lines = [
         "# Coverage-preserving batch repair",
         "",
-        f"Replayed {len(results)} fitted trials. "
-        "Risk differences are repair minus baseline; lower is better.",
-        "Each method preserves the exact acceptance count in each fixed batch.",
-        "The guarantee concerns that batch, over audit sampling; "
-        "it is not future-population risk control.",
+        f"Replayed {len(results)} fitted trials. Within each batch, both policies "
+        "accept equal counts. Negative risk differences favor repair.",
         "",
-        "Reference and Validation labels train/select the proposals "
-        "and are additional to audit labels.",
-        "Repeated audits condition on a fitted trial; "
-        "overlapping fitted splits are not independent evidence.",
-        "No confidence interval is inferred from the across-split SD.",
-        "An early certificate uses fewer labels than the full disagreement census.",
-        "A census establishes the observed improvement exactly "
-        "and is reported separately.",
+        "Unguarded risk always uses the proposal. Guarded risk uses the proposal "
+        "only if the audit approves it. Audit labels count both endpoints of every "
+        "queried pair, including unsuccessful audits. Fitting and selection use "
+        "additional labels.",
+        "",
+        "Early certification means approval before every replacement pair has been "
+        "queried. False / null counts false approvals and all audits of non-improving "
+        "proposals. Audit repetitions vary the sample on a fixed batch. Split SD "
+        "describes variation across overlapping fitted splits.",
         "",
         "| Dataset / model | Coverage | Matching | Certificate | Baseline risk | "
         "Unguarded delta | Guarded delta | Audit labels | Early cert. | False / null |",

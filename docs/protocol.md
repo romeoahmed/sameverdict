@@ -149,22 +149,12 @@ shift, subgroup fairness, or finite-sample risk certification are outside this p
 
 ## Reproduction and evidence
 
-```sh
-uv sync --locked
-uv run knowwhen run --output runs/reproduction
-uv run knowwhen audit runs/reproduction
-uv run knowwhen report runs/reproduction --output runs/reproduction-report
-```
-
-Use fresh output directories for every batch and report. An existing manifest or trial
-is not overwritten. Each trial stores split indices, errors, validation/test scores,
-chosen parameters, candidate Validation AURCs, thresholds, metrics, warnings, and
-timing. The run manifest records source hashes and dependency versions. The report
-replays every metric and requires the complete manifest before publishing tables. Raw
-evidence remains in `runs/`; compact per-trial JSON is also copied to the report.
+Each trial records its split indices, errors, Validation and Test scores,
+candidate AURCs, choices, thresholds, metrics, warnings, and elapsed time.
+The manifest records source hashes and dependency versions. See
+[Reproducibility](reproducibility.md) for commands, file layout, and audit scope.
 
 The executable grids and dataset/model names are defined in
 [protocol.py](../src/knowwhen/protocol.py); shared Train fitting is in
 [fitting.py](../src/knowwhen/fitting.py). The [citation audit](references.md)
-documents method and dataset attribution. Editorial revisions preserve the
-experimental choices and adaptation chronology recorded here.
+documents method and dataset attribution.

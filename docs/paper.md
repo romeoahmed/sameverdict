@@ -1,42 +1,30 @@
 # When Does Local Error Evidence Improve Selective Classification?
 
-_A reproducible study of residual correction and its failure regimes_
-
-This manuscript covers the historical untouched-Test ranking study and its
-locality/shrinkage extension. The later [batch-repair study](repair-results/README.md)
-purchases Deployment labels and has a separate [theory](repair-theory.md) and
-[protocol](repair-protocol.md). Its guarantees concern that separate target.
-The [research record](research-direction.md) preserves the exploration chronology.
-
 ## Abstract
 
-For a fixed probabilistic classifier, we adjust maximum-probability uncertainty
-by a nearest-neighbor average of observed error minus uncertainty. Performance is
-measured by the area under the risk–coverage curve (AURC). We derive the
-score's conditional-expectation interpretation, relation to convex blending,
-and oracle squared-error criterion. These calculations explain possible behavior
-without guaranteeing finite-sample ranking improvement.
+We study whether labeled neighbors can improve the order in which a fixed
+classifier accepts predictions. We add the neighbors' mean error minus their
+mean reported uncertainty to the query's uncertainty, with a strength chosen
+on Validation. We evaluate the resulting ranking by the area under the
+risk–coverage curve (AURC), for which lower values indicate better ordering.
 
-Across five datasets, two classifiers, and ten overlapping stratified splits,
-mean Test AURC on Covertype falls from 0.16767 to 0.14964 for logistic regression
-and from 0.12691 to 0.12137 for an MLP. Correction harms Digits/logistic and
-Moons/MLP. A 140-trial extension, including the original 100 combinations, finds
-mixed shrinkage effects and favors blending on Spambase. Local evidence is useful
-in some regimes; the residual formula is not consistently preferable to blending.
-The evidence establishes neither academic priority nor certified risk control.
+Across ten overlapping splits, mean Test AURC on Covertype fell from 0.16767
+to 0.14964 for logistic regression and from 0.12691 to 0.12137 for a multilayer
+perceptron (MLP). Correction worsened the Digits/logistic and Moons/MLP rankings.
+An extension reused the original 100 dataset/model/seed combinations and added 40. Variance shrinkage improved eight of 14 setting means and worsened six.
+On Spambase, convex blending beat residual correction on all ten logistic
+regression splits. We derive when retaining a query's uncertainty improves
+oracle squared error. Finite-sample ranking gains depend on the dataset and
+classifier.
 
 ## 1. Question
 
 A classifier may be confidently wrong in regions where its representation or
 model family misses structure. Selective classification accepts some predictions
-and abstains on the rest. Its useful target is low conditional error at meaningful
-coverage, so rejecting everything is not a solution.
-
-We ask whether held-out local error evidence improves a fixed
-classifier's acceptance ordering. The class predictions remain unchanged. The
-study makes the method, tie semantics, validation choices, resource costs, and
-unfavorable outcomes explicit. It examines a simple estimator rather than
-proposing a new general theory of local reliability.
+and abstains on the rest. At a given coverage (the fraction accepted), the aim
+is to minimize the error rate among accepted predictions. We hold the classifier
+fixed and ask whether errors observed among labeled neighbors help rank its
+predictions on held-out examples.
 
 ## 2. Related work
 
@@ -157,9 +145,8 @@ $$
 
 Positive local residuals increase uncertainty; negative residuals decrease it. The
 parameter $\lambda$ shrinks a noisy local estimate toward the original score. We do not
-clip the corrected score: clipping can create artificial ties and destroy ranking
-information. Values outside $[0,1]$ are permitted because this is a score, not a
-calibrated probability claim.
+clip the corrected score. Distinct values beyond $[0,1]$ can still order
+predictions, and clipping would tie them.
 
 ### 4.1 Conditional-expectation interpretation
 
@@ -210,9 +197,9 @@ s_\lambda(x)
 +\lambda\big(u(x)-\bar u_k(x)\big).
 $$
 
-The first two terms are a convex blend. The last term retains the pointwise departure
-from neighboring uncertainty. This decomposition makes the convex blend a necessary
-equal-budget comparator rather than an optional ablation.
+The first two terms form the convex blend. The last term retains the difference
+between query uncertainty and mean neighbor uncertainty. Comparing the two scores
+at the same Reference budget tests the effect of this term.
 
 **Proposition 2.** For a common fixed $k$ and $\lambda$, if two query points have the
 same reference neighborhood, their residual-corrected score difference equals their
@@ -372,7 +359,7 @@ is favorable to residual, falling from 0.00423 to 0.00225; Banknote/logistic has
 very few errors and negligible room to improve. These outcomes retain blending
 and residual as parallel comparators, with shrinkage exploratory.
 
-The research record gives a useful oracle explanation. For fixed classifier and
+For a fixed classifier and
 representation, let $\eta=\eta_f(X)$, $Z=z(X)$,
 $s_E=E[\eta\mid Z]$, and $s_R=u+E[\eta-u\mid Z]$. Expanding conditional
 squares yields
@@ -385,9 +372,9 @@ $$
 
 Retaining within-representation uncertainty helps this oracle objective precisely
 when twice the expected conditional covariance exceeds the expected conditional
-uncertainty variance. The [derivation and illustration](research-direction.md#4-oracle-approximation-and-finite-sample-shrinkage)
-are preserved. This is an approximation-error identity, not an AURC theorem or
-an estimate used to choose a method on Test labels.
+uncertainty variance. This criterion concerns oracle squared error. Validation
+AURC selects the fitted ranking, without access to Test labels.
+[Derivation and numerical illustration](research-direction.md#4-oracle-approximation-and-finite-sample-shrinkage)
 
 ## 8. Limits and reproducibility
 
@@ -398,15 +385,14 @@ benchmark is included. Local selectors consume Reference labels unavailable to
 raw maximum probability, while Trust, temperature, local error, and blending
 expose useful same-resource comparisons.
 
-The conclusions are conditional: local evidence can add information, but finite
-estimation and selection can damage an already effective ranking. Neither tests,
-replay, nor algebra establish universal improvement or academic novelty. The later
-finite-batch study addresses a different guarantee and retains its own limitations.
+The practical choice is how much to trust a local estimate when Reference
+errors are scarce. The zero-strength option can recover the original ranking
+on Validation, yet the Digits/logistic results show how selection can still
+worsen Test AURC. A separate [repair study](repair-results/README.md) measures
+how many Deployment labels are needed to certify a change on one fixed batch.
 
-[Reproducibility](reproducibility.md) provides commands, source/environment hashes,
-raw-array layout, and dated checks. Compact reports cannot alone replay sample-level
-scores or prove how a predictor was fitted. Historical manifests remain attached
-to their original source; refactoring is checked by numerical reproduction.
+[Reproducibility](reproducibility.md) gives the commands and raw arrays needed
+to replay the ranking results.
 
 ## References
 

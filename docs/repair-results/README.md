@@ -1,16 +1,14 @@
 # Certifying fixed-batch replacements with fewer labels
 
-The useful result is a finite-population audit for an already frozen candidate
-acceptance set, with exact preservation of the accepted count. It can certify
-substantial improvements before querying all replacement labels. It does not
-make an unhelpful proposal helpful, certify future inputs, or establish a new
-general-purpose selective classifier.
+On the fixed MAGIC/logistic batches at 80% acceptance, the paired audit
+reduced mean risk from 0.14947 to 0.13161 and used 22.76 fewer labels on
+average than the conditional binomial test. On HTRU2/logistic, both tests used
+the full replacement census. A certificate concerns the proposed exchange on
+the sampled batch, at the same accepted count as the baseline.
 
-The [protocol](../repair-protocol.md) records the pre-pilot design and subsequent
-amendments. The [theory note](../repair-theory.md) proves validity, distinguishes
-matching variance from test power, and gives a rare-improvement budget bound.
-Classical sign testing, finite-population sampling, and active model comparison
-are acknowledged directly. Academic novelty remains unestablished.
+The [protocol](../repair-protocol.md) dates the fitted design and subsequent
+comparator amendments. The [theory](../repair-theory.md) gives the sampling
+assumptions, false-adoption bound, and label-budget limit for rare gains.
 
 ## Evidence and main outcomes
 
@@ -64,9 +62,7 @@ the frozen classifier's predictions.
 The stronger classifiers sharply limit the opportunity. HTRU2 starts near zero
 risk, and Letter/histogram has no improvement at 80% acceptance. Most gains for
 MLP and histogram models on these new datasets are small and require almost
-the complete difference census. A claim of broad advantage for modern strong
-classifiers is unsupported. Extending to a large neural model or LLM would not
-resolve that limitation without a new demonstrated source of repairable error.
+a census of the replacement pairs. These data leave little room for risk reduction at those operating points.
 
 ## What the controlled experiment isolates
 
@@ -87,11 +83,9 @@ power in the dense case, isolating a smaller 13.5% finite-population label savin
 Sparse and rare-gain cases show no additional saving over binomial. See the
 [five-method evidence](binomial/README.md) for all populations and intervals.
 
-The largest observed cumulative null rejection rate among the original three
-controlled methods is reported in the complete numeric evidence, with exact
-Monte Carlo intervals. The 512-pair dense null gives 0.0126 for the paired test,
-below its predeclared 0.05 family budget. The proof supplies the guarantee;
-successful simulations alone would not establish it.
+For the 512-pair dense null, the paired test adopted by the final look in
+1.26% of simulated audits. The error budget for this controlled comparison was
+5% across the scheduled looks.
 
 ![Controlled certificate power](power/power.png)
 
@@ -140,18 +134,3 @@ census establishes its gain exactly.
 - LoRe and Delta-KNN are documented score adaptations under shared PCA geometry
   and reference budgets. This is not a reproduction of their complete published
   benchmark protocols, and no superiority to their published systems is claimed.
-
-## Research assessment
-
-The evidence supports a compact and auditable way to buy a batch-level
-certificate for some useful replacements. The mathematical contribution within
-this repository is a complete argument linking equal coverage, conditional
-discordance inference, repeated-look error allocation, and label cost. The
-empirical contribution is a reproducible separation of proposal quality,
-classical conditioning, finite-population testing, and census-only gains.
-
-The result has bounded applicability and uses established statistical ideas.
-Label-efficient model comparison and finite-population sign inference have
-substantial prior literature. A stronger novelty claim would require a result
-beyond these classical ingredients and stronger-classifier evidence; adding more
-benchmark splits would not supply either.

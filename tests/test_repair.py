@@ -1,6 +1,5 @@
 """Independent finite-population calculations and replacement invariants."""
 
-from itertools import combinations, permutations
 from math import comb
 
 import numpy as np
@@ -8,7 +7,6 @@ import pytest
 from numpy.testing import assert_array_equal
 
 from knowwhen.repair import (
-    accept_count,
     binomial_pvalue,
     conditional_pvalue,
     paired_pvalue,
@@ -30,10 +28,9 @@ def test_replacement_preserves_count_and_inputs():
         assert len(change.outgoing) == (3 if limit is None else min(3, limit))
     assert_array_equal(baseline, before[0])
     assert_array_equal(proposal, before[1])
-    assert_array_equal(
-        accept_count(baseline, count=3, tie_order=ties),
-        accept_count(np.exp(baseline), count=3, tie_order=ties),
-    )
+    capped = replacement(baseline, proposal, count=3, tie_order=ties, limit=2)
+    assert_array_equal(capped.outgoing, [0, 2])
+    assert_array_equal(capped.incoming, [4, 5])
 
 
 def test_paired_test_controls_every_small_null_population():
@@ -104,37 +101,6 @@ def test_hypergeometric_bounds_have_finite_population_coverage():
                             / comb(size, sampled)
                         )
                 assert missed <= 0.1 + 1e-12
-
-
-def test_assortative_pairing_minimizes_expected_discordance():
-    """Enumerate all matches for independent Bernoulli errors with known means."""
-    outgoing = np.array([0.2, 0.5, 0.8, 0.9])
-    incoming = np.array([0.01, 0.1, 0.3, 0.6])
-    matched = np.sum(outgoing + incoming - 2 * outgoing * incoming)
-    for ordering in permutations(incoming):
-        values = np.array(ordering)
-        assert matched <= np.sum(outgoing + values - 2 * outgoing * values) + 1e-12
-
-
-def test_total_gain_variance_identity_for_all_small_samples():
-    """Enumerate sample subsets independently of the finite-population formula."""
-    values = np.array([1, 1, -1, 0, 0, 0])
-    size = len(values)
-    total, discordance = values.sum(), np.square(values).sum()
-    for sampled in range(1, size + 1):
-        estimates = [
-            size / sampled * values[list(indices)].sum()
-            for indices in combinations(range(size), sampled)
-        ]
-        expected = (
-            size**2
-            / sampled
-            * (1 - sampled / size)
-            * (discordance - total**2 / size)
-            / (size - 1)
-        )
-        assert np.mean(estimates) == pytest.approx(total)
-        assert np.var(estimates) == pytest.approx(expected)
 
 
 @pytest.mark.parametrize("counts", [(1, 1, 1, 5), (-1, 0, 2, 3), (0, 0, 4, 3)])

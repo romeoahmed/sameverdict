@@ -1,6 +1,6 @@
 # Reproducibility and evidence
 
-Use Python 3.14 and `uv sync --locked` from the repository root. Dataset downloads
+Use Python 3.15 and `uv sync --locked` from the repository root. Dataset downloads
 are cached in `data/`; raw runs remain in `runs/`. Use a fresh run and report path
 for every execution. There is no automatic resume or overwrite. Report generation
 always audits its input first; `knowwhen audit <run>` performs replay alone.
@@ -103,82 +103,49 @@ not an independent signature. Saved-record consistency cannot establish absence
 of all leakage, novelty, or generalization. The finite-batch proof additionally
 requires the stated uniform whole-pair sampling design.
 
-## Research chronology and retained artifacts
-
-These paths identify locally retained runs, not files distributed in a fresh
-checkout. Use the commands above to generate equivalent evidence under new paths.
-
-| Local raw evidence                                           | Role                                             | Curated record                     |
-| ------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------- |
-| `runs/main-initial`, `runs/main`                             | Original 100-fit study and initial reproduction  | `docs/results/`                    |
-| `runs/extension`                                             | 140-fit locality/shrinkage extension             | `docs/extension-results/`          |
-| `runs/cleanup-final`, `runs/repair-legacy-check`             | Earlier full ranking reproductions               | Verification below                 |
-| `runs/repair-pilot1`                                         | 42-fit repair pilot, seeds 90–91                 | Protocol chronology                |
-| `runs/repair-main1`                                          | 210-fit repair development, seeds 100–109        | `docs/repair-results/development/` |
-| `runs/repair-newdata1`                                       | Interrupted after MAGIC by HTRU2 newline parsing | Failure retained in protocol       |
-| `runs/repair-newdata2`                                       | Complete 90-fit new-dataset evaluation           | `docs/repair-results/new-data/`    |
-| `runs/repair-development-final`, `runs/repair-newdata-final` | Earlier frozen-source repair reproductions       | Verification below                 |
-| `runs/repair-power1`, `runs/repair-power3`                   | Original controlled study and four-method v2     | `docs/repair-results/power/`       |
-| `runs/cleanup-power`, `runs/cleanup-comparison-*`            | Five-method v3 and binomial supplemental replay  | `docs/repair-results/binomial/`    |
-
-Historical hashes describe historical source and are never rewritten to claim
-that new code produced old evidence. The first extension's joblib physical-core
-query warning and later captured environment warnings remain recorded. Native
-numerical work is scoped to one thread; floating-point behavior may still vary
-across hardware. Timings are descriptive, not a latency benchmark or test target.
-
-Power evidence retains sampled joint counts and cumulative decisions in NPZ,
-per-budget records and marginal Clopper–Pearson Monte Carlo intervals in JSON,
-and script/source hashes. Supplemental `comparison.json` retains each matched
-audit; compact summaries retain costs, risks, and conditional Hoeffding intervals.
-Their metadata identifies the source run separately from the replay code.
-
 ## Verification record
 
-All stages below were reviewed on 2026-09-09. Reproductions reuse observations;
-they are software checks, not additional statistical evidence.
+In September 2026, reruns reproduced the 140 ranking and 300 repair trial
+records and 10,440 arrays, excluding elapsed times and captured warnings from
+the record comparison. Later comparator analyses reused the saved audit orders.
+The [repair protocol](repair-protocol.md) dates the pilot, interrupted new-data
+run, and post-outcome amendments. The controlled study stores sampled joint
+counts and cumulative decisions in NPZ and marginal Monte Carlo intervals in
+JSON. The supplemental replay identifies both the fitted run and the replay
+code in its manifest.
 
-- The earlier ranking rewrite reproduced all 140 extension selector records and
-  5,940 arrays exactly, along with summary and diagnostic JSON. Its environment,
-  lint/type/tests, source/wheel builds, imports, links, and mathematical rendering
-  passed at that stage.
-- The repair implementation reproduced all 300 fitted scientific records and
-  4,500 arrays exactly against its audited originals. The earlier controlled v2
-  retained all v1 sampled counts and decisions. Its 51 tests and 235 rendered
-  mathematical expressions passed before the present revision.
+### Python 3.15 reproduction, 2026-11-25
 
-The implementation cleanup and binomial-comparator review passed:
+The comparison used Python 3.15.2 and the same locked dependencies for both
+the source at `7abb64e` and the implementation identified in each new run
+manifest. In separate fresh runs, all 140 extension ranking trials and all 300 repair trials matched across
+implementations. All 10,440 NPZ members matched in shape, dtype and value.
+Trial JSON matched including warnings, candidate choices, metrics, policies
+and stopping decisions after excluding elapsed time. The original ranking CLI
+also reproduced its 100 overlapping trials against the corresponding extension
+results (3,660 shared arrays). Reports audited all four final runs.
 
-- Locked environment synchronization, Ruff lint/format, ty with warnings treated
-  as errors, and all 65 tests.
-- All 440 fitted scientific records (140 ranking, 210 development repair, 90
-  new-dataset repair) and 10,440 saved arrays exactly match their prior runs.
-  The comparison excludes elapsed times and captured warnings; array dtypes,
-  values, choices, and scientific metrics match. All three raw audits pass and
-  their source/configuration/version fingerprints match the implementation.
-- Rebuilt ranking summary/diagnostics, both repair summaries, and the 31-slope
-  projection JSON exactly match curated evidence. Every earlier curated JSON
-  and PNG remains byte-for-byte unchanged.
-- All 60,000 supplemental histories preserve earlier decisions and satisfy
-  exact-before-binomial-before-KL stopping. Controlled v3 preserves all 108,000
-  sampled histories and earlier method decisions, with the same pointwise
-  ordering at each look. These are matched replays, not new independent fits.
-- All 22 Markdown files pass local-link, anchor, fence, footnote, and control
-  character checks; 277 mathematical expressions parse with KaTeX 0.18.7.
-  Rendering supplements separate review of assumptions and derivations.
-- Source and wheel builds succeed. Every wheel module imports outside the
-  checkout; CLI help and evidence imports load neither scikit-learn nor
-  Matplotlib. This verifies package contents using the locked numerical
-  environment, not a separate operating-system portability test.
+Comparison with the historical Python 3.14 reports gave the same ranking and
+repair summaries, extension diagnostics and operating-point table values.
+Across the 140 extension trials, 174 Trust thresholds in 95 trials differed
+from their historical values by at most 6.72e-14. Both implementations on the
+current stack agreed exactly on those thresholds. Validation and Test accepted
+counts, risks and AURCs agreed with the historical reports. This comparison
+does not isolate an individual dependency as the cause of the numerical drift.
 
-Scientific review retains the failed matching hypothesis, small gains for strong
-models, Letter's binomial-savings interval including zero, and the lack of an
-established academic novelty claim.
+The two supplemental replays covered 60,000 matched audits and reproduced the
+curated binomial-comparison summaries. The controlled power study reproduced
+all 36 count and decision arrays against the earlier source and all 540
+historical per-budget records. The 31 projection records also matched.
 
-The subsequent documentation review changed prose and navigation only. All 22
-Markdown files passed link, anchor, fence, footnote, and control-character checks;
-281 mathematical expressions parsed with KaTeX 0.18.7. All prior formulas,
-1,105 numerical rows in the generated result tables, and every curated JSON/PNG
-file were preserved. Commands and terminology were checked against the source.
-The review did not rerun model fitting or software tests; their preceding
-verification record remains the one reported above.
+Both uv 0.13.10 and an isolated PEP 517 build with the declared 0.12.x backend
+produced source and wheel distributions. Their wheels contained identical
+package code and entry points. All 16 modules imported from the installed wheel
+outside the checkout, where the CLI also ran.
+
+Replay of all 300 saved repair trials reproduced the recorded Validation
+choices, stopping decisions and batch outcomes. The audit checks endpoint
+uniqueness and baseline membership before reading labels, then counts each
+newly sampled pair once per matching and repetition. A separate regression
+case checks exact binary error counts on float16 inputs. The 140 ranking
+trials and the separate 100-trial original run also passed replay.

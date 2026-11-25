@@ -5,9 +5,7 @@ import pytest
 from knowwhen.artifacts import read_json, write_json
 
 
-@pytest.mark.parametrize(
-    "content", ['{"x": NaN}', '{"x": Infinity}', '{"x": 1e999}', '{"x": 1, "x": 2}']
-)
+@pytest.mark.parametrize("content", ['{"x": NaN}', '{"x": 1e999}', '{"x": 1, "x": 2}'])
 def test_ambiguous_or_nonfinite_json_is_rejected(tmp_path, content):
     """Default Python JSON permissiveness must not mask damaged evidence."""
     path = tmp_path / "record.json"

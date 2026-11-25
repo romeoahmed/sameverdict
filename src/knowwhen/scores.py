@@ -142,11 +142,10 @@ class Neighborhood:
         m * max(0, 1 - v / m**2). This is a plug-in heuristic: neighborhood
         bias and uncertainty in v are not covered by a risk guarantee.
         """
-        _, mean = self.local_means(k)
-        if k < 2:
-            msg = "Variance shrinkage needs at least two neighbors."
-            raise ValueError(msg)
+        if not 2 <= k <= self.indices.shape[1]:
+            raise ValueError("Variance shrinkage needs at least two stored neighbors.")
         values = self.residuals[self.indices[:, :k]]
+        mean = values.mean(axis=1)
         variance = values.var(axis=1, ddof=1) / k
         factor = np.zeros_like(mean)
         nonzero = mean != 0
@@ -207,8 +206,9 @@ def trust_scores(reference, labels, queries, predictions, *, density_k=10, trim=
     ):
         msg = "Every predicted class must occur in the reference set."
         raise ValueError(msg)
-    own = distances[np.arange(len(predictions)), columns].copy()
-    distances[np.arange(len(predictions)), columns] = np.inf
+    rows = np.arange(len(predictions))
+    own = distances[rows, columns]
+    distances[rows, columns] = np.inf
     other = distances.min(axis=1)
     return -other / np.maximum(own, np.finfo(float).eps)
 
@@ -251,12 +251,13 @@ def local_calibration(
         locations = np.flatnonzero(query_bins == index)
         if not selected.any() or not locations.size:
             continue
+        points, bin_errors = reference[selected], errors[selected]
         for start in range(0, len(locations), 256):
             rows = locations[start : start + 256]
-            distance = cdist(queries[rows], reference[selected], metric="cityblock")
+            distance = cdist(queries[rows], points, metric="cityblock")
             distance -= distance.min(axis=1, keepdims=True)
             weights = np.exp(-distance / (reference.shape[1] * gamma))
-            scores[rows] = weights @ errors[selected] / weights.sum(axis=1)
+            scores[rows] = weights @ bin_errors / weights.sum(axis=1)
     return scores
 
 

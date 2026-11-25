@@ -14,7 +14,7 @@ probabilities, and a batch certificate does not cover future inputs.
 ## Try it
 
 Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use the
-locked Python 3.14 environment from the repository root:
+locked Python 3.15 environment from the repository root:
 
 ```sh
 uv sync --locked
@@ -47,31 +47,32 @@ examples, and Validation-selected strength and neighborhood size.
 | Covertype / MLP        |                  0.12691 |       0.12137 |
 | Digits / logistic      |                  0.00291 |       0.00566 |
 
-AURC (area under the risk–coverage curve) averages error rates over ranked
-prefixes; lower is better. Convex blending is often competitive with residual
-correction or better. Variance shrinkage did not resolve the failure cases. The [paper](docs/paper.md) preserves
-these results, their mathematics, and the original/extension distinction.
+AURC (area under the risk–coverage curve) averages the error rate over nonempty
+ranked prefixes. Lower values indicate better ordering. On Spambase, blending
+local errors with the original uncertainty outperformed residual correction on
+all ten logistic-regression splits. Variance shrinkage improved eight of 14
+dataset/model means and worsened six. [Ranking paper](docs/paper.md)
 
-The later [repair study](docs/repair-results/README.md) measures risk improvement
-and annotation cost at equal accepted count. It includes exact finite-population
-certification, classical comparators, and negative results for strong predictors.
-Its [theory](docs/repair-theory.md) derives a one-tail evaluation of the certificate
-and separates finite-population gains from the benefit of conditioning on paired
-errors. The findings support conditional benefits, with established statistical
-ingredients and no demonstrated universal advantage.
+For fixed-batch repair at 80% acceptance on MAGIC/logistic, the exact paired
+test used 172.2 labels on average versus 195.0 for the conditional binomial
+test. On HTRU2/logistic, both used all 180.2 replacement labels on average.
+Each sampled pair costs two labels. These costs exclude fitting and selection.
+[Repair results](docs/repair-results/README.md)
 
-## Read, reproduce, change
+## Study records
 
-| Purpose                                      | Start here                                    |
-| -------------------------------------------- | --------------------------------------------- |
-| All studies and their evidence               | [Documentation](docs/README.md)               |
-| Full commands, artifact layout, verification | [Reproducibility](docs/reproducibility.md)    |
-| Hypotheses, failed refinements, chronology   | [Research record](docs/research-direction.md) |
-| Source-to-claim and adaptation checks        | [Citation audit](docs/references.md)          |
-| Functional boundaries and implementation     | [Architecture](docs/architecture.md)          |
-| Environment, checks, repository policy       | [Development](docs/development.md)            |
+| Study                                                               | Design                                                                                      | Evidence                                                                                                                |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Original ranking, 100 fits                                          | [Protocol](docs/protocol.md)                                                                | [Results](docs/results/README.md)                                                                                       |
+| Ranking extension, 140 fits including the original 100 combinations | [Protocol](docs/extension-protocol.md)                                                      | [Results](docs/extension-results/README.md) and [diagnostics](docs/extension-results/diagnostics.md)                    |
+| Oracle approximation to conditional error                           | [Derivation](docs/research-direction.md#4-oracle-approximation-and-finite-sample-shrinkage) | [Numerical illustration](docs/projection-results/projection.png)                                                        |
+| Fixed-batch repair, 210 development fits and 90 on new datasets     | [Protocol](docs/repair-protocol.md) and [proof](docs/repair-theory.md)                      | [Results](docs/repair-results/README.md) and [post-outcome comparator analysis](docs/repair-results/binomial/README.md) |
 
-Repeated splits overlap. Audit randomizations are not additional classifier fits.
-Curated JSON/Markdown/PNG evidence is versioned; downloaded data and raw NPZ runs
-are local and ignored. A fresh checkout can read the conclusions but must regenerate
-raw runs before sample-level auditing.
+Split standard deviations describe variation across overlapping partitions.
+Repair audit repetitions vary the sampled pairs on a fixed fitted batch.
+
+The [research record](docs/research-direction.md) documents decisions made after
+seeing results. The [citation audit](docs/references.md) identifies the published
+methods and their adaptations. To regenerate raw predictions or check a saved
+study, follow [Reproducibility](docs/reproducibility.md). For code changes, see
+[Development](docs/development.md) and [Architecture](docs/architecture.md).

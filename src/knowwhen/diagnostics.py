@@ -26,6 +26,12 @@ def extension_report(results, paths, destination):
     records = []
     for result, path in zip(results, paths, strict=True):
         with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
+            test_errors = arrays["test_errors"]
+            counts = {
+                "reference_errors": int(arrays["reference_errors"].sum()),
+                "validation_errors": int(arrays["validation_errors"].sum()),
+                "test_errors": int(test_errors.sum()),
+            }
             for method in EXTENSION_METHODS:
                 selected = result["selectors"][method]
                 records.append(
@@ -34,13 +40,9 @@ def extension_report(results, paths, destination):
                         "model": result["model"],
                         "seed": result["seed"],
                         "method": method,
-                        "reference_errors": int(arrays["reference_errors"].sum()),
-                        "validation_errors": int(arrays["validation_errors"].sum()),
-                        "test_errors": int(arrays["test_errors"].sum()),
+                        **counts,
                         "aurc": selected["test"]["aurc"],
-                        "augrc": generalized_auc(
-                            arrays["test_errors"], arrays[f"test_{method}"]
-                        ),
+                        "augrc": generalized_auc(test_errors, arrays[f"test_{method}"]),
                         "delta_residual": selected["test"]["aurc"]
                         - result["selectors"]["residual"]["test"]["aurc"],
                         "delta_base": selected["test"]["aurc"]

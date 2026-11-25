@@ -38,7 +38,7 @@ For `gain_dense` at 512 pairs, querying half the pairs gives adoption probabilit
 0.8730 (exact), 0.7190 (binomial), and 0.4055 (KL). Mean stopping label counts are
 423.296, 489.088, and 671.776. Exact therefore saves 13.5% relative to binomial
 in this constructed population. `gain_sparse` gives the same 159.072 labels for
-all three; `rare_gain` likewise gives 550.976. No universal saving is asserted.
+all three, and `rare_gain` gives 550.976 for each.
 
 ![Five certificate comparisons](power.png)
 

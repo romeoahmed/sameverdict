@@ -32,10 +32,10 @@ def fit_predictor(dataset, split, model, seed):
         msg = f"Unknown model: {model}."
         raise ValueError(msg)
     predictor = make_pipeline(StandardScaler(), estimator)
-    predictor.fit(dataset.features[split.train], dataset.labels[split.train])
-    # A shared, training-only geometry makes neighborhood comparisons fair.
+    train_features = dataset.features[split.train]
+    predictor.fit(train_features, dataset.labels[split.train])
     geometry = make_pipeline(
         StandardScaler(), PCA(n_components=0.95, svd_solver="full")
     )
-    geometry.fit(dataset.features[split.train])
+    geometry.fit(train_features)
     return predictor, geometry

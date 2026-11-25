@@ -2,8 +2,9 @@
 
 import hashlib
 from dataclasses import dataclass
-from io import TextIOWrapper
+from io import BytesIO, TextIOWrapper
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 from zipfile import ZipFile
 
@@ -50,19 +51,22 @@ UCI_FILES = {
 def _load_uci(name, cache):
     url, member, expected_hash, shape = UCI_FILES[name]
     path = cache / "uci" / f"{name}.zip"
-    if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
+    cached = path.exists()
+    if cached:
+        content = path.read_bytes()
+    else:
         with urlopen(url, timeout=60) as response:
             content = response.read()
-        if hashlib.sha256(content).hexdigest() != expected_hash:
-            msg = f"Unexpected UCI archive checksum: {name}."
-            raise ValueError(msg)
-        path.write_bytes(content)
-    if hashlib.sha256(path.read_bytes()).hexdigest() != expected_hash:
-        msg = f"UCI cache checksum mismatch: {path}."
-        raise ValueError(msg)
+    if hashlib.sha256(content).hexdigest() != expected_hash:
+        raise ValueError(f"UCI archive checksum mismatch: {name}.")
+    if not cached:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=path.parent) as temporary:
+            staging = Path(temporary) / path.name
+            staging.write_bytes(content)
+            staging.replace(path)
     with (
-        ZipFile(path) as archive,
+        ZipFile(BytesIO(content)) as archive,
         archive.open(member) as raw,
         TextIOWrapper(raw, encoding="utf-8", newline=None) as stream,
     ):
@@ -85,8 +89,7 @@ def _load_uci(name, cache):
     if not np.isin(values[:, -1], np.arange(26 if name == "letter" else 2)).all():
         msg = f"Unexpected numeric UCI labels: {name}."
         raise ValueError(msg)
-    # Feature-only deduplication keeps the first source row, without choosing by
-    # outcome. This avoids identical feature vectors crossing the four splits.
+    # Keep the first label even when duplicate feature rows have conflicting labels.
     _, first = np.unique(values[:, :-1], axis=0, return_index=True)
     values = values[np.sort(first)]
     return values[:, :-1], values[:, -1]
@@ -100,6 +103,12 @@ class Dataset:
     features: np.ndarray
     labels: np.ndarray
 
+    def fingerprint(self) -> str:
+        """Hash features followed by labels in logical C order, including views."""
+        digest = hashlib.sha256(self.features.tobytes())
+        digest.update(self.labels.tobytes())
+        return digest.hexdigest()
+
 
 @dataclass(frozen=True, slots=True)
 class Split:
@@ -109,6 +118,15 @@ class Split:
     reference: np.ndarray
     validation: np.ndarray
     test: np.ndarray
+
+    def partitions(self, *, final="test") -> dict[str, np.ndarray]:
+        """Name the original index arrays for ranking or deployment evidence."""
+        return {
+            "train": self.train,
+            "reference": self.reference,
+            "validation": self.validation,
+            final: self.test,
+        }
 
 
 def split_indices(labels, *, seed):
@@ -133,8 +151,8 @@ def load_dataset(name, *, cache=Path("data")):
     Local and uniform noise share the same features and expected flip rate.
     Covertype uses a fixed stratified 20,000-row subset of the original data.
     """
-    rng = np.random.default_rng(2026)
     if name in {"local_noise", "uniform_noise"}:
+        rng = np.random.default_rng(2026)
         features = rng.uniform(-2, 2, size=(6000, 2))
         clean = features[:, 0] > 0
         # A strip contains noisy labels even far from the decision boundary.

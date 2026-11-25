@@ -17,7 +17,7 @@ def audit_repair_trial(path, result, manifest):
     with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
         audit_partitions(arrays, result, final="batch")
         for name in ("reference", "validation", "batch"):
-            if int(arrays[f"{name}_errors"].sum()) != result[f"{name}_errors"]:
+            if np.count_nonzero(arrays[f"{name}_errors"]) != result[f"{name}_errors"]:
                 raise ValueError("Repair error totals do not replay.")
         if result["delta_knn_available"] != (
             len(np.unique(arrays["reference_errors"])) == 2
@@ -31,12 +31,15 @@ def audit_repair_trial(path, result, manifest):
                 raise ValueError("Repair tie orders do not replay.")
         if set(result["policies"]) != {str(c) for c in COVERAGES}:
             raise ValueError("Repair policy coverages are incomplete.")
+        validation_scores = arrays["validation_scores"]
+        validation_errors = arrays["validation_errors"]
+        validation_ties = arrays["validation_ties"]
         choices = {
             str(c): choose_replacement(
-                arrays["validation_scores"],
-                arrays["validation_errors"],
+                validation_scores,
+                validation_errors,
                 coverage=c,
-                tie_order=arrays["validation_ties"],
+                tie_order=validation_ties,
             )
             for c in COVERAGES
         }
@@ -47,9 +50,12 @@ def audit_repair_trial(path, result, manifest):
                 for key in ("baseline", "proposal")
             }
         )
-        if selected != result["selected_specs"] or arrays["batch_scores"].shape != (
+        batch_scores = arrays["batch_scores"]
+        errors = arrays["batch_errors"]
+        batch_ties = arrays["batch_ties"]
+        if selected != result["selected_specs"] or batch_scores.shape != (
             len(selected),
-            len(arrays["batch"]),
+            len(errors),
         ):
             raise ValueError(
                 "Repair selected scores do not match Validation selection."
@@ -58,13 +64,13 @@ def audit_repair_trial(path, result, manifest):
             choice = choices[key]
             if choice != policy["choice"]:
                 raise ValueError("Repair proposal selection does not replay.")
-            count = max(1, int(float(key) * len(arrays["batch"])))
+            count = max(1, int(float(key) * len(errors)))
             change = replacement(
-                arrays["batch_scores"][selected.index(choice["baseline"])],
-                arrays["batch_scores"][selected.index(choice["proposal"])],
+                batch_scores[selected.index(choice["baseline"])],
+                batch_scores[selected.index(choice["proposal"])],
                 count=count,
-                tie_order=arrays["batch_ties"],
-                limit=int(choice["cap"] * len(arrays["batch"])),
+                tie_order=batch_ties,
+                limit=int(choice["cap"] * len(errors)),
             )
             expected_orders = audit_orders(
                 len(change.outgoing),
@@ -79,13 +85,12 @@ def audit_repair_trial(path, result, manifest):
                 )
             ):
                 raise ValueError("Repair sampling or matching orders do not replay.")
-            errors = arrays["batch_errors"]
             rebuilt = {
                 "choice": choice,
                 "accepted": count,
                 "replacement_pairs": len(change.outgoing),
-                "baseline_errors": int(errors[change.baseline].sum()),
-                "proposal_errors": int(errors[change.proposed].sum()),
+                "baseline_errors": np.count_nonzero(errors[change.baseline]),
+                "proposal_errors": np.count_nonzero(errors[change.proposed]),
                 "audit": audit_replacement(change, errors, *stored_orders),
             }
             if policy != rebuilt:

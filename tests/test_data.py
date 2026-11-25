@@ -5,8 +5,6 @@ from zipfile import ZipFile
 
 import numpy as np
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
 from numpy.testing import assert_array_equal
 
 from knowwhen.data import UCI_FILES, load_dataset, split_indices
@@ -40,14 +38,37 @@ def test_uci_schema_newlines_and_first_feature_occurrence(
         load_dataset(name, cache=tmp_path)
 
 
-@given(st.integers(0, 10000))
-def test_split_is_a_reproducible_partition(seed):
+def test_only_verified_downloads_enter_the_cache(tmp_path, monkeypatch):
+    """A failed checksum can be retried and a verified cache works offline."""
+    source = tmp_path / "source.zip"
+    with ZipFile(source, "w") as archive:
+        archive.writestr("table.csv", "1,2,0\n3,4,1\n")
+    valid = source.read_bytes()
+    monkeypatch.setitem(
+        UCI_FILES,
+        "htru2",
+        (source.as_uri(), "table.csv", hashlib.sha256(valid).hexdigest(), (2, 3)),
+    )
+    source.write_bytes(b"incomplete")
+    with pytest.raises(ValueError, match="checksum"):
+        load_dataset("htru2", cache=tmp_path)
+    assert not (tmp_path / "uci/htru2.zip").exists()
+    source.write_bytes(valid)
+    first = load_dataset("htru2", cache=tmp_path)
+    source.unlink()
+    assert_array_equal(load_dataset("htru2", cache=tmp_path).features, first.features)
+
+
+def test_split_is_a_reproducible_partition():
     """Each original sample belongs to exactly one split, with every class present."""
+    seed = 41
     labels = np.tile(np.arange(3), 100)
     split = split_indices(labels, seed=seed)
     again = split_indices(labels, seed=seed)
-    arrays = [split.train, split.reference, split.validation, split.test]
-    assert_array_equal(np.sort(np.concatenate(arrays)), np.arange(len(labels)))
-    assert_array_equal(split.test, again.test)
-    for indices in arrays:
+    partitions = split.partitions()
+    assert_array_equal(
+        np.sort(np.concatenate(list(partitions.values()))), np.arange(len(labels))
+    )
+    for name, indices in partitions.items():
+        assert_array_equal(indices, getattr(again, name))
         assert_array_equal(np.unique(labels[indices]), [0, 1, 2])

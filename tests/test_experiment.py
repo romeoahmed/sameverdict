@@ -10,16 +10,9 @@ from knowwhen.experiment import choose_local, run_trial, write_manifest
 from knowwhen.scores import neighborhoods
 
 
-def test_report_evidence_requires_every_requested_trial(tmp_path):
-    """An empty or partially completed run cannot be reported as a complete study."""
-    write_manifest(tmp_path, datasets=["digits"], models=["logistic"], seeds=[0, 1])
-    with pytest.raises(ValueError, match="Incomplete"):
-        audit_run(tmp_path)
-
-
 @pytest.mark.parametrize("method", ["residual", "local_error", "blend", "shrinkage"])
 def test_changing_test_queries_cannot_change_validation_selection(method):
-    """A different deployment batch changes scores, not the chosen local policy."""
+    """Moving the Test queries must leave every Validation candidate AURC unchanged."""
     reference = np.arange(100, dtype=float)[:, None]
     errors = np.arange(100) % 3 == 0
     uncertainty = np.linspace(0.01, 0.5, 100)

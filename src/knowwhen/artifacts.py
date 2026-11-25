@@ -1,4 +1,4 @@
-"""Strict numerical evidence I/O and source provenance; no training or plotting."""
+"""Read and write trial evidence and record source provenance."""
 
 import hashlib
 import json

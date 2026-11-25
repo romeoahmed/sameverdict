@@ -8,6 +8,7 @@ from numpy.testing import assert_allclose, assert_array_equal
 from scipy.special import softmax
 
 from knowwhen.scores import (
+    Neighborhood,
     correct_uncertainty,
     delta_knn,
     error_residuals,
@@ -45,6 +46,7 @@ def test_local_correction_matches_conditional_error_when_neighborhood_is_constan
     local_error, local_residual = neighborhood.local_means(4)
     assert_allclose(correct_uncertainty([0.1], local_residual, strength=1), local_error)
     assert_allclose(local_error, [0.5])
+    assert_allclose(correct_uncertainty([0.9], local_residual, strength=1), [1.3])
 
 
 def test_probability_scores_handle_certainty_and_class_permutation():
@@ -89,8 +91,6 @@ def test_trust_prefers_agreement_with_local_class_support():
 
 def test_shrinkage_respects_signal_and_noise():
     """Constant nonzero evidence survives; balanced noisy evidence is suppressed."""
-    from knowwhen.scores import Neighborhood
-
     residuals = np.array([0.3, 0.3, -0.5, 0.5, -0.4, 0.6])
     neighbors = Neighborhood(
         np.array([[0, 1], [2, 3], [4, 5]]),

@@ -1,11 +1,13 @@
 """Coverage-preserving replacements and finite-population paired certificates.
 
-The target is a fixed deployment batch, not an unknown future population. A
-replacement and its pairing must be frozen before any batch labels are queried.
-Uniform sampling without replacement of pairs is an explicit caller boundary.
+Freeze the replacement and matching before drawing whole pairs uniformly
+without replacement from the fixed deployment batch.
 """
 
+from collections.abc import Sequence, Sized
 from dataclasses import dataclass
+from functools import cache
+from itertools import pairwise
 
 import numpy as np
 from scipy.special import xlogy
@@ -37,6 +39,13 @@ class Replacement:
         accepted[self.incoming] = True
         return accepted
 
+    def capped(self, limit):
+        """Keep the highest-scored removals and lowest-scored entrants."""
+        if not isinstance(limit, (int, np.integer)) or limit < 0:
+            raise ValueError("Replacement limit must be a nonnegative integer.")
+        start = max(0, len(self.outgoing) - int(limit))
+        return Replacement(self.baseline, self.outgoing[start:], self.incoming[:limit])
+
 
 def accept_count(scores, *, count, tie_order):
     """Accept exactly count items, resolving ties by a label-independent order."""
@@ -61,24 +70,21 @@ def replacement(baseline_scores, proposal_scores, *, count, tie_order, limit=Non
     """Construct a bounded replacement and pair by ascending proposal score.
 
     If capped, keep the lowest-scored entrants and remove the highest-scored
-    outgoing items. Pairing then sorts each side in the same direction; it
-    changes sampling variance but never changes the proposed acceptance set.
+    outgoing items. Sorting the two sides in the same direction can affect
+    sampling variance while preserving the proposed acceptance set.
     """
     baseline = accept_count(baseline_scores, count=count, tie_order=tie_order)
+    full = _replacement_from_mask(baseline, proposal_scores, count, tie_order)
+    return full if limit is None else full.capped(limit)
+
+
+def _replacement_from_mask(baseline, proposal_scores, count, tie_order):
     proposed = accept_count(proposal_scores, count=count, tie_order=tie_order)
-    if baseline.shape != proposed.shape:
-        raise ValueError("Baseline and proposal scores must have the same shape.")
     scores, ties = np.asarray(proposal_scores), np.asarray(tie_order)
     outgoing = np.flatnonzero(baseline & ~proposed)
     incoming = np.flatnonzero(~baseline & proposed)
     outgoing = outgoing[np.lexsort((ties[outgoing], scores[outgoing]))]
     incoming = incoming[np.lexsort((ties[incoming], scores[incoming]))]
-    if limit is not None:
-        if not isinstance(limit, (int, np.integer)) or limit < 0:
-            raise ValueError("Replacement limit must be a nonnegative integer.")
-        size = min(limit, len(outgoing))
-        outgoing = outgoing[len(outgoing) - size :]
-        incoming = incoming[:size]
     return Replacement(baseline, outgoing, incoming)
 
 
@@ -192,6 +198,24 @@ def population_bounds(successes, *, sampled, population, alpha):
     return lower, left
 
 
+def _binary_errors(values, *, shape=None):
+    errors = np.asarray(values)
+    if errors.ndim != 1 or (shape is not None and errors.shape != shape):
+        raise ValueError("Expected an aligned vector of binary errors.")
+    if errors.dtype != bool and not ((errors == 0) | (errors == 1)).all():
+        raise ValueError("Expected binary errors.")
+    return errors.astype(bool, copy=False)
+
+
+def _pair_counts(outgoing, incoming):
+    """Count positive pairs, negative pairs, and pairs with two errors."""
+    return (
+        int(np.count_nonzero(outgoing & ~incoming)),
+        int(np.count_nonzero(incoming & ~outgoing)),
+        int(np.count_nonzero(outgoing & incoming)),
+    )
+
+
 def certify_pairs(outgoing_errors, incoming_errors, *, population, alpha):
     """Compare three certificates on the same uniformly sampled replacement pairs.
 
@@ -200,21 +224,21 @@ def certify_pairs(outgoing_errors, incoming_errors, *, population, alpha):
     two one-sided endpoints. The range comparator applies Hoeffding--Serfling to paired
     differences in [-1, 1]. A complete census needs no statistical bound.
     """
-    outgoing = np.asarray(outgoing_errors)
-    incoming = np.asarray(incoming_errors)
+    outgoing = _binary_errors(outgoing_errors)
+    incoming = _binary_errors(incoming_errors, shape=outgoing.shape)
+    sampled = len(outgoing)
     if (
-        outgoing.ndim != 1
-        or outgoing.shape != incoming.shape
-        or not np.isin(outgoing, [0, 1]).all()
-        or not np.isin(incoming, [0, 1]).all()
-        or not isinstance(population, (int, np.integer))
-        or not len(outgoing) <= population
+        not isinstance(population, (int, np.integer))
+        or sampled > population
         or not 0 < alpha < 1
     ):
-        raise ValueError("Expected aligned binary observations and a valid audit size.")
-    sampled = len(outgoing)
-    positive = int(np.sum((outgoing == 1) & (incoming == 0)))
-    negative = int(np.sum((outgoing == 0) & (incoming == 1)))
+        raise ValueError("Expected a valid population size and alpha in (0, 1).")
+    return _certify_counts(
+        sampled, *_pair_counts(outgoing, incoming), population=population, alpha=alpha
+    )
+
+
+def _certify_counts(sampled, positive, negative, both_wrong, *, population, alpha):
     paired = paired_pvalue(positive, negative, sampled=sampled, population=population)
     if sampled == population:
         separate, serfling = positive > negative, paired
@@ -222,10 +246,10 @@ def certify_pairs(outgoing_errors, incoming_errors, *, population, alpha):
         separate, serfling = False, 1.0
     else:
         outgoing_lower, _ = population_bounds(
-            int(outgoing.sum()), sampled=sampled, population=population, alpha=alpha
+            positive + both_wrong, sampled=sampled, population=population, alpha=alpha
         )
         _, incoming_upper = population_bounds(
-            int(incoming.sum()), sampled=sampled, population=population, alpha=alpha
+            negative + both_wrong, sampled=sampled, population=population, alpha=alpha
         )
         separate = outgoing_lower > incoming_upper
         correction = 1 - (sampled - 1) / population
@@ -246,20 +270,19 @@ def certify_pairs(outgoing_errors, incoming_errors, *, population, alpha):
 
 def choose_replacement(validation_scores, validation_errors, *, coverage, tie_order):
     """Select a baseline, challenger, and cap using only Validation observations."""
-    scores, errors = np.asarray(validation_scores), np.asarray(validation_errors)
+    scores = np.asarray(validation_scores)
     if (
         scores.ndim != 2
         or scores.shape[0] != len(proposal_specs())
-        or errors.shape != (scores.shape[1],)
-        or not np.isin(errors, [0, 1]).all()
         or not 0 < coverage <= 1
     ):
-        raise ValueError("Expected all proposal scores and aligned Validation errors.")
+        raise ValueError("Expected all proposal scores and coverage in (0, 1].")
+    errors = _binary_errors(validation_errors, shape=(scores.shape[1],))
     count = max(1, int(len(errors) * coverage))
-    base_errors = [
-        int(errors[accept_count(score, count=count, tie_order=tie_order)].sum())
-        for score in scores[:5]
+    base_masks = [
+        accept_count(score, count=count, tie_order=tie_order) for score in scores[:5]
     ]
+    base_errors = [int(np.count_nonzero(errors[mask])) for mask in base_masks]
     baseline = int(np.argmin(base_errors))
     chosen = {
         "baseline": baseline,
@@ -271,15 +294,12 @@ def choose_replacement(validation_scores, validation_errors, *, coverage, tie_or
     }
     best = (base_errors[baseline], 0)
     for index, score in enumerate(scores):
-        full = replacement(scores[baseline], score, count=count, tie_order=tie_order)
+        full = _replacement_from_mask(base_masks[baseline], score, count, tie_order)
         for cap in CAPS:
-            size = min(int(cap * len(errors)), len(full.outgoing))
-            change = Replacement(
-                full.baseline,
-                full.outgoing[len(full.outgoing) - size :],
-                full.incoming[:size],
-            )
-            quality = (int(errors[change.proposed].sum()), len(change.outgoing))
+            change = full.capped(int(cap * len(errors)))
+            removed = int(np.count_nonzero(errors[change.outgoing]))
+            added = int(np.count_nonzero(errors[change.incoming]))
+            quality = (base_errors[baseline] - removed + added, len(change.outgoing))
             if quality < best:
                 best = quality
                 chosen |= {
@@ -300,18 +320,72 @@ def audit_orders(size, *, repetitions, seed):
     )
 
 
+def _validate_endpoints(change, batch_shape):
+    baseline = change.baseline
+    if baseline.ndim != 1 or baseline.dtype != bool or baseline.shape != batch_shape:
+        raise ValueError(
+            "Expected a boolean acceptance mask aligned with batch errors."
+        )
+    outgoing, incoming = change.outgoing, change.incoming
+    if outgoing.shape != incoming.shape:
+        raise ValueError("Each outgoing item needs one incoming item.")
+    for indices, accepted in ((outgoing, True), (incoming, False)):
+        if (
+            indices.ndim != 1
+            or not np.issubdtype(indices.dtype, np.integer)
+            or np.any(indices < 0)
+            or np.any(indices >= len(baseline))
+            or len(np.unique(indices)) != len(indices)
+            or not (baseline[indices] == accepted).all()
+        ):
+            raise ValueError(
+                "Pair endpoints must be distinct and on the correct baseline sides."
+            )
+
+
 def audit_replacement(change, batch_errors, orders, random_matches):
     """Simulate label acquisition; each decision sees only its sampled pair prefix.
 
-    The caller supplies the hidden population for evaluation. This routine
-    indexes labels only at the two queried pair endpoints before certification.
+    Supply a sequence or a one-dimensional source with shape and integer-array
+    indexing. Each matching reads both endpoints of newly sampled pairs once
+    per repetition and shares the observed prefix across its certificates.
     Error is allocated across both coverage settings and all possible looks.
     Each certificate/matching variant is a separate deployment algorithm.
     """
+    batch_shape = getattr(batch_errors, "shape", None)
+    sequence = batch_shape is None or isinstance(batch_errors, Sequence)
+    if batch_shape is None and isinstance(batch_errors, Sized):
+        batch_shape = (len(batch_errors),)
+    _validate_endpoints(change, batch_shape)
+
+    def read_errors(indices):
+        values = (
+            [batch_errors[int(i)] for i in indices]
+            if sequence
+            else batch_errors[indices]
+        )
+        return _binary_errors(values, shape=indices.shape)
+
     size = len(change.outgoing)
+    orders, random_matches = np.asarray(orders), np.asarray(random_matches)
+    expected = np.arange(size)
+    if (
+        orders.ndim != 2
+        or orders.shape != random_matches.shape
+        or orders.shape[1] != size
+        or not len(orders)
+        or any(
+            not np.issubdtype(rows.dtype, np.integer)
+            or not (np.sort(rows, axis=1) == expected).all()
+            for rows in (orders, random_matches)
+        )
+    ):
+        raise ValueError("Each audit order and matching must permute every pair.")
     looks = sorted({min(size, count) for count in PAIR_LOOKS})
     alpha = ALPHA / (len(COVERAGES) * len(looks))
-    records, cache = [], {}
+    intervals = tuple(pairwise((0, *looks)))
+    certify = cache(_certify_counts)
+    records = []
     for repetition, (order, matching) in enumerate(
         zip(orders, random_matches, strict=True)
     ):
@@ -320,21 +394,20 @@ def audit_replacement(change, batch_errors, orders, random_matches):
             ("random", change.incoming[matching]),
         ):
             decisions = {}
-            for count in looks:
-                queried = order[:count]
-                outgoing_e = batch_errors[change.outgoing[queried]]
-                incoming_e = batch_errors[incoming[queried]]
-                key = (
-                    count,
-                    int(outgoing_e.sum()),
-                    int(incoming_e.sum()),
-                    int(np.sum((outgoing_e == 1) & (incoming_e == 0))),
-                )
-                if key not in cache:
-                    cache[key] = certify_pairs(
-                        outgoing_e, incoming_e, population=size, alpha=alpha
+            positive = negative = both_wrong = 0
+            for start, count in intervals:
+                if start < count:
+                    queried = order[start:count]
+                    gains, losses, shared = _pair_counts(
+                        read_errors(change.outgoing[queried]),
+                        read_errors(incoming[queried]),
                     )
-                certificate = cache[key]
+                    positive += gains
+                    negative += losses
+                    both_wrong += shared
+                certificate = certify(
+                    count, positive, negative, both_wrong, population=size, alpha=alpha
+                )
                 for method in CERTIFICATES:
                     if method not in decisions and certificate[method]:
                         decisions[method] = {"approved": True, "pairs": count}

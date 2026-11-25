@@ -31,15 +31,15 @@ def summarize(results):
         grouped[result["dataset"], result["model"]].append(result)
     rows = []
     for (dataset, model), trials in sorted(grouped.items()):
+        baseline = np.array(
+            [
+                trial["selectors"]["maximum_probability"]["test"]["aurc"]
+                for trial in trials
+            ]
+        )
         for method in trials[0]["selectors"]:
             values = np.array(
                 [trial["selectors"][method]["test"]["aurc"] for trial in trials]
-            )
-            baseline = np.array(
-                [
-                    trial["selectors"]["maximum_probability"]["test"]["aurc"]
-                    for trial in trials
-                ]
             )
             differences = values - baseline
             rows.append(
@@ -60,10 +60,9 @@ def summarize(results):
     return rows
 
 
-def _risk_figure(paths, destination):
+def _risk_figure(results, paths, destination):
     groups = defaultdict(list)
-    for path in paths:
-        result = read_json(path)
+    for result, path in zip(results, paths, strict=True):
         groups[result["dataset"], result["model"]].append(path)
     figure = Figure(figsize=(11, 3.1 * ((len(groups) + 1) // 2)), layout="constrained")
     FigureCanvasAgg(figure)
@@ -76,10 +75,9 @@ def _risk_figure(paths, destination):
             with np.load(
                 path.with_name("predictions.npz"), allow_pickle=False
             ) as arrays:
+                errors = arrays["test_errors"]
                 for method in DISPLAY_METHODS:
-                    curve = risk_coverage_curve(
-                        arrays["test_errors"], arrays[f"test_{method}"]
-                    )
+                    curve = risk_coverage_curve(errors, arrays[f"test_{method}"])
                     risks[method].append(curve.risk)
         for method, values in risks.items():
             axis.plot(
@@ -112,11 +110,9 @@ def build_report(source: Path, destination: Path):
     lines = [
         "# Experimental results",
         "",
-        "Lower AURC is better. Delta is paired against maximum probability.",
-        "SD describes variation across overlapping random splits, "
-        "not an independent-sample confidence interval.",
-        "All methods share a fixed classifier within each trial. "
-        "These are empirical results, not risk guarantees.",
+        "AURC averages the error rate over nonempty ranked prefixes. Lower is better.",
+        "Paired delta subtracts maximum-probability AURC for the same fitted "
+        "classifier. SD describes variation across overlapping splits.",
         "",
         "See [operating points and ablations](operating-points.md), "
         "[per-trial evidence](trials.json), and [run provenance](manifest.json).",
@@ -153,7 +149,7 @@ def build_report(source: Path, destination: Path):
     if not recorded:
         lines.append("No fitting warnings were recorded.")
     (destination / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    _risk_figure(paths, destination)
+    _risk_figure(results, paths, destination)
     _mechanism_figure(paths, destination)
     extension_report(results, paths, destination)
     _operating_tables(results, destination)
@@ -249,7 +245,7 @@ def _mechanism_figure(paths, destination):
         return
     path = min(selected, key=lambda item: int(item.parent.name))
     result = read_json(path)
-    with np.load(path.with_name("predictions.npz")) as arrays:
+    with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
         if "test_features" not in arrays:
             return
         points = arrays["test_features"]

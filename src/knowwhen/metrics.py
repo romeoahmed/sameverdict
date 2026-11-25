@@ -73,7 +73,7 @@ def ranking_metrics(errors, scores):
 
 
 def coverage_threshold(scores, *, coverage):
-    """Choose the largest observed tie block fitting a validation coverage budget.
+    """Choose the highest score threshold within the Validation coverage budget.
 
     Deterministic acceptance uses score <= threshold. A boundary tie is entirely
     rejected if it would exceed the budget. The resulting threshold is an

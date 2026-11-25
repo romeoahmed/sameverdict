@@ -1,4 +1,4 @@
-"""Numerically check an oracle projection identity, not a fitted benchmark."""
+"""Evaluate the oracle projection identity by midpoint quadrature."""
 
 import argparse
 from pathlib import Path

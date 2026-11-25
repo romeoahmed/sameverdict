@@ -1,12 +1,9 @@
 # When Does Local Evidence Help Selective Classification?
 
-This record preserves hypotheses, decisions, failures, and later refinements.
-Sections 1–8 describe the locality/shrinkage extension as it was investigated;
-Sections 9–11 record subsequent analysis and the separate fixed-batch study.
-Statements about unimplemented comparators in the early sections describe that
-stage, not the current repair proposal pool. The [paper](paper.md) consolidates
-the historical ranking argument; the [repair results](repair-results/README.md)
-cover the later target.
+The original ranking results motivated the locality and shrinkage experiments.
+The fixed-batch study began after those outcomes were known. Each stage below
+records the question asked, the evidence available at the time, and the decision
+that followed.
 
 | Stage                        | Decision retained                                                                  |
 | ---------------------------- | ---------------------------------------------------------------------------------- |
@@ -34,53 +31,34 @@ Three ambiguities remained. Was the information feature-local, or could a
 one-dimensional confidence recalibrator recover it? Was local sampling variance the main
 reason correction sometimes failed? Were apparent improvements robust to evaluating
 accepted-error mass and realistic acceptance thresholds, rather than only an aggregate
-ranking score? These questions are answerable without building a large architecture or
-collecting many unrelated benchmarks.
+ranking score?
 
-The extension is informed by those earlier outcomes. Its original five datasets and
-repeated seeds are reused for paired comparison, not counted as new independent
-evidence. Spambase and Banknote were selected by task characteristics before their
-outcomes were examined. They broaden the application coverage, but they are small
-historical benchmarks, not a blinded external research replication.
+Spambase and Banknote were selected by task characteristics before their
+outcomes were examined. Comparisons on the five original datasets reused the
+original splits.
 
 ## 2. Classical foundations and nearby work
 
-Chow's reject-option analysis establishes the classical optimal error/rejection
-tradeoff; the modern fixed-classifier formulation accepts the smallest conditional error
-probabilities. This gives KnowWhen a well-defined target, rather than an arbitrary
-confidence transformation. [[1]](#source-1) Nonparametric regression provides the older foundation
-for estimating a conditional mean from neighboring observations. Stone's consistency
-theory concerns asymptotic conditions; it does not certify our fixed $k$ grid or justify
-an arbitrary PCA representation. [[2]](#source-2)
+Chow formalized the tradeoff between errors and rejections. At fixed coverage,
+the optimal rule for a fixed classifier accepts the smallest conditional error
+probabilities. Neighbor regression offers an estimator of that conditional
+mean. Stone's consistency theory requires asymptotic conditions that a fixed
+grid of neighborhoods in PCA space does not establish. [[1]](#source-1)
+[[2]](#source-2)
 
-Shrinkage is also classical. James and Stein show how biased estimation can improve
-quadratic risk in their multivariate normal setting. [[3]](#source-3) Our scalar local residual rule
-has different assumptions. It should not be called a James–Stein estimator or inherit
-that theorem's dominance guarantee. Its motivation is the elementary bias–variance
-calculation in Section 4 below.
+James and Stein derived a quadratic-risk improvement for multivariate normal
+means. Our scalar residual shrinkage instead uses the local variance estimate
+in Section 4. Its benefit must be evaluated empirically. [[3]](#source-3)
 
-LoRe is the closest previously omitted calibration comparator. It uses feature
-similarity within confidence bins and replaces confidence with weighted local
-accuracy. [[4]](#source-4) KnowWhen instead retains the query's uncertainty and adds a local
-error-minus-uncertainty mean. This is a real algebraic difference, but it does not
-establish novelty. The extension's confidence-only control did not implement
-LoRe. The later batch proposal pool adds a documented adaptation, without
-claiming superiority to the published system.
+LoRe uses feature similarity within confidence bins to replace confidence with
+weighted local accuracy. Residual correction adds local error minus local
+uncertainty to each query's uncertainty. The ranking extension examined
+neighbors in confidence alone. The later repair study included a LoRe
+adaptation. [[4]](#source-4)
 
-Multicalibration asks for calibration across a specified rich collection of
-subpopulations. [[5]](#source-5) It reinforces the distinction between global average confidence and
-heterogeneous reliability. KnowWhen does not enumerate such a collection, prove subgroup
-calibration, or evaluate protected-group fairness. Adding a local neighborhood does not
-automatically provide any of those properties.
-
-| Work                            | Relevant overlap                                      | Boundary for this project                                 |
-| ------------------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
-| Chow; optimal reject strategies | Conditional error determines acceptance               | The optimal target is established theory                  |
-| Nonparametric regression        | Local conditional-mean estimation                     | Fixed neighborhoods need empirical bias/variance scrutiny |
-| LoRe                            | Feature-dependent local reliability correction        | Acknowledge directly; do not rename it as a new direction |
-| Trust Score                     | Reference feature geometry for post-hoc confidence    | Keep the existing same-budget comparator                  |
-| Multicalibration                | Reliability can vary across subpopulations            | No subgroup guarantee is implemented                      |
-| Learn then Test                 | Calibrating policies with statistical risk guarantees | Separate future certification from score development      |
+Multicalibration requires calibration across a specified collection of
+subpopulations. The ranking experiments measure ordering across the full Test
+partition and do not evaluate that subgroup criterion. [[5]](#source-5)
 
 ## 3. Implications of recent work
 
@@ -100,24 +78,15 @@ whichever metric happens to look favorable.
 
 Rabanser and Papernot (NeurIPS 2025, arXiv v2) separate sources of selective
 classification shortfall, including ranking and statistical components. [[8]](#source-8) Their work
-already emphasizes that monotone recalibration cannot repair score ordering. KnowWhen's
-monotonicity observation should therefore be presented as background reasoning, not a
-novel proposition establishing priority.
+shows why monotone recalibration alone cannot repair an incorrect ordering.
 
 Heng and Soh's _Know When to Abstain_ (first posted in 2025; ICLR 2026) uses a
-Neyman–Pearson likelihood-ratio perspective, including covariate shift. [[9]](#source-9) It overlaps
-both in task language and in the broad goal of post-hoc selection. The repository name
-can remain a practical identifier, but the paper should use a descriptive title about
-local evidence to avoid suggesting an association with that method. The extension
-did not implement their methods or evaluate input shift. Section 10 records the
-later Delta-KNN adaptation; shift robustness remains untested.
+Neyman–Pearson likelihood-ratio perspective, including covariate shift. [[9]](#source-9) The ranking extension evaluated neither Delta-KNN nor covariate shift.
+The repair proposal pool later included a Delta-KNN adaptation on Train-fitted
+PCA coordinates. Shift robustness remains untested.
 
-Recent work also includes zero-shot SC/OOD detector aggregation at UAI 2025 and
-pairwise-query selective classification reported in May 2026. [[10]](#source-10), [[11]](#source-11) Those methods
-use different information and evaluation settings. Rebuilding them here would expand the
-task substantially: the former needs explicit OOD objectives, and the latter purchases
-additional model queries. They are useful boundaries for scope, not interchangeable
-baselines for the present fixed-score experiment.
+Other studies combine selective classification with out-of-distribution
+detection or purchase additional pairwise model queries. [[10]](#source-10), [[11]](#source-11) Both evaluate information or objectives outside the ranking protocol.
 
 Learn then Test provides one framework for explicit risk control. [[12]](#source-12)
 A risk-control extension would require a calibration partition independent of score and hyperparameter fitting,
@@ -125,11 +94,8 @@ as well as an appropriate simultaneous selection procedure. The current empirica
 validation thresholds are not that procedure. Conformal prediction-set coverage is also
 not automatically conditional error control among accepted singleton predictions.
 
-This literature search is a scoped overlap assessment, not proof that no identical
-formula exists. Sources are original papers or official dataset records, inspected on
-2026-09-09. Publication year and arXiv revision are distinguished; abstract-only
-comparisons are used only for high-level scope, not to reproduce algorithms or endorse
-unverified theoretical claims.
+The [citation audit](references.md) records which comparisons rely on abstracts
+and where full papers support implementation choices.
 
 ## 4. Oracle approximation and finite-sample shrinkage
 
@@ -163,11 +129,9 @@ $$
 
 Equality gives equal oracle error; reversing the inequality favors local error. If that
 variation is mainly noise, local error can be preferable. If it contains information
-lost by $Z$, residual correction can recover useful resolution. This gives a precise
-interpretation to the earlier same-neighborhood score-difference observation. It does
-not imply better AURC, describe finite-reference estimation error, or establish PCA as
-the cause of an observed benchmark failure. It is an elementary decomposition, not a
-claim of a previously unknown theorem.
+lost by $Z$, residual correction can recover useful resolution. This identity compares two population estimators under squared error. Applying
+it to a fitted ranking would also require accounting for Reference sampling
+error, the representation, and the choice of ranking metric.
 
 A deterministic explanatory check uses independent balanced $Z\in\{-1,1\}$ and
 $T\sim\operatorname{Uniform}[-1,1]$, with $\eta=0.25+0.08Z+aT$ and $u=0.25+0.12T$. The
@@ -196,14 +160,12 @@ If $\mu=v=0$, the error is zero for every coefficient. Substituting $\max(0,M^2-
 signal energy motivates the positive-part factor $\max(0,1-v/M^2)$, with zero correction
 when $M=0$. We estimate $v$ by local sample variance divided by $k$ and retain the
 original validation-selected global $\lambda$. The factor adds no tuned parameter.
-However, a random plug-in factor is not the oracle coefficient from the derivation;
-local bias and variance estimation error are ignored. The experiment tests this
-heuristic instead of assuming it works.
+The plug-in factor is random. The calculation above assumes an unbiased local
+mean and a known variance, both of which can fail in the fitted study.
 
 ## 5. Dataset decisions
 
-The added datasets have distinct roles rather than merely increasing the count. Spambase
-tests numeric email-frequency features with moderate error counts; Banknote tests a
+Spambase tests numeric email-frequency features with moderate error counts; Banknote tests a
 low-dimensional image-feature task with very few logistic errors. Official UCI archives
 are pinned by SHA-256 and their numeric shape is verified. After first-occurrence
 feature-only deduplication, they contain 4,207 and 1,348 rows respectively. Original row
@@ -216,13 +178,9 @@ outcomes; it does not resolve label ambiguity or near-duplicate dependence. Spam
 also contains personalized vocabulary indicators, limiting modern-email external
 validity. Random stratified splits cannot remove those source effects.
 
-At this stage, the proposed next comparison prioritized mechanism discrimination
-over increasing the number of tabular benchmarks. Large vision/language benchmarks would require
-pretrained-model and representation decisions beyond this small project. A later
-replication should prioritize one independently chosen moderate-error dataset with
-provenance or group-aware partitions, and a faithful LoRe comparator, after freezing one
-primary hypothesis. Section 10 records which parts of this extension-stage
-proposal were later evaluated under the different finite-batch target.
+After the extension, we proposed evaluating LoRe on an independently chosen
+moderate-error dataset with provenance-aware splits. The later repair study
+adapted LoRe for a different target.
 
 ## 6. Extension outcomes
 
@@ -259,7 +217,7 @@ Digits/logistic failure. The local variance estimate is therefore insufficient a
 general reliability gate. Selecting it as the new default would not satisfy the
 predeclared goal of preserving the existing advantages.
 
-Spambase is the most useful new negative case. Residual correction harms mean AURC for
+On Spambase, local evidence favored blending. Residual correction harms mean AURC for
 both models, while convex blending improves it. For logistic regression, blending beats
 residual correction on all ten splits. The comparison shows that the way local evidence
 is combined with pointwise uncertainty matters even when geometry, labels, and search
@@ -267,9 +225,7 @@ budgets are shared.
 
 Banknote/MLP is a new favorable case: residual correction lowers mean AURC from
 0.004233 to 0.002253. Banknote/logistic, however, has only 0–4 Reference errors,
-0–5 Validation errors, and 0–3 Test errors across splits. Its tiny absolute
-improvements cannot substantiate a broad effectiveness claim. Error counts are
-more informative here than a large-looking percentage reduction.
+0–5 Validation errors, and 0–3 Test errors across splits. With so few errors, moving a single error changes the estimated ranking gain appreciably.
 
 The uniform-noise confidence-only control improves the observed ranking. That control is
 not constrained to be monotone, so this does not contradict invariance under monotone
@@ -297,40 +253,18 @@ report every defined-risk count and selected zero strengths.
 
 ## 8. Research decision and remaining comparisons
 
-The study retains residual correction and convex blending as parallel comparators and
-organizes its conclusions by favorable and unfavorable regimes. The optional extension
-adds only three selectors, two cached data sources, and secondary reporting; no new
-dependency or classifier family was introduced. The oracle resolution criterion provides
-an explanation to investigate, rather than a reason to rename the heuristic or promote
-it to the default.
+We retained residual correction and convex blending as parallel comparators.
+Shrinkage failed its criterion of improving sparse-error settings while
+preserving the Covertype gains. The extension left open whether a
+Validation-only rule could choose between estimators at a specified label cost.
 
-The present evidence does not justify a universal safe-improvement claim or academic
-novelty claim. It supports a narrower empirical conclusion: feature-local
-evidence can add information beyond confidence, but preserving within-neighborhood
-confidence and trusting finite residual estimates both have costs. Those costs remain
-visible across new data and secondary endpoints.
+A subsequent [rank-swap calculation](paper.md#31-rank-dependent-error-penalties)
+explains why AURC and AUGRC can favor different orderings. Moving an error ahead
+of a correct prediction increases AURC most near the beginning of the ranking.
+The oracle identity in Section 4 concerns squared error and gives no comparable
+ordering of fitted selectors.
 
-The extension-stage next step proposed for publication-level development was a frozen comparison
-with faithful LoRe and one independent dataset, together with a validation-only decision
-rule whose label budget is counted. Formal certification would be a separate subsequent
-step with its own held-out data. Those extensions are deliberately not presented as
-completed or necessary for the current result.
-
-## 9. Subsequent analytical clarification
-
-Subsequent numerical refactoring preserved the observed results. The paper derives the
-harmonic cost of moving an error forward and the corresponding AUGRC cost. These exact
-finite-sample identities explain why different endpoints can disagree; they do not
-rescue the failed shrinkage hypothesis or supply a new performance theorem.
-
-The representation identity is about mean squared approximation to conditional error.
-The swap identities are about ranking. Keeping those objectives separate prevents the
-bias–variance calculation from being misused as an AURC guarantee. The [citation
-audit](references.md) records direct sources and access limitations; the [verification
-record](reproducibility.md#verification-record) records reproduction of the rewritten
-pipeline.
-
-## 10. Subsequent finite-population repair study
+## 9. Fixed-batch repair study
 
 The next stage implemented a separate partially labeled deployment-batch target,
 recorded in [the repair protocol](repair-protocol.md). It keeps exact acceptance
@@ -356,23 +290,15 @@ in this separate proposal pool; statements above about their absence describe
 the historical extension. The current implementation is not a reproduction of
 their complete published experiments.
 
-The retained direction is finite-batch certification with explicit label costs,
-not a universally improved residual score. The experiment is useful and the
-guarantee is precise; publication-level novelty and broadly significant benefits
-for strong predictors remain unestablished. Large neural or LLM experiments are
-therefore deferred rather than added as a substitute for a mathematical advance.
+We therefore investigated how much annotation the audit could save for a
+fixed proposal, including cases in which every replacement label was needed.
 
-## 11. Whole-project review: exact computation and a stronger comparator
+## 10. Exact computation and the binomial comparator
 
-The next review separated fitting, pure policy calculations, evidence I/O, replay,
-and rendering. This made a removable computation in the certificate visible:
-the supremum over feasible population discordance totals is attained at the
-largest feasible even total. The proof uses symmetry and a one-crossing ratio
-of hypergeometric masses; an odd census is the boundary case. The
-[full derivation](repair-theory.md#one-tail-evaluation-of-the-supremum) and independent
-combinatorial test preserve the original test's meaning while replacing the
-nuisance-total scan with one tail evaluation. Candidate ordering is also reused
-across replacement caps. Neither change retunes an experiment.
+For a strict positive imbalance, the largest feasible even discordance total
+attains the supremum when such a total exists. An odd census is the remaining
+case. This reduces the calculation to at most one hypergeometric tail.
+[Endpoint proof](repair-theory.md#one-tail-evaluation-of-the-supremum)
 
 Taking the even-population limit gives the conditional binomial tail as a valid
 closer comparator. P-values are nondecreasing from the exact finite-population tail to
@@ -388,14 +314,6 @@ binomial are 10.9% and 11.7%, smaller than the earlier 28–30% KL comparison.
 The conservative conditional Monte Carlo interval includes zero for Letter and
 excludes it for MAGIC. Complete [five-method evidence](repair-results/binomial/README.md)
 retains all other settings and the no-gain cases.
-
-The clarified contribution is a compact, auditable implementation with a precise
-finite-batch guarantee and demonstrated savings in some regimes. Conditioning,
-local error modeling, active comparison, and finite-population tails are all
-established ideas. The endpoint proof improves computation and interpretation;
-it does not by itself establish publication-level novelty. The earlier failures
-of shrinkage, estimated-score matching, and strong-model repair remain part of
-the research assessment alongside the refined comparator results.
 
 ## Sources
 

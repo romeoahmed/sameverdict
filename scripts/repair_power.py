@@ -41,12 +41,14 @@ def interval(successes, repetitions):
 
 def sample_counts(joint_counts, looks, *, repetitions, rng):
     """Draw uniform pair permutations and return joint counts at each prefix."""
-    population = np.repeat(np.arange(4), joint_counts)
+    outcomes = np.arange(4)
+    population = np.repeat(outcomes, joint_counts)
+    endpoints = np.asarray(looks) - 1
     sampled = np.empty((repetitions, len(looks), 4), dtype=int)
-    for repetition in range(repetitions):
+    for counts in sampled:
         order = rng.permutation(population)
-        cumulative = np.cumsum(order[:, None] == np.arange(4), axis=0)
-        sampled[repetition] = cumulative[np.asarray(looks) - 1]
+        cumulative = np.cumsum(order[:, None] == outcomes, axis=0)
+        counts[:] = cumulative[endpoints]
     return sampled
 
 
@@ -97,6 +99,7 @@ def run_study(output):
                     approved[:, :, column].argmax(axis=1),
                     len(looks) - 1,
                 )
+                mean_stopping_labels = float(2 * np.asarray(looks)[stop].mean())
                 for index, count in enumerate(looks):
                     successes = int(approved[:, index, column].sum())
                     records.append(
@@ -113,9 +116,7 @@ def run_study(output):
                             "adoptions": successes,
                             "probability": successes / repetitions,
                             "mc_interval": interval(successes, repetitions),
-                            "mean_stopping_labels": float(
-                                2 * np.asarray(looks)[stop].mean()
-                            ),
+                            "mean_stopping_labels": mean_stopping_labels,
                         }
                     )
             print(

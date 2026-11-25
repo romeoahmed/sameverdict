@@ -1,7 +1,8 @@
-"""Replay a closer conditional comparator on already frozen repair proposals."""
+"""Replay conditional binomial and KL tests on the saved matched audit orders."""
 
 import argparse
 import hashlib
+from collections import defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -16,15 +17,18 @@ def compare_trial(path, trial):
     """Use the saved matched pair order and stop at the first conditional pass."""
     records = []
     with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
+        errors = arrays["batch_errors"]
+        scores = arrays["batch_scores"]
+        tie_order = arrays["batch_ties"]
+        selected = trial["selected_specs"]
         for coverage, policy in trial["policies"].items():
             choice = policy["choice"]
-            selected = trial["selected_specs"]
             change = replacement(
-                arrays["batch_scores"][selected.index(choice["baseline"])],
-                arrays["batch_scores"][selected.index(choice["proposal"])],
+                scores[selected.index(choice["baseline"])],
+                scores[selected.index(choice["proposal"])],
                 count=policy["accepted"],
-                tie_order=arrays["batch_ties"],
-                limit=int(choice["cap"] * len(arrays["batch"])),
+                tie_order=tie_order,
+                limit=int(choice["cap"] * len(errors)),
             )
             size = len(change.outgoing)
             audit = policy["audit"]
@@ -39,12 +43,9 @@ def compare_trial(path, trial):
                 ):
                     approved, count = False, 0
                     for count in audit["looks"]:
-                        outgoing = arrays["batch_errors"][
-                            change.outgoing[order[:count]]
-                        ]
-                        incoming = arrays["batch_errors"][
-                            change.incoming[order[:count]]
-                        ]
+                        queried = order[:count]
+                        outgoing = errors[change.outgoing[queried]]
+                        incoming = errors[change.incoming[queried]]
                         positive = int(np.sum((outgoing == 1) & (incoming == 0)))
                         negative = int(np.sum((outgoing == 0) & (incoming == 1)))
                         approved = (
@@ -97,13 +98,10 @@ def main():
     }
     write_json(args.output / "comparison.json", evidence)
     summary = []
-    settings = sorted({(r["dataset"], r["model"], r["coverage"]) for r in records})
-    for dataset, model, coverage in settings:
-        group = [
-            r
-            for r in records
-            if (r["dataset"], r["model"], r["coverage"]) == (dataset, model, coverage)
-        ]
+    groups = defaultdict(list)
+    for row in records:
+        groups[row["dataset"], row["model"], row["coverage"]].append(row)
+    for (dataset, model, coverage), group in sorted(groups.items()):
         for method in group[0]["decisions"]:
             decisions = [r["decisions"][method] for r in group]
             summary.append(

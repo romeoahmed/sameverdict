@@ -1,9 +1,8 @@
 """Explicit fitting boundaries and validation-only selector selection."""
 
-import hashlib
 import time
 import warnings
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -13,7 +12,12 @@ from threadpoolctl import threadpool_limits
 from knowwhen.artifacts import provenance, write_json
 from knowwhen.data import Dataset, split_indices
 from knowwhen.fitting import fit_predictor
-from knowwhen.metrics import coverage_threshold, ranking_metrics, selective_metrics
+from knowwhen.metrics import (
+    coverage_threshold,
+    ranking_metrics,
+    risk_coverage_curve,
+    selective_metrics,
+)
 from knowwhen.protocol import NEIGHBORS, STRENGTHS, candidate_parameters
 from knowwhen.scores import (
     correct_uncertainty,
@@ -72,7 +76,7 @@ def choose_local(validation_errors, uncertainties, neighborhoods_pair, *, method
         )
         evidence.append(
             candidate
-            | {"validation_aurc": ranking_metrics(validation_errors, score)["aurc"]}
+            | {"validation_aurc": risk_coverage_curve(validation_errors, score).aurc}
         )
     best = min(evidence, key=lambda item: item["validation_aurc"])
     k, strength = best["k"], best.get("strength", 1.0)
@@ -166,15 +170,13 @@ def _selectors(dataset, split, predictor, geometry, *, extended=False):
             uncertainties[0],
             max_neighbors=max(NEIGHBORS),
         )
-        # Permute reference evidence jointly: preserve error/confidence association,
-        # destroy its association with position. This is one fixed negative control.
+        # Shuffle errors and residuals together while keeping neighbor positions fixed.
         permutation = np.random.default_rng(731).permutation(len(errors[0]))
-        shuffled_pair = neighborhoods(
-            coordinates[0],
-            coordinates[1:],
-            errors[0][permutation],
-            uncertainties[0][permutation],
-            max_neighbors=max(NEIGHBORS),
+        shuffled_errors = full_pair[0].errors[permutation]
+        shuffled_residuals = full_pair[0].residuals[permutation]
+        shuffled_pair = tuple(
+            replace(neighbors, errors=shuffled_errors, residuals=shuffled_residuals)
+            for neighbors in full_pair
         )
         for name, pair, method in (
             ("shrinkage", full_pair, "shrinkage"),
@@ -230,8 +232,9 @@ def run_trial(dataset: Dataset, *, model, seed, output: Path, extended=False):
     results = {
         name: _evaluate(selection, errors) for name, selection in selections.items()
     }
+    partitions = split.partitions()
     arrays = {
-        **asdict(split),
+        **partitions,
         "reference_errors": errors[0],
         "validation_errors": errors[1],
         "test_errors": errors[2],
@@ -242,16 +245,15 @@ def run_trial(dataset: Dataset, *, model, seed, output: Path, extended=False):
     for name, selection in selections.items():
         arrays[f"validation_{name}"] = selection.validation
         arrays[f"test_{name}"] = selection.test
-    np.savez_compressed(destination / "predictions.npz", **arrays)
-    fingerprint = hashlib.sha256(dataset.features.tobytes() + dataset.labels.tobytes())
+    np.savez_compressed(destination / "predictions.npz", allow_pickle=False, **arrays)
     result = {
         "dataset": dataset.name,
-        "dataset_sha256": fingerprint.hexdigest(),
+        "dataset_sha256": dataset.fingerprint(),
         "model": model,
         "seed": seed,
         "samples": len(dataset.labels),
         "geometry_dimensions": coordinates[0].shape[1],
-        "split_sizes": {name: len(indices) for name, indices in asdict(split).items()},
+        "split_sizes": {name: len(indices) for name, indices in partitions.items()},
         "base_test_error": float(errors[2].mean()),
         "training_iterations": np.asarray(predictor[-1].n_iter_).tolist(),
         "elapsed_seconds": time.perf_counter() - started,

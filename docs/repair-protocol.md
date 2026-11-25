@@ -24,12 +24,6 @@ audit sampling. It is not a guarantee for future independent inputs or a claim
 of population risk control. Audited examples remain part of the batch target;
 their annotations are charged and do not replace the classifier's predictions.
 
-This is a deliberate new setting alongside the historical four-way experiment.
-The historical Test-label invariant remains unchanged. Here the deployment pool
-is explicitly partially labeled by the audit; it must never be called an
-untouched Test set. A batch guarantee needs no distribution-shift assumption,
-but says nothing about unexamined batches.
-
 ## Mathematical construction
 
 Let both acceptance sets have size $q>0$. Their difference consists of $r$
@@ -164,8 +158,6 @@ research record; exploratory results do not become confirmation by renaming them
   loss residualization with proxy predictions is already used for active testing.
   Its asymptotic inference differs from the finite-population target here.
 
-This search narrows the research question but does not establish novelty.
-
 ## Pilot observation and subsequent freeze
 
 The 42-trial pilot (seeds 90 and 91) was audited before starting the main study.
@@ -233,7 +225,7 @@ preceded this freeze; no classifier outcome on these datasets was inspected.
 The first new-data run stopped after MAGIC because NumPy rejected HTRU2's
 embedded carriage-return line endings. The loader was corrected to decode with
 universal newlines, without changing values, labels, or the experimental design.
-The incomplete run is retained locally; the full study was rerun in a fresh path.
+The complete evaluation used a fresh run after this parser correction.
 
 ## Closer-comparator amendment
 
@@ -249,11 +241,8 @@ comparison without refitting any proposal.
 
 ## Exact-tail comparator and computational reduction
 
-The subsequent whole-project review derived the
-[one-tail identity](repair-theory.md#one-tail-evaluation-of-the-supremum).
-It evaluates the same v1 supremum without enumerating nuisance totals. Candidate
-selection also reuses each proposal ordering across caps. Both are numerical
-refactors; they change neither fitted v1 choices nor its statistical design.
+The [one-tail identity](repair-theory.md#one-tail-evaluation-of-the-supremum)
+evaluates the v1 supremum at a single endpoint.
 
 The identity exposes a closer comparator: the conditional binomial upper tail,
 which keeps exact tail evaluation while dropping finite-population information.

@@ -1,9 +1,7 @@
 """Frozen proposals, explicit batch-label acquisition, and repair experiments."""
 
-import hashlib
 import time
 import warnings
-from dataclasses import asdict
 from datetime import UTC, datetime
 
 import numpy as np
@@ -61,6 +59,7 @@ def _score_proposals(reference, query, *, temperature, error_model, specs):
             max_neighbors=max(local_ks),
         )
         local = {k: neighbors.local_means(k) for k in local_ks}
+    has_both_outcomes = len(np.unique(reference_e)) == 2
     delta = {}
     scores = []
     for spec in specs:
@@ -87,7 +86,7 @@ def _score_proposals(reference, query, *, temperature, error_model, specs):
             )
         elif method == "delta_knn":
             k = spec["k"]
-            if len(np.unique(reference_e)) < 2:
+            if not has_both_outcomes:
                 score = uncertainty
             else:
                 if k not in delta:
@@ -134,8 +133,9 @@ def run_repair_trial(dataset, *, model, seed, output, repetitions=100):
             np.log(np.maximum(probabilities[0], np.finfo(float).tiny)),
             dataset.labels[split.reference],
         )
+        has_both_outcomes = len(np.unique(errors[0])) == 2
         error_model = None
-        if len(np.unique(errors[0])) == 2:
+        if has_both_outcomes:
             error_model = HistGradientBoostingClassifier(
                 max_iter=100,
                 max_leaf_nodes=7,
@@ -177,11 +177,9 @@ def run_repair_trial(dataset, *, model, seed, output, repetitions=100):
             error_model=error_model,
             specs=tuple(specs[index] for index in selected),
         )
+    partitions = split.partitions(final="batch")
     arrays = {
-        "train": split.train,
-        "reference": split.reference,
-        "validation": split.validation,
-        "batch": split.test,
+        **partitions,
         "reference_errors": errors[0],
         "validation_errors": errors[1],
         "batch_errors": errors[2],
@@ -217,21 +215,16 @@ def run_repair_trial(dataset, *, model, seed, output, repetitions=100):
         }
     result = {
         "dataset": dataset.name,
-        "dataset_sha256": hashlib.sha256(
-            dataset.features.tobytes() + dataset.labels.tobytes()
-        ).hexdigest(),
+        "dataset_sha256": dataset.fingerprint(),
         "model": model,
         "seed": seed,
         "samples": len(dataset.labels),
-        "split_sizes": {
-            ("batch" if name == "test" else name): len(value)
-            for name, value in asdict(split).items()
-        },
+        "split_sizes": {name: len(value) for name, value in partitions.items()},
         "reference_errors": int(errors[0].sum()),
         "validation_errors": int(errors[1].sum()),
         "batch_errors": int(errors[2].sum()),
         "selected_specs": selected,
-        "delta_knn_available": bool(len(np.unique(errors[0])) == 2),
+        "delta_knn_available": has_both_outcomes,
         "temperature": temperature,
         "policies": policies,
         "warnings": sorted({str(warning.message) for warning in caught}),

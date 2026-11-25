@@ -1,23 +1,7 @@
 # Architecture
 
-Small array functions implement the scientific rules. Fitting, randomness, files,
-and figures have explicit boundaries. The two protocols share infrastructure
-without sharing their incompatible statistical claims.
-
-## Dependency direction
-
-The following map shows the main imports; arrows point from a consumer to the
-modules it uses. Shared helpers are listed once rather than on every branch.
-
-```text
-cli ──> experiment / repair_study ──> fitting / data / scores / repair
-    ├─> evidence ──> repair_evidence ──> repair
-    └─> report ──> evidence / diagnostics / repair_report
-
-scientific rules ──> protocol
-persistence and replay ──> artifacts
-ranking evaluation ──> metrics
-```
+The CLI loads training dependencies for fitting and Matplotlib for reports.
+The audit command reads trial records and replays decisions using NumPy and SciPy.
 
 | Module                                            | Responsibility                                                                |
 | ------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -33,23 +17,9 @@ ranking evaluation ──> metrics
 | `report.py`, `diagnostics.py`, `repair_report.py` | Aggregate audited records and render PNG figures                              |
 | `cli.py`                                          | Parse commands and run the explicit dataset/model/seed product                |
 
-The audit path imports neither scikit-learn fitting nor Matplotlib. The CLI loads
-those dependencies only for commands that need them. No compatibility aliases,
-custom estimators, registries, or configuration framework are maintained.
-
-## Ownership and effects
-
-`Dataset`, `Split`, `Neighborhood`, `Selection`, `Curve`, and `Replacement` are
-frozen, slotted value groups. Their NumPy arrays are not deeply immutable.
-Functions leave caller-owned arrays unchanged; local temporary updates avoid
-unnecessary copies. Do not infer array equality or deep freezing from a dataclass.
-
-scikit-learn fitting occurs on Train, except the explicitly Reference-trained
-error predictor and temperature fit. After fitting, estimators supply fixed
-prediction functions. Randomness uses explicit seeds or supplied permutations;
-native thread limits are scoped to a trial. JSON rejects nonfinite values and
-duplicate keys, and writes never overwrite evidence. Numerical archives disable
-pickle. Matplotlib uses explicit Figure/Agg objects.
+Frozen, slotted dataclasses group related arrays. The arrays remain mutable,
+so operations that change an acceptance set copy its mask first. Fitting uses
+scoped thread limits. Reports render PNGs with Matplotlib Figure/Agg.
 
 ## Statistical flow
 
@@ -80,10 +50,5 @@ $O(r-m+1)$ nuisance-total array and that many tail evaluations; it does not clai
 that SciPy's tail routine itself has constant cost. Local audit memoization reuses
 identical observed count tables and never supplies additional labels.
 
-Audits validate complete trial identities, frozen protocol metadata, partitions,
-and saved decisions. Ranking replay cannot recover unselected candidate scores;
-it checks the recorded candidate grid/minimum and reconstructs selected metrics.
-Repair replay also regenerates tie orders, pair orders, and Validation choices.
-Neither audit refits the classifier or establishes that a claimed error vector
-came from it. Full numerical reproduction and boundary review remain separate
-checks, documented in [reproducibility](reproducibility.md).
+See [audit scope](reproducibility.md#audit-scope) for the checks that can be
+made from saved scores, labels, and sampling orders.

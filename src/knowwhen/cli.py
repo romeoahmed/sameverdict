@@ -1,4 +1,4 @@
-"""Conventional command-line entry points for experiments and reports."""
+"""Fit ranking and repair studies, audit saved trials, and rebuild reports."""
 
 import argparse
 from functools import partial

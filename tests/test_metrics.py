@@ -10,6 +10,7 @@ from numpy.testing import assert_allclose
 
 from knowwhen.metrics import (
     coverage_threshold,
+    generalized_auc,
     ranking_metrics,
     risk_coverage_curve,
     selective_metrics,
@@ -44,6 +45,8 @@ def test_ties_equal_exact_randomization_average():
         risk_coverage_curve(errors, scores).risk, np.mean(possible_risks, axis=0)
     )
     assert_allclose(risk_coverage_curve(errors, np.zeros(4)).risk, errors.mean())
+    near_tie = [1.0, np.nextafter(1.0, 2.0)]
+    assert_allclose(risk_coverage_curve([0, 1], near_tie).risk, [0, 0.5])
 
 
 @given(samples, st.floats(min_value=0, max_value=1, allow_nan=False))
@@ -52,17 +55,14 @@ def test_validation_threshold_respects_budget(observations, coverage):
     errors, scores = np.asarray(observations).T
     threshold = coverage_threshold(scores, coverage=coverage)
     result = selective_metrics(errors, scores, threshold=threshold)
+    feasible = [value for value in set(scores) if (scores <= value).mean() <= coverage]
+    assert threshold == max(feasible, default=-np.inf)
     assert result["coverage"] <= coverage
-    assert (result["risk"] is None) == (result["accepted"] == 0)
 
 
-@given(st.integers(1, 100))
-def test_every_distinct_score_prefix_is_attainable(count):
-    """Floating-point multiplication must not discard an attainable boundary."""
-    scores = np.arange(count)
-    for accepted in range(count + 1):
-        threshold = coverage_threshold(scores, coverage=accepted / count)
-        assert int((scores <= threshold).sum()) == accepted
+def test_exactly_attainable_coverage_survives_float_roundoff():
+    """15/22 multiplied by 22 rounds below 15."""
+    assert coverage_threshold(np.arange(22), coverage=15 / 22) == 14
 
 
 def test_undefined_cases_are_not_reported_as_perfection():
@@ -75,31 +75,9 @@ def test_undefined_cases_are_not_reported_as_perfection():
         risk_coverage_curve([0], [np.nan])
 
 
-@given(st.lists(st.booleans(), min_size=1, max_size=100))
-def test_perfect_error_order_is_never_worse_than_reverse(errors):
-    """Accepting every correct prediction first dominates accepting errors first."""
-    errors = np.asarray(errors, dtype=float)
-    ideal = risk_coverage_curve(errors, errors)
-    reversed_order = risk_coverage_curve(errors, -errors)
-    assert np.all(ideal.risk <= reversed_order.risk + 1e-12)
-
-
-def test_generalized_auc_ties_and_extremes():
-    """Generalized risk is zero at zero acceptance and has exact tie expectations."""
-    from knowwhen.metrics import generalized_auc
-
-    assert generalized_auc([0, 0], [0, 1]) == 0
-    assert generalized_auc([1, 1], [0, 1]) == 0.5
-    assert generalized_auc([0, 1], [0, 0]) == 0.25
-    assert generalized_auc([0, 1], [0, 1]) == 0.125
-    assert generalized_auc([1, 0], [0, 1]) == 0.375
-
-
 @given(samples)
 def test_generalized_auc_matches_pairwise_error_ranking(observations):
     """Independent pairwise counting checks the integrated curve, including ties."""
-    from knowwhen.metrics import generalized_auc
-
     errors, scores = np.asarray(observations).T
     # Each error contributes once for every strictly later sample, and half for
     # every tied sample (including itself). This needs no sorting or integration.

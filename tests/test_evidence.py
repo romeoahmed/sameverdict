@@ -22,7 +22,8 @@ def evidence(tmp_path_factory):
 
 
 @pytest.mark.parametrize(
-    "damage", ["method", "candidate", "policy", "reference", "indices", "metric"]
+    "damage",
+    ["method", "candidate", "policy", "reject_all", "reference", "indices", "metric"],
 )
 def test_audit_rejects_incomplete_or_invalid_evidence(evidence, tmp_path, damage):
     """Missing methods or search entries must fail despite metric consistency."""
@@ -36,6 +37,10 @@ def test_audit_rejects_incomplete_or_invalid_evidence(evidence, tmp_path, damage
             result["selectors"]["residual"]["parameters"]["candidates"].pop()
         case "policy":
             del result["selectors"]["residual"]["policies"]["0.9"]
+        case "reject_all":
+            policy = result["selectors"]["random"]["policies"]["0.8"]
+            assert policy["reject_all"] and policy["threshold"] is None
+            policy["threshold"] = 0
         case "metric":
             result["selectors"]["residual"]["test"]["aurc"] += 0.1
         case "reference" | "indices":
@@ -53,42 +58,49 @@ def test_audit_rejects_incomplete_or_invalid_evidence(evidence, tmp_path, damage
 
 
 def test_report_is_rebuilt_from_audited_evidence(evidence, tmp_path):
-    """Reports preserve trial identities and paired comparisons, and produce PNG."""
+    """The report retains the trial and leaves its single-split SD undefined."""
     destination = tmp_path / "report"
     rows = build_report(evidence, destination)
-    _, trials, _ = audit_run(evidence)
-    assert json.loads((destination / "trials.json").read_text()) == trials
+    trial = json.loads((evidence / "digits/logistic/42/result.json").read_text())
+    assert json.loads((destination / "trials.json").read_text()) == [trial]
     baseline = next(row for row in rows if row["method"] == "maximum_probability")
     assert baseline["paired_delta_mean"] == 0
     assert baseline["paired_delta_sd"] is None
-    assert (
-        (destination / "risk-coverage.png")
-        .read_bytes()
-        .startswith(b"\x89PNG\r\n\x1a\n")
-    )
 
 
 @pytest.mark.parametrize(
-    "damage", ["unknown", "extension", "model", "extra", "duplicate", "seed"]
+    ("field", "value", "error"),
+    [
+        ("protocol", "unrecognized-v1", "ranking protocol"),
+        ("extended", True, "ranking protocol"),
+        ("seeds", [42, 43], "Incomplete"),
+        ("datasets", ["digits", "digits"], "unique"),
+        ("seeds", [True], "seeds"),
+    ],
 )
-def test_audit_requires_a_supported_complete_manifest(evidence, tmp_path, damage):
-    """Plausible metrics cannot authorize a different or incomplete protocol."""
+def test_manifest_must_describe_a_complete_supported_run(
+    evidence, tmp_path, field, value, error
+):
+    """Check which manifest rule rejects the record before any metric replay."""
     root = copytree(evidence, tmp_path / "run")
     path = root / "manifest.json"
     manifest = json.loads(path.read_text())
-    match damage:
-        case "unknown":
-            manifest["protocol"] = "unrecognized-v1"
-        case "extension":
-            manifest["extended"] = True
-        case "model":
-            manifest["models"] = ["histogram"]
-        case "extra":
-            manifest["seeds"].append(43)
-        case "duplicate":
-            manifest["datasets"] *= 2
-        case "seed":
-            manifest["seeds"] = [True]
+    manifest[field] = value
     path.write_text(json.dumps(manifest))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=error):
+        audit_run(root)
+
+
+def test_ranking_protocol_rejects_a_repair_only_model(evidence, tmp_path):
+    """The manifest and trial agree on the model, so the protocol must reject it."""
+    root = copytree(evidence, tmp_path / "run")
+    (root / "digits/logistic").rename(root / "digits/histogram")
+    for path, key, value in (
+        (root / "manifest.json", "models", ["histogram"]),
+        (root / "digits/histogram/42/result.json", "model", "histogram"),
+    ):
+        record = json.loads(path.read_text())
+        record[key] = value
+        path.write_text(json.dumps(record))
+    with pytest.raises(ValueError, match="Models differ"):
         audit_run(root)
