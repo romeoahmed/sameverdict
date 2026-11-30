@@ -136,15 +136,12 @@ error, the representation, and the choice of ranking metric.
 
 A deterministic explanatory check uses independent balanced $Z\in\{-1,1\}$ and
 $T\sim\operatorname{Uniform}[-1,1]$, with $\eta=0.25+0.08Z+aT$ and $u=0.25+0.12T$. The
-squared-error advantage changes sign at $a=0.06$. Numerical midpoint quadrature verifies
-the identity at 31 slopes using 20,000 balanced points. This check was added after
+squared-error advantage changes sign at $a=0.06$. The [midpoint quadrature script](../scripts/projection_check.py)
+verifies the identity at 31 slopes using 20,000 balanced points. This check was added after
 benchmark inspection to illustrate the algebra; it is not another learned-model
 experiment or an external confirmation.
 
 ![Projection identity check](results/projection.png)
-
-The [quadrature script](../scripts/projection_check.py) regenerates the figure and all 31 numerical records. The setup deliberately isolates representation information and does
-not estimate the unknown covariance on real test labels to select a method.
 
 For finite-sample noise, suppose a local residual estimate $M$ is unbiased for a fixed
 target $\mu$ and has variance $v$. A deterministic shrinkage coefficient

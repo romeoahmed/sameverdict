@@ -6,11 +6,11 @@ from pathlib import Path
 import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
-from scipy.stats import beta
+from scipy.stats import binomtest
 
 from knowwhen.artifacts import provenance, write_json
 from knowwhen.protocol import CERTIFICATES
-from knowwhen.repair import binomial_pvalue, certify_pairs, conditional_pvalue
+from knowwhen.repair import CONDITIONAL_TAILS, certify_counts
 
 CASES = {
     "null_sparse": (15, 1, 1, 15),
@@ -23,51 +23,37 @@ CASES = {
 SIZES = (32, 128, 512)
 SEED = 20260909
 FRACTIONS = (1 / 16, 1 / 8, 1 / 4, 1 / 2, 3 / 4, 1.0)
-METHODS = (*CERTIFICATES, "conditional", "binomial")
-
-
-def interval(successes, repetitions):
-    """Return an exact two-sided 95% binomial Monte Carlo interval."""
-    return [
-        float(beta.ppf(0.025, successes, repetitions - successes + 1))
-        if successes
-        else 0.0,
-        float(beta.ppf(0.975, successes + 1, repetitions - successes))
-        if successes < repetitions
-        else 1.0,
-    ]
+METHODS = (*CERTIFICATES, *CONDITIONAL_TAILS)
 
 
 def sample_counts(joint_counts, looks, *, repetitions, rng):
-    """Draw uniform pair permutations and return joint counts at each prefix."""
-    outcomes = np.arange(4)
-    population = np.repeat(outcomes, joint_counts)
-    endpoints = np.asarray(looks) - 1
-    sampled = np.empty((repetitions, len(looks), 4), dtype=int)
-    for counts in sampled:
-        order = rng.permutation(population)
-        cumulative = np.cumsum(order[:, None] == outcomes, axis=0)
-        counts[:] = cumulative[endpoints]
-    return sampled
+    """Shuffle each population independently and count the four outcomes by look."""
+    population = np.repeat(np.arange(4, dtype=np.uint8), joint_counts)
+    orders = rng.permuted(
+        np.broadcast_to(population, (repetitions, len(population))), axis=1
+    )
+    starts = np.r_[0, looks[:-1]]
+    blocks = [
+        np.add.reduceat(orders[:, : looks[-1]] == outcome, starts, axis=1, dtype=int)
+        for outcome in range(4)
+    ]
+    return np.stack(blocks, axis=-1).cumsum(axis=1)
 
 
 def decisions_from_counts(sampled, *, size, alpha):
     """Evaluate each distinct observed joint table once, then restore alignment."""
     distinct, inverse = np.unique(sampled.reshape(-1, 4), axis=0, return_inverse=True)
     decisions = []
-    for counts in distinct:
-        observations = np.repeat(np.arange(4), counts)
-        certificates = certify_pairs(
-            observations // 2, observations % 2, population=size, alpha=alpha
+    for both_correct, negative, positive, both_wrong in distinct:
+        count = both_correct + negative + positive + both_wrong
+        certificates = certify_counts(
+            count, positive, negative, both_wrong, population=size, alpha=alpha
         )
-        for name, pvalue in (
-            ("conditional", conditional_pvalue),
-            ("binomial", binomial_pvalue),
-        ):
+        for name, tail in CONDITIONAL_TAILS.items():
             certificates[name] = (
-                counts[2] > counts[1]
-                if sum(counts) == size
-                else pvalue(counts[2], counts[1]) <= alpha
+                positive > negative
+                if count == size
+                else tail(positive, negative) <= alpha
             )
         decisions.append([certificates[method] for method in METHODS])
     fixed = np.asarray(decisions)[inverse].reshape(*sampled.shape[:2], -1)
@@ -92,15 +78,17 @@ def run_study(output):
             )
             arrays[f"{name}_{size}_counts"] = sampled
             arrays[f"{name}_{size}_approved"] = approved
-            for column, method in enumerate(METHODS):
-                stop = np.where(
-                    approved[:, :, column].any(axis=1),
-                    approved[:, :, column].argmax(axis=1),
-                    len(looks) - 1,
-                )
-                mean_stopping_labels = float(2 * np.asarray(looks)[stop].mean())
-                for index, count in enumerate(looks):
-                    successes = int(approved[:, index, column].sum())
+            # Every repetition pays for the first look. Only survivors pay the
+            # increment to the next look, including the final census.
+            adoptions = approved.sum(axis=0)
+            total_pairs = repetitions * looks[0] + np.diff(looks) @ (
+                repetitions - adoptions[:-1]
+            )
+            mean_labels = 2 * (total_pairs / repetitions)
+            for method, totals, cost in zip(
+                METHODS, adoptions.T, mean_labels, strict=True
+            ):
+                for count, successes in zip(looks, totals.tolist(), strict=True):
                     records.append(
                         {
                             "case": name,
@@ -114,8 +102,12 @@ def run_study(output):
                             "repetitions": repetitions,
                             "adoptions": successes,
                             "probability": successes / repetitions,
-                            "mc_interval": interval(successes, repetitions),
-                            "mean_stopping_labels": mean_stopping_labels,
+                            "mc_interval": list(
+                                binomtest(successes, repetitions).proportion_ci(
+                                    method="exact"
+                                )
+                            ),
+                            "mean_stopping_labels": float(cost),
                         }
                     )
             print(
@@ -134,6 +126,11 @@ def run_study(output):
     }
     np.savez_compressed(output / "samples.npz", allow_pickle=False, **arrays)
     write_json(output / "power.json", evidence)
+    plot_power(records, output / "power.png")
+
+
+def plot_power(records, path):
+    """Plot cumulative adoption at each budget for the 512-pair populations."""
     figure = Figure(figsize=(11, 7), layout="constrained")
     FigureCanvasAgg(figure)
     for axis, name in zip(figure.subplots(2, 3).flat, CASES, strict=True):
@@ -159,7 +156,7 @@ def run_study(output):
         )
     figure.axes[0].legend()
     figure.suptitle("Fixed populations of 512 pairs; endpoint at 1 is an exact census")
-    figure.savefig(output / "power.png", dpi=170)
+    figure.savefig(path, dpi=170)
 
 
 def main():

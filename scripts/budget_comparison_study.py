@@ -14,6 +14,25 @@ from knowwhen.budget_protocol import (
 )
 from knowwhen.budget_study import fit_split
 
+ARMS = (
+    "fixed_baseline",
+    "fixed_selected",
+    "retrain_history",
+    "retrain_history_validation",
+)
+REPORT = (
+    "# Selection or retraining at the same accepted count\n\n"
+    "Each policy accepts {digits} Digits or {magic} MAGIC samples. "
+    "The comparison charges each arm for the listed history labels and "
+    "32 Validation labels. Only the fixed selector can spend the remaining "
+    "budget on Deployment labels. Baseline, Selected and both refit columns "
+    "count accepted errors before audit. Final counts the fixed policy's "
+    "accepted errors after audit.\n\n"
+    "| Dataset | Split | Budget | History | Selected rule | Baseline | Selected | "
+    "History refit | Full refit | Final | Audit labels |\n"
+    "| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |\n"
+)
+
 
 def run_batch(root, *, report, verify_only):
     """Reuse the fixed fit across allocations within each dataset and split."""
@@ -21,28 +40,11 @@ def run_batch(root, *, report, verify_only):
         raise FileExistsError(report)
     if not verify_only:
         root.mkdir(parents=True, exist_ok=False)
-    lines = [
-        "# Selection or retraining at the same accepted count",
-        "",
-        (
-            "Each policy accepts 216/270 Digits or 2,268/2,836 MAGIC samples. "
-            "The comparison charges each arm for the listed history labels and "
-            "32 Validation labels. Only the fixed selector can spend the remaining "
-            "budget on Deployment labels. Baseline, Selected and both refit columns "
-            "count accepted errors before audit. Final counts the fixed policy's "
-            "accepted errors after audit."
-        ),
-        "",
-        (
-            "| Dataset | Split | Budget | History | Selected rule | "
-            "Baseline | Selected | History refit | Full refit | Final | Audit labels |"
-        ),
-        "| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
-    ]
+    rows, coverage = [], {}
     for dataset, seed in product(DATASETS, (9100, 9200, 9210, 9220, 9230, 9240)):
         fitted = fit_split(dataset, seed)
         allocations = (
-            product(TOTALS, HISTORY_FRACTIONS) if seed == 9100 else [(256, 0.5)]
+            product(TOTALS, HISTORY_FRACTIONS) if seed == 9100 else ((256, 0.5),)
         )
         for total, fraction in allocations:
             config = development_config(dataset, total, fraction, seed=seed)
@@ -54,29 +56,25 @@ def run_batch(root, *, report, verify_only):
             else:
                 summary = run_condition(config, case, fitted=fitted)
             plan = read_json(case / "plan.json")
-            errors = [
-                summary["arms"][arm]["accepted_errors"]
-                for arm in (
-                    "fixed_baseline",
-                    "fixed_selected",
-                    "retrain_history",
-                    "retrain_history_validation",
-                )
-            ]
             decision = read_json(case / "decision.json")
+            coverage[dataset] = (
+                f"{summary['accepted']:,}/{summary['evaluation_labels']:,}"
+            )
             row = (
                 dataset,
                 seed,
                 total,
                 len(plan["history_ids"]),
                 plan["selected_candidate"]["method"],
-                *errors,
+                *(summary["arms"][arm]["accepted_errors"] for arm in ARMS),
                 summary["final_errors"],
                 decision["audit_labels"],
             )
-            lines.append("| " + " | ".join(map(str, row)) + " |")
+            rows.append("| " + " | ".join(map(str, row)) + " |")
+    report.parent.mkdir(parents=True, exist_ok=True)
     with report.open("x", encoding="utf-8") as stream:
-        stream.write("\n".join(lines) + "\n")
+        stream.write(REPORT.format(**coverage))
+        stream.write("\n".join(rows) + "\n")
 
 
 if __name__ == "__main__":

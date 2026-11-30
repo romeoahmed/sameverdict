@@ -174,6 +174,9 @@ def binomial_pvalue(positive, negative):
     )
 
 
+CONDITIONAL_TAILS = {"conditional": conditional_pvalue, "binomial": binomial_pvalue}
+
+
 def population_bounds(successes, *, sampled, population, alpha):
     """Invert hypergeometric tails for a finite binary population's total.
 
@@ -237,19 +240,22 @@ def certify_pairs(outgoing_errors, incoming_errors, *, population, alpha):
     """
     outgoing = _binary_errors(outgoing_errors)
     incoming = _binary_errors(incoming_errors, shape=outgoing.shape)
-    sampled = len(outgoing)
-    if (
-        not isinstance(population, (int, np.integer))
-        or sampled > population
-        or not 0 < alpha < 1
-    ):
-        raise ValueError("Expected a valid population size and alpha in (0, 1).")
-    return _certify_counts(
-        sampled, *_pair_counts(outgoing, incoming), population=population, alpha=alpha
+    return certify_counts(
+        len(outgoing),
+        *_pair_counts(outgoing, incoming),
+        population=population,
+        alpha=alpha,
     )
 
 
-def _certify_counts(sampled, positive, negative, both_wrong, *, population, alpha):
+def certify_counts(sampled, positive, negative, both_wrong, *, population, alpha):
+    """Evaluate the three frozen certificates from the purchased prefix counts."""
+    if (
+        not isinstance(both_wrong, (int, np.integer))
+        or not 0 <= both_wrong <= sampled - positive - negative
+        or not 0 < alpha < 1
+    ):
+        raise ValueError("Expected feasible joint error counts and alpha in (0, 1).")
     paired = paired_pvalue(positive, negative, sampled=sampled, population=population)
     if sampled == population:
         separate, serfling = positive > negative, paired
@@ -403,7 +409,7 @@ def audit_replacement(change, batch_errors, orders, random_matches):
     looks = sorted({min(size, count) for count in PAIR_LOOKS})
     alpha = ALPHA / (len(COVERAGES) * len(looks))
     intervals = tuple(pairwise((0, *looks)))
-    certify = cache(_certify_counts)
+    certify = cache(certify_counts)
     records = []
     for repetition, (order, matching) in enumerate(
         zip(orders, random_matches, strict=True)

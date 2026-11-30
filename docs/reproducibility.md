@@ -25,7 +25,7 @@ uv run knowwhen run --extended \
   --datasets local_noise uniform_noise moons digits covertype spambase banknote \
   --output runs/extension-repeat
 uv run knowwhen report runs/extension-repeat --output runs/extension-repeat-report
-uv run python scripts/projection_check.py --output runs/projection-check
+uv run python scripts/projection_check.py --output runs/projection.png
 ```
 
 `--extended` adds selectors; additional datasets must be named. The extension
