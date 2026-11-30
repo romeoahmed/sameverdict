@@ -95,8 +95,8 @@ def _audit_trial(path, result):
         for method, metrics in result["selectors"].items():
             _audit_local_choice(path, method, metrics)
             scores = {split: arrays[f"{split}_{method}"] for split in errors}
-            for split in errors:
-                rebuilt = ranking_metrics(errors[split], scores[split])
+            for split, split_errors in errors.items():
+                rebuilt = ranking_metrics(split_errors, scores[split])
                 if rebuilt != metrics[split]:
                     msg = f"Ranking metrics do not replay: {path}, {method}, {split}."
                     raise ValueError(msg)
@@ -115,9 +115,9 @@ def _audit_trial(path, result):
                         f"Threshold does not match validation scores: {path}, {method}."
                     )
                     raise ValueError(msg)
-                for split in errors:
+                for split, split_errors in errors.items():
                     rebuilt = selective_metrics(
-                        errors[split], scores[split], threshold=threshold
+                        split_errors, scores[split], threshold=threshold
                     )
                     if rebuilt != policy[split]:
                         msg = f"Policy does not replay: {path}, {method}, {split}."

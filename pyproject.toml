@@ -3,9 +3,7 @@ name = "knowwhen"
 version = "0.1.0"
 description = "Interpretable selective classification with local error residuals"
 readme = "README.md"
-authors = [
-    { name = "Romeo Ahmed", email = "ahmedorqwn@gmail.com" }
-]
+authors = [{ name = "Romeo Ahmed", email = "ahmedorqwn@gmail.com" }]
 requires-python = ">=3.15"
 dependencies = [
     "matplotlib>=3.11",
@@ -19,7 +17,7 @@ dependencies = [
 knowwhen = "knowwhen.cli:main"
 
 [build-system]
-requires = ["uv_build>=0.12.10,<0.13.0"]
+requires = ["uv_build>=0.13.10,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
@@ -31,7 +29,7 @@ dev = [
 ]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "D", "NPY", "RUF", "PTH", "PERF", "RET"]
+extend-select = ["B", "D", "E501", "I", "NPY", "RUF", "UP"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "numpy"

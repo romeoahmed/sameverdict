@@ -17,7 +17,7 @@ __pycache__/
 /htmlcov/
 /coverage.xml
 
-# Downloaded data and raw experiments; curated docs/*results/ stay versioned
+# Downloaded datasets and raw runs
 /data/
 /runs/
 

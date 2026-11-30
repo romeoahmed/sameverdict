@@ -88,21 +88,30 @@ def write_repair_report(results, output):
     lines = [
         "# Coverage-preserving batch repair",
         "",
-        f"Replayed {len(results)} fitted trials. Within each batch, both policies "
-        "accept equal counts. Negative risk differences favor repair.",
+        (
+            f"Replayed {len(results)} fitted trials. Within each batch, both policies "
+            "accept equal counts. Negative risk differences favor repair."
+        ),
         "",
-        "Unguarded risk always uses the proposal. Guarded risk uses the proposal "
-        "only if the audit approves it. Audit labels count both endpoints of every "
-        "queried pair, including unsuccessful audits. Fitting and selection use "
-        "additional labels.",
+        (
+            "Unguarded risk always uses the proposal. Guarded risk uses the proposal "
+            "only if the audit approves it. Audit labels count both endpoints of every "
+            "queried pair, including unsuccessful audits. Fitting and selection use "
+            "additional labels."
+        ),
         "",
-        "Early certification means approval before every replacement pair has been "
-        "queried. False / null counts false approvals and all audits of non-improving "
-        "proposals. Audit repetitions vary the sample on a fixed batch. Split SD "
-        "describes variation across overlapping fitted splits.",
+        (
+            "Early certification means approval before every replacement pair has been "
+            "queried. False / null counts false approvals and all audits of "
+            "non-improving proposals. Audit repetitions vary the sample on a fixed "
+            "batch. Split SD describes variation across overlapping fitted splits."
+        ),
         "",
-        "| Dataset / model | Coverage | Matching | Certificate | Baseline risk | "
-        "Unguarded delta | Guarded delta | Audit labels | Early cert. | False / null |",
+        (
+            "| Dataset / model | Coverage | Matching | Certificate | Baseline risk "
+            "| Unguarded delta | Guarded delta | Audit labels | Early cert. "
+            "| False / null |"
+        ),
         "| --- | ---: | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     lines.extend(

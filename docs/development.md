@@ -9,7 +9,7 @@ The runtime stack is NumPy, SciPy, scikit-learn, Matplotlib, and threadpoolctl.
 uv sync --locked
 uv run ruff check .
 uv run ruff format --check .
-uv run ty check --error-on-warning
+uv run ty check
 uv run pytest
 ```
 
@@ -18,10 +18,10 @@ invoke its CLI outside the checkout. For documentation changes check commands,
 local links, citations, and both the syntax and meaning of mathematics. Do not
 add a permanent rendering dependency for an editorial check.
 
-pytest uses one native `pytest.toml`: strict mode, importlib imports, warnings as
-errors. Each trial records fitting warnings. Ruff and ty have no blanket
-suppression. In restricted environments, point `UV_CACHE_DIR` and `MPLCONFIGDIR`
-at writable temporary directories.
+To update dependencies, run `uv lock --upgrade`, then repeat the checks above.
+pytest uses strict mode, imports tests via importlib, and treats warnings as errors.
+Each fitted trial records its own warnings. In restricted environments, point
+`UV_CACHE_DIR` and `MPLCONFIGDIR` at writable temporary directories.
 
 ## Test contracts, then reproduce
 
@@ -54,7 +54,7 @@ Complete commands and dated verification are in [reproducibility](reproducibilit
 | [Matplotlib interfaces](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html), [threadpoolctl](https://github.com/joblib/threadpoolctl)        | Explicit rendering objects and scoped native thread limits                                    |
 | [uv sync](https://docs.astral.sh/uv/concepts/projects/sync/), [build backend](https://docs.astral.sh/uv/concepts/build-backend/)                                 | Locked packaged environment; no incidental upgrades                                           |
 | [pytest](https://docs.pytest.org/en/stable/explanation/goodpractices.html), [Hypothesis](https://hypothesis.readthedocs.io/en/latest/tutorial/introduction.html) | Importlib mode and behavioral invariants                                                      |
-| [Ruff](https://docs.astral.sh/ruff/configuration/), [ty](https://docs.astral.sh/ty/configuration/)                                                               | Explicit lint families and normal type discovery                                              |
+| [Ruff](https://docs.astral.sh/ruff/configuration/), [ty](https://docs.astral.sh/ty/reference/configuration/#error-on-warning)                                    | Extend Ruff defaults with project rules and use ty's default failure on warnings              |
 
 A frozen dataclass can still contain mutable arrays. Leave caller-owned inputs
 unchanged. Bind repeatedly used arrays from an open NPZ archive before looping

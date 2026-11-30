@@ -24,13 +24,17 @@ def run_batch(root, *, report, verify_only):
     lines = [
         "# Selection or retraining at the same accepted count",
         "",
-        "Each policy accepts 216/270 Digits or 2,268/2,836 MAGIC samples. "
-        "Policy columns count accepted errors before audit. Final counts errors "
-        "after audit. All arms receive the listed history labels and "
-        "32 Validation labels. Audit labels are additional deployment purchases.",
+        (
+            "Each policy accepts 216/270 Digits or 2,268/2,836 MAGIC samples. "
+            "Policy columns count accepted errors before audit. Final counts errors "
+            "after audit. All arms receive the listed history labels and "
+            "32 Validation labels. Audit labels are additional deployment purchases."
+        ),
         "",
-        "| Dataset | Split | Budget | History | Selected rule | "
-        "Baseline | Selected | History refit | Full refit | Final | Audit labels |",
+        (
+            "| Dataset | Split | Budget | History | Selected rule | "
+            "Baseline | Selected | History refit | Full refit | Final | Audit labels |"
+        ),
         "| --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for dataset, seed in product(DATASETS, (9100, 9200, 9210, 9220, 9230, 9240)):

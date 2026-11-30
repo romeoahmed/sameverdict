@@ -53,9 +53,11 @@ def extension_report(results, paths, destination):
         "Exploratory evidence; all parameters use Validation AURC. AUGRC is secondary.",
         "Paired SD describes overlapping splits, not an independent-sample interval.",
         "",
-        "| Dataset | Model | Method | AURC | AUGRC | Delta vs residual ± SD | "
-        "W/T/L vs residual | Test coverage at 80% budget | Test risk | "
-        "Zero-strength trials |",
+        (
+            "| Dataset | Model | Method | AURC | AUGRC | Delta vs residual ± SD | "
+            "W/T/L vs residual | Test coverage at 80% budget | Test risk | "
+            "Zero-strength trials |"
+        ),
         "| --- | --- | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |",
     ]
     for (dataset, model, method), trials in sorted(grouped.items()):

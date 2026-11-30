@@ -107,8 +107,10 @@ def build_report(source: Path, destination: Path):
         "# Experimental results",
         "",
         "AURC averages the error rate over nonempty ranked prefixes. Lower is better.",
-        "Paired delta subtracts maximum-probability AURC for the same fitted "
-        "classifier. SD describes variation across overlapping splits.",
+        (
+            "Paired delta subtracts maximum-probability AURC for the same fitted "
+            "classifier. SD describes variation across overlapping splits."
+        ),
         "",
         "See [operating points and ablations](operating-points.md).",
         "",
@@ -158,27 +160,37 @@ def _operating_tables(results, destination):
     ranking = [
         "# Operating points and reference-budget ablations",
         "",
-        "Values are means across seeds. Undefined values are omitted from means "
-        "and their counts are shown for fixed-policy risk.",
+        (
+            "Values are means across seeds. Undefined values are omitted from means "
+            "and their counts are shown for fixed-policy risk."
+        ),
         "",
         "## Retrospective ranking",
         "",
-        "Risk uses the specified fraction of ranked Test examples. Error capture "
-        "is the fraction of original errors removed by rejecting approximately 20%.",
+        (
+            "Risk uses the specified fraction of ranked Test examples. Error capture "
+            "is the fraction of original errors removed by rejecting approximately 20%."
+        ),
         "",
-        "| Dataset | Model | Method | Risk at 80% | Risk at 90% | "
-        "Error capture at 20% rejection |",
+        (
+            "| Dataset | Model | Method | Risk at 80% | Risk at 90% | "
+            "Error capture at 20% rejection |"
+        ),
         "| --- | --- | --- | ---: | ---: | ---: |",
     ]
     policies = [
         "",
         "## Frozen validation thresholds",
         "",
-        "These are actual Test coverage and conditional error after selecting a "
-        "threshold on Validation. Coverage is measured, not guaranteed.",
+        (
+            "These are actual Test coverage and conditional error after selecting a "
+            "threshold on Validation. Coverage is measured, not guaranteed."
+        ),
         "",
-        "| Dataset | Model | Method | Validation budget | Test coverage | "
-        "Test risk | Defined risks / trials |",
+        (
+            "| Dataset | Model | Method | Validation budget | Test coverage | "
+            "Test risk | Defined risks / trials |"
+        ),
         "| --- | --- | --- | ---: | ---: | ---: | ---: |",
     ]
     ablations = [

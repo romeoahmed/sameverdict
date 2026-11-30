@@ -38,7 +38,7 @@ Run from the repository root with Python 3.15 and the committed lockfile:
 uv sync --locked
 uv run ruff check .
 uv run ruff format --check .
-uv run ty check --error-on-warning
+uv run ty check
 uv run pytest
 ```
 

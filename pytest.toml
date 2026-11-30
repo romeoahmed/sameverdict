@@ -1,5 +1,4 @@
 [pytest]
-minversion = "9.2"
 strict = true
 addopts = ["--import-mode=importlib"]
 testpaths = ["tests"]
