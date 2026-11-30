@@ -13,7 +13,7 @@ from knowwhen.data import UCI_FILES, load_dataset, split_indices
 @pytest.mark.parametrize(
     ("name", "content", "features", "labels"),
     [
-        ("htru2", "1,2,0\r3,4,1\r1,2,1\r", [[1, 2], [3, 4]], [0, 1]),
+        ("htru2", "3,4,0\r1,2,1\r3,4,1\r", [[3, 4], [1, 2]], [0, 1]),
         ("magic", "1,2,h\n3,4,g\n1,2,g\n", [[1, 2], [3, 4]], [1, 0]),
         ("letter", "Z,1,2\r\nA,3,4\r\nB,1,2\r\n", [[1, 2], [3, 4]], [25, 0]),
     ],
@@ -33,9 +33,6 @@ def test_uci_schema_newlines_and_first_feature_occurrence(
     assert_array_equal(dataset.features, features)
     assert_array_equal(dataset.labels, labels)
     assert np.issubdtype(dataset.labels.dtype, np.integer)
-    archive_path.write_bytes(b"damaged")
-    with pytest.raises(ValueError, match="checksum"):
-        load_dataset(name, cache=tmp_path)
 
 
 def test_only_verified_downloads_enter_the_cache(tmp_path, monkeypatch):
@@ -57,6 +54,9 @@ def test_only_verified_downloads_enter_the_cache(tmp_path, monkeypatch):
     first = load_dataset("htru2", cache=tmp_path)
     source.unlink()
     assert_array_equal(load_dataset("htru2", cache=tmp_path).features, first.features)
+    (tmp_path / "uci/htru2.zip").write_bytes(b"damaged")
+    with pytest.raises(ValueError, match="checksum"):
+        load_dataset("htru2", cache=tmp_path)
 
 
 def test_split_is_a_reproducible_partition():
@@ -69,6 +69,12 @@ def test_split_is_a_reproducible_partition():
     assert_array_equal(
         np.sort(np.concatenate(list(partitions.values()))), np.arange(len(labels))
     )
-    for name, indices in partitions.items():
+    for name, per_class in (
+        ("train", 50),
+        ("reference", 20),
+        ("validation", 15),
+        ("test", 15),
+    ):
+        indices = partitions[name]
         assert_array_equal(indices, getattr(again, name))
-        assert_array_equal(np.unique(labels[indices]), [0, 1, 2])
+        assert_array_equal(np.bincount(labels[indices]), [per_class] * 3)

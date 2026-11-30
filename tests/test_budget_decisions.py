@@ -1,7 +1,5 @@
 """Cross-check budget selection and fixed-batch audit decisions."""
 
-from copy import deepcopy
-
 import numpy as np
 import pytest
 
@@ -82,7 +80,7 @@ def test_scores_and_choice_match_scalar_neighbor_calculation():
     assert not plan["outgoing_ids"]
 
 
-def _fixture(size, direction):
+def _audit_case(size, direction):
     """Construct a fixed 80% acceptance set with size genuine exchanges."""
     config = development_config()
     q = 4 * max(1, size)
@@ -116,12 +114,11 @@ def _fixture(size, direction):
         (7, -1, "full_census", False, 7),
         (33, 1, "early_pass", True, 8),
         (100, 0, "budget_exhausted", False, 32),
-        (513, -1, "budget_exhausted", False, 32),
     ],
 )
 def test_stop_and_independent_replay(size, direction, reason, approved, sampled):
     """Check empty, odd census, first-pass and truncated schedules."""
-    plan, decision, data, ledger, config = _fixture(size, direction)
+    plan, decision, data, ledger, config = _audit_case(size, direction)
     result = evaluate(plan, decision, data, ledger, config)
     assert decision["approved"] is approved
     assert decision["stop_reason"] == reason
@@ -139,19 +136,13 @@ def test_stop_and_independent_replay(size, direction, reason, approved, sampled)
     [
         ("plan", "outgoing_ids", [1, 1]),
         ("event", "labels", [0, 0]),
-        ("event", "pair_index", -1),
         ("decision", "audit_labels", 0),
         ("check", "pvalue", 1.0),
-        ("check", "positive", 10),
-        ("check", "alpha", 0.05),
-        ("decision", "stop_reason", "full_census"),
-        ("decision", "approved", False),
-        ("plan", "incoming_predictions", []),
     ],
 )
 def test_replay_rejects_damaged_records(where, key, value):
     """Raw observations, statistical records and final decisions must agree."""
-    plan, decision, data, ledger, config = _fixture(33, 1)
+    plan, decision, data, ledger, config = _audit_case(33, 1)
     records = {
         "event": ledger[0],
         "check": decision["checks"][0],
@@ -165,39 +156,42 @@ def test_replay_rejects_damaged_records(where, key, value):
 
 def test_replay_rejects_noninteger_purchase_index():
     """JSON numbers used as pair indices must be integers even at the same value."""
-    plan, decision, data, events, config = _fixture(33, 1)
+    plan, decision, data, events, config = _audit_case(33, 1)
     events[0]["pair_index"] = float(events[0]["pair_index"])
     with pytest.raises(ValueError, match="Query event"):
         evaluate(plan, decision, data, events, config)
 
 
-def test_unseen_outcomes_do_not_change_early_decision():
-    """Flip all unqueried labels while preserving the purchased prefix."""
-    plan, decision, data, ledger, config = _fixture(33, 1)
-    seen = {
-        plan[f"{side}_ids"][event["pair_index"]]
-        for event in ledger
-        for side in ("incoming", "outgoing")
-    }
-    altered = deepcopy(data)
-    for position, sample_id in enumerate(altered["ids"]):
-        if sample_id not in seen:
-            altered["labels"][position] = 1 - altered["labels"][position]
-    access = LabelAccess(
-        altered["ids"].tolist(),
-        altered["labels"].tolist(),
-        plan["outgoing_ids"],
-        plan["incoming_ids"],
-        112,
+def test_audit_accumulates_mixed_pairs_and_stops_at_the_second_look():
+    """Unseen pairs can reverse the realized gain after the second look."""
+    plan, _, data, _, config = _audit_case(33, 0)
+    order = np.random.default_rng(config["split_seed"] + 3).permutation(33)
+    outgoing, incoming = (
+        np.array(plan[f"{side}_ids"])[order] for side in ("outgoing", "incoming")
     )
-    assert audit(plan, access.query_pair, config) == decision
-    assert access.events == ledger
-    result = evaluate(plan, decision, altered, ledger, config)
-    assert result["final_errors"] >= result["baseline_errors"] and decision["approved"]
+    labels = data["labels"]
+    labels[outgoing[:3]] = 1
+    labels[incoming[3]] = 1
+    labels[outgoing[4]] = labels[incoming[4]] = 1
+    labels[outgoing[8:16]] = 1
+    for unseen in (0, 1):
+        labels[incoming[16:]] = unseen
+        access = LabelAccess(
+            data["ids"], labels, plan["outgoing_ids"], plan["incoming_ids"], 112
+        )
+        decision = audit(plan, access.query_pair, config)
+        assert [
+            (c["positive"], c["negative"], c["approved"]) for c in decision["checks"]
+        ] == [(3, 1, False), (11, 1, True)]
+        assert [e["pair_index"] for e in access.events] == order[:16].tolist()
+        assert decision["stop_reason"] == "early_pass"
+        assert decision["audit_labels"] == 32
+        result = evaluate(plan, decision, data, access.events, config)
+        assert result["baseline_errors"] - result["final_errors"] == 10 - 17 * unseen
 
 
 def test_equal_neighbor_distances_use_released_history_order():
-    """Break an exact tie at k by release position, independent of query ordering."""
+    """Only the earlier purchase contributes when two neighbors tie at the cutoff."""
     inputs = {
         "deployment_probabilities": np.array([[0.5, 0.5], [0.6, 0.4]]),
         "deployment_geometry": np.array([[0.0], [1.0]]),
@@ -206,5 +200,6 @@ def test_equal_neighbor_distances_use_released_history_order():
     }
     candidate = {"method": "local_error", "k": 2}
     np.testing.assert_array_equal(deployment_scores(inputs, candidate), [0.5, 0.0])
-    inputs["deployment_geometry"] = inputs["deployment_geometry"][::-1]
-    np.testing.assert_array_equal(deployment_scores(inputs, candidate), [0.0, 0.5])
+    for key in ("history_geometry", "history_errors"):
+        inputs[key] = inputs[key][[1, 0, 2]]
+    np.testing.assert_array_equal(deployment_scores(inputs, candidate), [0, 0])

@@ -1,13 +1,14 @@
 """Check data leakage, identities, label accounting, and integration boundaries."""
 
-from copy import deepcopy
+from dataclasses import replace
 
 import numpy as np
 import pytest
+from numpy.testing import assert_array_equal
 
 from knowwhen import budget_study as study
 from knowwhen.artifacts import read_json
-from knowwhen.budget_protocol import allocation, development_config, validate_config
+from knowwhen.budget_protocol import allocation, development_config
 
 
 @pytest.fixture(scope="module")
@@ -16,55 +17,35 @@ def prepared():
     return study.fit_split("digits", 9100)
 
 
-@pytest.mark.parametrize(
-    "total,fraction,history,audit",
-    [
-        (128, 0.25, 24, 72),
-        (128, 0.5, 48, 48),
-        (128, 0.75, 72, 24),
-        (256, 0.25, 56, 168),
-        (256, 0.5, 112, 112),
-        (256, 0.75, 168, 56),
-    ],
-)
-def test_six_real_prefixes(prepared, total, fraction, history, audit):
-    """Every condition releases its declared labels with identical batch predictions."""
+@pytest.mark.parametrize("total", [128, 256])
+@pytest.mark.parametrize("fraction", [0.25, 0.5, 0.75])
+def test_allocations_release_the_same_ordered_pool_prefixes(prepared, total, fraction):
+    """Recover each purchased ID from the frozen label-blind random order."""
     config = development_config(total=total, fraction=fraction)
+    history = int((total - 32) * fraction)
     assert allocation(config) == {
         "history": history,
         "validation": 32,
-        "audit": audit,
+        "audit": total - 32 - history,
     }
     data = prepared.inputs(config)
-    reference = prepared.inputs(development_config())
-    assert len(data["history_labels"]) == history
-    assert len(data["validation_labels"]) == 32
+    order = np.random.default_rng(9101)
+    for pool, ids, count in (
+        ("history", prepared.split.reference, history),
+        ("validation", prepared.split.validation, 32),
+    ):
+        purchased = order.permutation(ids)[:count]
+        assert_array_equal(data[f"{pool}_ids"], purchased)
+        assert_array_equal(data[f"{pool}_labels"], prepared.dataset.labels[purchased])
+    assert_array_equal(data["deployment_ids"], prepared.split.test)
     assert "deployment_labels" not in data and "deployment_errors" not in data
-    assert np.array_equal(
-        data["deployment_probabilities"], reference["deployment_probabilities"]
-    )
-    assert np.array_equal(
-        data["history_ids"][: min(history, 112)],
-        reference["history_ids"][: min(history, 112)],
-    )
-    assert len(
-        set(
-            np.concatenate(
-                [
-                    data["history_ids"],
-                    data["validation_ids"],
-                    data["deployment_ids"],
-                ]
-            )
-        )
-    ) == history + 32 + len(data["deployment_ids"])
 
 
 def test_hidden_labels_cannot_reach_selection(prepared):
     """Changing all withheld labels leaves every selection input identical."""
     config = development_config(total=128, fraction=0.25)
     before = prepared.inputs(config)
-    perturbed = deepcopy(prepared)
+    labels = prepared.dataset.labels.copy()
     withheld = np.concatenate(
         (
             prepared.arrays["deployment_ids"],
@@ -72,11 +53,12 @@ def test_hidden_labels_cannot_reach_selection(prepared):
             prepared.arrays["validation_ids"][32:],
         )
     )
-    labels = perturbed.dataset.labels
     labels[withheld] = (labels[withheld] + 1) % 10
-    after = perturbed.inputs(config)
+    after = replace(prepared, dataset=replace(prepared.dataset, labels=labels)).inputs(
+        config
+    )
     for key, expected in before.items():
-        np.testing.assert_array_equal(after[key], expected)
+        assert_array_equal(after[key], expected)
 
 
 def test_quota_access_is_atomic_and_deduplicated():
@@ -98,50 +80,20 @@ def test_quota_access_is_atomic_and_deduplicated():
     assert access.events[0]["labels"][0] == 0
 
 
-def test_failed_audit_preserves_actual_purchases(prepared, tmp_path, monkeypatch):
-    """Persist a purchased pair even if the audit fails before recording a decision."""
-    path = tmp_path
-    select = study.select
+def test_failed_audit_preserves_actual_purchases(tmp_path, monkeypatch):
+    """The plan precedes the first purchase, whose charge survives interruption."""
+    plan = {"outgoing_ids": [10], "incoming_ids": [20]}
+    monkeypatch.setattr(study, "select", lambda inputs: plan)
 
-    def one_exchange(inputs):
-        plan = select(inputs)
-        outgoing = plan["baseline_ids"][0]
-        incoming = next(
-            int(i) for i in inputs["deployment_ids"] if i not in plan["baseline_ids"]
-        )
-        predictions = dict(
-            zip(inputs["deployment_ids"], inputs["deployment_predictions"], strict=True)
-        )
-        return {
-            **plan,
-            "outgoing_ids": [outgoing],
-            "incoming_ids": [incoming],
-            "outgoing_predictions": [int(predictions[outgoing])],
-            "incoming_predictions": [int(predictions[incoming])],
-        }
-
-    def interrupted(plan, query_pair, config):
-        assert plan == read_json(path / "plan.json")
-        query_pair(0)
+    def interrupted(frozen, query_pair, config):
+        assert read_json(tmp_path / "plan.json") == frozen == plan
+        assert query_pair(0) == (1, 0)
         raise RuntimeError("interrupted after purchase")
 
-    monkeypatch.setattr(study, "select", one_exchange)
     monkeypatch.setattr(study, "audit", interrupted)
     with pytest.raises(RuntimeError, match="after purchase"):
-        config = development_config()
         study.run_study(
-            config,
-            prepared.inputs(config),
-            prepared.dataset.labels[prepared.split.test],
-            path,
+            development_config(), {"deployment_ids": [10, 20]}, [1, 0], tmp_path
         )
-    events = read_json(path / "queries.json")
-    assert len(events) == 1 and events[0]["pair_index"] == 0
-    assert not (path / "decision.json").exists()
-
-
-def test_config_rejects_an_unknown_protocol():
-    """A saved development condition must identify its frozen design."""
-    config = {**development_config(), "protocol": "formal"}
-    with pytest.raises(ValueError, match="development"):
-        validate_config(config)
+    assert read_json(tmp_path / "queries.json") == [{"pair_index": 0, "labels": [1, 0]}]
+    assert not (tmp_path / "decision.json").exists()

@@ -34,40 +34,28 @@ def test_replacement_preserves_count_and_inputs():
 
 
 def test_paired_test_controls_every_small_null_population():
-    """Enumerate sampling probabilities, including zeros, rather than simulating."""
+    """Check the false-adoption rate at each attainable discordant sample count."""
     levels = np.array([0.01, 0.05, 0.2, 0.5])
     for size in range(1, 11):
         for sampled in range(1, size + 1):
-            pvalues = {
-                (positive, negative): np.asarray(
+            for h in range(sampled + 1):
+                pvalues = np.array(
                     [
-                        paired_pvalue(
-                            positive, negative, sampled=sampled, population=size
-                        ),
-                        conditional_pvalue(positive, negative),
-                        binomial_pvalue(positive, negative),
+                        paired_pvalue(a, h - a, sampled=sampled, population=size)
+                        for a in range(h + 1)
                     ]
                 )
-                for positive in range(sampled + 1)
-                for negative in range(sampled - positive + 1)
-            }
-            assert all(pvalue[0] <= pvalue[1] + 1e-12 for pvalue in pvalues.values())
-            for positives in range(size + 1):
-                for negatives in range(positives, size - positives + 1):
-                    zeros = size - positives - negatives
-                    rejection = np.zeros((3, len(levels)))
-                    for (positive, negative), pvalue in pvalues.items():
-                        zero = sampled - positive - negative
-                        if positive > positives or negative > negatives or zero > zeros:
-                            continue
-                        probability = (
-                            comb(positives, positive)
-                            * comb(negatives, negative)
-                            * comb(zeros, zero)
-                            / comb(size, sampled)
+                rejects = pvalues[:, None] <= levels
+                for discordant in range(h, size - sampled + h + 1):
+                    for positives in range(discordant // 2 + 1):
+                        negatives = discordant - positives
+                        ways = [
+                            comb(positives, a) * comb(negatives, h - a)
+                            for a in range(h + 1)
+                        ]
+                        assert np.all(
+                            ways @ rejects <= levels * comb(discordant, h) + 1e-12
                         )
-                        rejection += probability * (pvalue[:, None] <= levels)
-                    assert np.all(rejection <= levels + 1e-12)
 
 
 def test_census_resolves_every_strict_gain_and_no_null():
@@ -81,26 +69,35 @@ def test_census_resolves_every_strict_gain_and_no_null():
                 assert pvalue == (0.0 if positive > negative else 1.0)
 
 
-def test_hypergeometric_bounds_have_finite_population_coverage():
-    """Exact combinatorial sampling checks both endpoints and the empty sample."""
+def test_population_bounds_invert_both_tails_and_cover_the_true_total():
+    """Invert exact sample counts, including empty draws and censuses."""
+    alpha = 1 / 8
     for size in range(1, 15):
         for sampled in range(size + 1):
-            intervals = [
-                population_bounds(x, sampled=sampled, population=size, alpha=0.1)
-                for x in range(sampled + 1)
-            ]
-            for total in range(size + 1):
-                missed = 0.0
-                for observed, (lower, upper) in enumerate(intervals):
-                    if observed > total or sampled - observed > size - total:
-                        continue
-                    if not lower <= total <= upper:
-                        missed += (
-                            comb(total, observed)
-                            * comb(size - total, sampled - observed)
-                            / comb(size, sampled)
-                        )
-                assert missed <= 0.1 + 1e-12
+            draws = comb(size, sampled)
+            ways = np.array(
+                [
+                    [
+                        comb(total, x) * comb(size - total, sampled - x)
+                        for x in range(sampled + 1)
+                    ]
+                    for total in range(size + 1)
+                ]
+            )
+            lower_tail = ways.cumsum(axis=1)
+            upper_tail = ways[:, ::-1].cumsum(axis=1)[:, ::-1]
+            intervals = np.array(
+                [
+                    population_bounds(x, sampled=sampled, population=size, alpha=alpha)
+                    for x in range(sampled + 1)
+                ]
+            )
+            totals = np.arange(size + 1)[:, None]
+            covered = (intervals[:, 0] <= totals) & (totals <= intervals[:, 1])
+            assert_array_equal(
+                covered, np.minimum(lower_tail, upper_tail) > draws * alpha / 2
+            )
+            assert np.all((ways * ~covered).sum(axis=1) <= alpha * draws)
 
 
 @pytest.mark.parametrize("counts", [(1, 1, 1, 5), (-1, 0, 2, 3), (0, 0, 4, 3)])
@@ -116,6 +113,15 @@ def test_endpoint_reduction_equals_the_combinatorial_supremum():
     for observed in range(1, 14):
         for positive in range(observed // 2 + 1, observed + 1):
             running = 0.0
+            negative = observed - positive
+            binomial = binomial_pvalue(positive, negative)
+            tail = sum(comb(observed, a) for a in range(positive, observed + 1))
+            assert binomial == pytest.approx(tail / 2**observed)
+            chernoff = observed**observed / (
+                (2 * positive) ** positive * (2 * negative) ** negative
+            )
+            assert conditional_pvalue(positive, negative) == pytest.approx(chernoff)
+            assert binomial <= chernoff + 2e-15
             for upper in range(observed, 60):
                 successes = upper // 2
                 tail = sum(
@@ -128,9 +134,4 @@ def test_endpoint_reduction_equals_the_combinatorial_supremum():
                     positive, observed - positive, sampled=observed, population=upper
                 )
                 assert exact == pytest.approx(running, rel=2e-13, abs=2e-15)
-                binomial = binomial_pvalue(positive, observed - positive)
                 assert exact <= binomial + 2e-15
-                assert (
-                    binomial
-                    <= conditional_pvalue(positive, observed - positive) + 2e-15
-                )

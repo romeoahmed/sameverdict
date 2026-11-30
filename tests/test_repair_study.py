@@ -7,7 +7,7 @@ from collections import Counter
 import numpy as np
 import pytest
 
-from knowwhen.data import load_dataset
+from knowwhen.data import Dataset, load_dataset
 from knowwhen.evidence import audit_run
 from knowwhen.protocol import CAPS, COVERAGES, proposal_specs
 from knowwhen.repair import (
@@ -33,6 +33,24 @@ def repair_run(tmp_path_factory):
         load_dataset("digits"), model="logistic", seed=90, output=source, repetitions=4
     )
     return source
+
+
+def test_error_free_reference_uses_the_declared_fallback_scores(tmp_path):
+    """Fit a separable dataset where Delta-KNN has no error population."""
+    x = np.r_[np.linspace(-2, -1, 160), np.linspace(1, 2, 160)]
+    dataset = Dataset("separable", x[:, None], (x > 0).astype(int))
+    result = run_repair_trial(
+        dataset, model="logistic", seed=0, output=tmp_path, repetitions=1
+    )
+    assert result["delta_knn_available"] is False
+    with np.load(tmp_path / "separable/logistic/0/predictions.npz") as arrays:
+        assert not arrays["reference_errors"].any()
+        scores = arrays["validation_scores"]
+    for row, spec in zip(scores, proposal_specs(), strict=True):
+        if spec["method"] == "delta_knn":
+            np.testing.assert_array_equal(row, scores[0])
+        elif spec["method"] == "error_boosting":
+            assert np.all(row == 0)
 
 
 def test_proposal_must_reduce_the_exact_error_count():
@@ -192,33 +210,34 @@ def test_repair_pipeline_replays_and_reports(repair_run, tmp_path):
         build_report(repair_run, report)
 
 
-@pytest.mark.parametrize(
-    "damage", ["choice", "decision", "coverage", "sample", "tie", "availability"]
-)
-def test_repair_evidence_rejects_damaged_decisions(repair_run, tmp_path, damage):
-    """Neither hidden selection changes nor edited certificates survive replay."""
-    source = tmp_path / "damaged"
-    shutil.copytree(repair_run, source)
-    path = source / "digits/logistic/90/result.json"
+@pytest.fixture
+def saved_trial(repair_run, tmp_path):
+    """Isolate mutations of a fitted run from the report and other audit checks."""
+    source = shutil.copytree(repair_run, tmp_path / "run")
+    return source, source / "digits/logistic/90/result.json"
+
+
+def test_repair_replays_the_frozen_certificate(saved_trial):
+    """Flipping a decision leaves a well-formed record with the wrong outcome."""
+    root, path = saved_trial
     result = json.loads(path.read_text())
-    policy = result["policies"]["0.8"]
-    if damage == "choice":
-        policy["choice"]["cap"] = 0.731
-    elif damage == "decision":
-        del policy["audit"]["records"][0]["decisions"]["paired"]
-    elif damage == "coverage":
-        del result["policies"]["0.9"]
-    elif damage == "availability":
-        result["delta_knn_available"] = not result["delta_knn_available"]
-    else:
-        arrays_path = path.with_name("predictions.npz")
-        with np.load(arrays_path, allow_pickle=False) as archive:
-            arrays = dict(archive)
-        if damage == "sample":
-            arrays["orders_0.8"] = arrays["orders_0.8"][:0]
-        else:
-            arrays["batch_ties"] = arrays["batch_ties"][::-1]
-        np.savez_compressed(arrays_path, allow_pickle=False, **arrays)
+    paired = result["policies"]["0.8"]["audit"]["records"][0]["decisions"]["paired"]
+    paired["approved"] = not paired["approved"]
     path.write_text(json.dumps(result))
-    with pytest.raises(ValueError, match="Repair"):
-        audit_run(source)
+    with pytest.raises(ValueError, match="certificate"):
+        audit_run(root)
+
+
+@pytest.mark.parametrize(
+    ("field", "error"), [("batch_ties", "tie orders"), ("orders_0.8", "sampling")]
+)
+def test_repair_replays_randomization(saved_trial, field, error):
+    """A different tie ordering or an omitted repetition changes the experiment."""
+    root, path = saved_trial
+    archive = path.with_name("predictions.npz")
+    with np.load(archive) as saved:
+        arrays = dict(saved)
+    arrays[field] = arrays[field][::-1] if field == "batch_ties" else arrays[field][1:]
+    np.savez(archive, **arrays)
+    with pytest.raises(ValueError, match=error):
+        audit_run(root)

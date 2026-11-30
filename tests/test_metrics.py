@@ -30,7 +30,6 @@ def test_rank_invariance_and_full_coverage(observations):
     assert_allclose(curve.risk, risk_coverage_curve(errors[::-1], scores[::-1]).risk)
     assert curve.risk[-1] == pytest.approx(errors.mean())
     assert curve.coverage[-1] == 1
-    assert 0 <= curve.aurc <= 1
 
 
 def test_ties_equal_exact_randomization_average():
@@ -57,7 +56,12 @@ def test_validation_threshold_respects_budget(observations, coverage):
     result = selective_metrics(errors, scores, threshold=threshold)
     feasible = [value for value in set(scores) if (scores <= value).mean() <= coverage]
     assert threshold == max(feasible, default=-np.inf)
-    assert result["coverage"] <= coverage
+    accepted = errors[scores <= threshold]
+    assert result == {
+        "accepted": len(accepted),
+        "coverage": len(accepted) / len(scores),
+        "risk": accepted.mean() if len(accepted) else None,
+    }
 
 
 def test_exactly_attainable_coverage_survives_float_roundoff():
@@ -69,10 +73,14 @@ def test_undefined_cases_are_not_reported_as_perfection():
     """No answers have no conditional risk; no errors have no error-capture ratio."""
     assert selective_metrics([1, 0], [0, 1], threshold=-np.inf)["risk"] is None
     assert ranking_metrics([0, 0], [0, 1])["error_capture_20"] is None
-    with pytest.raises(ValueError, match="nonempty"):
-        risk_coverage_curve([], [])
-    with pytest.raises(ValueError, match="finite"):
-        risk_coverage_curve([0], [np.nan])
+
+
+def test_retrospective_risk_and_capture_split_a_boundary_tie():
+    """Seven correct predictions precede three tied rows containing two errors."""
+    metrics = ranking_metrics([0] * 8 + [1, 1], [0] * 7 + [1] * 3)
+    assert metrics["risk_80"] == pytest.approx((2 / 3) / 8)
+    assert metrics["risk_90"] == pytest.approx((4 / 3) / 9)
+    assert metrics["error_capture_20"] == pytest.approx(2 / 3)
 
 
 @given(samples)

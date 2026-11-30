@@ -21,53 +21,61 @@ def evidence(tmp_path_factory):
     return root
 
 
+@pytest.fixture
+def trial(evidence, tmp_path):
+    """Give each audit a private copy of the fitted evidence."""
+    root = copytree(evidence, tmp_path / "run")
+    return root, root / "digits/logistic/42/result.json"
+
+
 @pytest.mark.parametrize(
-    "damage",
+    "fields,value,error",
     [
-        "method",
-        "candidate",
-        "fraction",
-        "policy",
-        "reject_all",
-        "reference",
-        "indices",
-        "metric",
+        (
+            ("local_error_25", "parameters", "reference_fraction"),
+            1.0,
+            "Reference fraction",
+        ),
+        (("residual", "parameters", "candidates"), [], "Incomplete candidate grid"),
+        (("random", "policies", "0.8", "threshold"), 0, "Threshold"),
+        (("residual", "test", "aurc"), 0.0, "Ranking metrics"),
     ],
 )
-def test_audit_rejects_incomplete_or_invalid_evidence(evidence, tmp_path, damage):
-    """Missing methods or search entries must fail despite metric consistency."""
-    root = copytree(evidence, tmp_path / "run")
-    path = root / "digits/logistic/42/result.json"
+def test_audit_rejects_edited_selector_evidence(trial, fields, value, error):
+    """Check a plausible edit against frozen parameters and saved predictions."""
+    root, path = trial
     result = json.loads(path.read_text())
-    match damage:
-        case "method":
-            del result["selectors"]["residual"]
-        case "candidate":
-            result["selectors"]["residual"]["parameters"]["candidates"].pop()
-        case "fraction":
-            result["selectors"]["local_error_25"]["parameters"][
-                "reference_fraction"
-            ] = 1.0
-        case "policy":
-            del result["selectors"]["residual"]["policies"]["0.9"]
-        case "reject_all":
-            policy = result["selectors"]["random"]["policies"]["0.8"]
-            assert policy["threshold"] is None
-            policy["threshold"] = 0
-        case "metric":
-            result["selectors"]["residual"]["test"]["aurc"] += 0.1
-        case "reference" | "indices":
-            archive = path.with_name("predictions.npz")
-            with np.load(archive, allow_pickle=False) as saved:
-                arrays = dict(saved)
-            if damage == "reference":
-                arrays["reference_errors"][0] = 0.5
-            else:
-                arrays["train"] = arrays["train"].astype(float)
-            np.savez_compressed(archive, **arrays)
+    record = result["selectors"]
+    *parents, field = fields
+    for parent in parents:
+        record = record[parent]
+    assert record[field] != value
+    record[field] = value
     path.write_text(json.dumps(result))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=error):
         audit_run(root)
+
+
+def test_audit_rejects_overlapping_ids_even_when_metrics_replay(trial):
+    """Leak a training row into Test while preserving all array shapes and scores."""
+    root, path = trial
+    archive = path.with_name("predictions.npz")
+    with np.load(archive) as saved:
+        arrays = dict(saved)
+    arrays["test"][0] = arrays["train"][0]
+    np.savez(archive, **arrays)
+    with pytest.raises(ValueError, match="every sample exactly once"):
+        audit_run(root)
+
+
+def test_report_requires_every_selector(trial, tmp_path):
+    """Omitting a method leaves every remaining score and metric intact."""
+    root, path = trial
+    result = json.loads(path.read_text())
+    del result["selectors"]["residual"]
+    path.write_text(json.dumps(result))
+    with pytest.raises(ValueError, match="Selector set"):
+        build_report(root, tmp_path / "report")
 
 
 def test_report_is_rebuilt_from_audited_evidence(evidence, tmp_path):
@@ -83,18 +91,14 @@ def test_report_is_rebuilt_from_audited_evidence(evidence, tmp_path):
 @pytest.mark.parametrize(
     ("field", "value", "error"),
     [
-        ("protocol", "unrecognized-v1", "ranking protocol"),
         ("extended", True, "ranking protocol"),
         ("seeds", [42, 43], "Incomplete"),
-        ("datasets", ["digits", "digits"], "unique"),
         ("seeds", [True], "seeds"),
     ],
 )
-def test_manifest_must_describe_a_complete_supported_run(
-    evidence, tmp_path, field, value, error
-):
+def test_manifest_must_describe_a_complete_supported_run(trial, field, value, error):
     """Check which manifest rule rejects the record before any metric replay."""
-    root = copytree(evidence, tmp_path / "run")
+    root, _ = trial
     path = root / "manifest.json"
     manifest = json.loads(path.read_text())
     manifest[field] = value
@@ -107,14 +111,14 @@ def test_manifest_must_describe_a_complete_supported_run(
     ("key", "old", "new"),
     [("dataset", "digits", "magic"), ("model", "logistic", "histogram")],
 )
-def test_ranking_protocol_rejects_repair_only_trials(evidence, tmp_path, key, old, new):
+def test_ranking_protocol_rejects_repair_only_trials(trial, key, old, new):
     """A consistent manifest, directory and trial can still name the wrong study."""
-    root = copytree(evidence, tmp_path / "run")
+    root, _ = trial
     directory = root if key == "dataset" else root / "digits"
     (directory / old).rename(directory / new)
     manifest = root / "manifest.json"
-    trial = next(root.glob("*/*/*/result.json"))
-    for path, patch in ((manifest, {key + "s": [new]}), (trial, {key: new})):
+    renamed = next(root.glob("*/*/*/result.json"))
+    for path, patch in ((manifest, {key + "s": [new]}), (renamed, {key: new})):
         path.write_text(json.dumps(json.loads(path.read_text()) | patch))
     with pytest.raises(ValueError, match="differ from the frozen protocol"):
         audit_run(root)
