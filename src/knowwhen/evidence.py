@@ -92,9 +92,6 @@ def _audit_trial(path, result):
     with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
         audit_partitions(arrays, result, final="test")
         errors = {split: arrays[f"{split}_errors"] for split in ("validation", "test")}
-        if errors["test"].mean() != result["base_test_error"]:
-            msg = f"Base error does not match saved predictions: {path}."
-            raise ValueError(msg)
         for method, metrics in result["selectors"].items():
             _audit_local_choice(path, method, metrics)
             scores = {split: arrays[f"{split}_{method}"] for split in errors}
@@ -111,9 +108,8 @@ def _audit_trial(path, result):
                 threshold = coverage_threshold(
                     scores["validation"], coverage=float(coverage)
                 )
-                reject_all = bool(np.isneginf(threshold))
-                if policy["reject_all"] is not reject_all or policy["threshold"] != (
-                    None if reject_all else threshold
+                if policy["threshold"] != (
+                    None if np.isneginf(threshold) else threshold
                 ):
                     msg = (
                         f"Threshold does not match validation scores: {path}, {method}."

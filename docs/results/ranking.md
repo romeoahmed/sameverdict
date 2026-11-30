@@ -1,19 +1,15 @@
-# Locality and shrinkage results
+# Ranking results
 
-This table summarizes 140 fitted trials under the
-[frozen protocol](../extension-protocol.md). Each dataset/model setting has ten overlapping
-splits; all methods within a trial share one fixed classifier.
+The original study comprises 100 fitted splits across five datasets and two
+classifiers. The extension reuses all 100 combinations and adds Spambase,
+Banknote, and three selectors (shrinkage, confidence residual and shuffled
+residual). Every original result appears in the combined table.
 
-AURC is the mean risk over nonempty ranked prefixes; lower is better. Paired
-delta is the method's AURC minus maximum probability on the same trial. SD
-describes split variation, not uncertainty from independent replications.
-A win requires an unrounded paired difference below $-10^{-12}$; equal rounded
-values can therefore have different win counts.
-
-See [operating points and ablations](operating-points.md),
-[per-trial evidence](trials.json), and [run provenance](manifest.json).
-The 140 combinations include the original 100. [Diagnostics](diagnostics.md)
-compare locality controls, AUGRC, and sparse-error regimes.
+AURC averages error over nonempty ranked prefixes. Lower is better. Paired
+delta subtracts maximum-probability AURC on the same fit. SD describes variation
+across ten overlapping splits. A win requires an unrounded delta below
+$-10^{-12}$. [Operating points and ablations](operating-points.md) ·
+[Extension diagnostics](diagnostics.md)
 
 | Dataset       | Model    | Method              |    AURC |  Paired delta ± SD | Wins / trials |
 | ------------- | -------- | ------------------- | ------: | -----------------: | ------------: |
@@ -255,11 +251,3 @@ compare locality controls, AUGRC, and sparse-error regimes.
 | uniform_noise | mlp      | shrinkage           | 0.16539 | +0.00478 ± 0.01057 |        4 / 10 |
 | uniform_noise | mlp      | confidence_residual | 0.15033 | -0.01028 ± 0.01414 |        7 / 10 |
 | uniform_noise | mlp      | shuffled_residual   | 0.16373 | +0.00312 ± 0.00805 |        2 / 10 |
-
-![Risk-coverage curves](risk-coverage.png)
-
-## Recorded warnings
-
-- Could not find the number of physical cores for the following reason:
-  invalid literal for int() with base 10: ''
-  Returning the number of logical cores instead. You can silence this warning by setting LOKY_MAX_CPU_COUNT to the number of cores you want to use.

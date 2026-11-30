@@ -75,4 +75,4 @@ seed $s$, use $s+1$ for pool order, $s+2$ for tie keys and $s+3$ for pair order.
 
 Report split 9100 separately from the five sensitivity splits. Retain every
 condition. The overlapping splits describe sensitivity to the partition and
-purchased samples. [Development results](budget-results/README.md)
+purchased samples. [Development results](results/budget.md) · [Interpretation](research-direction.md#11-budgeted-use-of-reference-labels)

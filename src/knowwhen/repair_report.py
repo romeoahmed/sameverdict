@@ -7,7 +7,6 @@ import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
-from knowwhen.artifacts import write_json
 from knowwhen.protocol import CERTIFICATES, COVERAGES
 
 
@@ -37,17 +36,8 @@ def summarize_repairs(results):
                         ]
                     )
                 ),
-                "mean_disagreement_census_labels": float(
-                    np.mean([2 * p["replacement_pairs"] for p in policies])
-                ),
                 "mean_batch_size": float(
                     np.mean([t["split_sizes"]["batch"] for t in trials])
-                ),
-                "mean_reference_labels": float(
-                    np.mean([t["split_sizes"]["reference"] for t in trials])
-                ),
-                "mean_validation_labels": float(
-                    np.mean([t["split_sizes"]["validation"] for t in trials])
                 ),
             }
             rows.extend(
@@ -60,7 +50,7 @@ def summarize_repairs(results):
 
 def _audit_summary(policies, matching, method):
     differences, labels = [], []
-    approved, early, false, improving = [], [], [], []
+    early, false = [], []
     for policy in policies:
         gain = (policy["baseline_errors"] - policy["proposal_errors"]) / policy[
             "accepted"
@@ -73,36 +63,28 @@ def _audit_summary(policies, matching, method):
         adoptions = [decision["approved"] for decision in decisions]
         differences.append(float(np.mean([-gain * adopted for adopted in adoptions])))
         labels.append(float(np.mean([2 * decision["pairs"] for decision in decisions])))
-        approved.extend(adoptions)
         early.extend(
             d["approved"] and d["pairs"] < policy["replacement_pairs"]
             for d in decisions
         )
         if gain <= 0:
             false.extend(adoptions)
-        else:
-            improving.extend(adoptions)
     return {
         "matching": matching,
         "certificate": method,
         "mean_delta": float(np.mean(differences)),
-        "paired_sd": float(np.std(differences, ddof=1)) if len(policies) > 1 else None,
         "mean_audit_labels": float(np.mean(labels)),
-        "adoption_rate": float(np.mean(approved)),
         "early_certificate_rate": float(np.mean(early)),
         "false_adoptions": sum(false),
         "null_audits": len(false),
-        "improving_adoption_rate": float(np.mean(improving)) if improving else None,
     }
 
 
-def write_repair_report(manifest, results, output):
+def write_repair_report(results, output):
     """Write complete repair tables and a plot from already audited evidence."""
     rows = summarize_repairs(results)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
-    for name, value in (("manifest", manifest), ("summary", rows)):
-        write_json(output / f"{name}.json", value)
     lines = [
         "# Coverage-preserving batch repair",
         "",

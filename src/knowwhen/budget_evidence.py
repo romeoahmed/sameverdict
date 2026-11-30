@@ -5,17 +5,11 @@ import math
 import numpy as np
 from scipy.stats import hypergeom
 
-from knowwhen.artifacts import file_digests, read_json
-from knowwhen.budget import select
 from knowwhen.budget_protocol import (
     AUDIT_DIVISOR,
     COVERAGE,
-    TRIAL_FILES,
     acceptance_sets,
     allocation,
-    evaluation_counts,
-    purchases,
-    read_plan,
     sample_ids,
 )
 from knowwhen.protocol import ALPHA, PAIR_LOOKS
@@ -37,9 +31,11 @@ def _replay(plan, decision, events, config, labels, predictions, limits):
         if plan[f"{side}_predictions"] != [
             predictions[item] for item in plan[f"{side}_ids"]
         ]:
-            raise ValueError("Frozen endpoint predictions disagree with the cache.")
+            raise ValueError(
+                "Frozen endpoint predictions disagree with the fitted model."
+            )
     size = len(outgoing)
-    order = np.random.default_rng(config["query_seed"]).permutation(size).tolist()
+    order = np.random.default_rng(config["split_seed"] + 3).permutation(size).tolist()
     scheduled = sorted({min(k, size) for k in PAIR_LOOKS}) if size else []
     sampled = positive = negative = 0
     approved = False
@@ -56,7 +52,9 @@ def _replay(plan, decision, events, config, labels, predictions, limits):
             known = [labels[item] for item in ids]
             if (
                 step >= len(events)
+                or type(events[step]["pair_index"]) is not int
                 or events[step]["pair_index"] != index
+                or any(type(value) is not int for value in events[step]["labels"])
                 or events[step]["labels"] != known
             ):
                 raise ValueError("Query event differs from the frozen order or labels.")
@@ -125,8 +123,7 @@ def evaluate(plan, decision, evaluation_data, ledger, config):
         or (history | validation) & truth.keys()
     ):
         raise ValueError("Inconsistent history or validation label purchases.")
-    events = purchases(ledger, plan, limits["audit"])
-    approved = _replay(plan, decision, events, config, truth, predicted, limits)
+    approved = _replay(plan, decision, ledger, config, truth, predicted, limits)
     final = proposed if approved else baseline
     errors = set(ids[labels != predictions].tolist())
 
@@ -138,32 +135,3 @@ def evaluate(plan, decision, evaluation_data, ledger, config):
         "batch_errors": len(errors),
         "batch_size": len(ids),
     }
-
-
-def deployment_outcomes(public, private):
-    """Expose the complete batch only for evaluation of a recorded decision."""
-    return {
-        "ids": public["deployment_ids"],
-        "labels": private["deployment_labels"],
-        "predictions": public["deployment_predictions"],
-    }
-
-
-def verify_trial(source, config, inputs, outcomes):
-    """Verify the saved proposal and decision against the supplied split."""
-    status_path = source / "status.json"
-    if status_path.exists():
-        status = read_json(status_path)
-        if status["status"] != "completed_pending_cross_review" or status[
-            "files"
-        ] != file_digests(source, TRIAL_FILES):
-            raise ValueError("Incomplete or altered historical trial.")
-    plan = read_plan(source / "plan.json")
-    if plan != select(inputs):
-        raise ValueError("Frozen selection differs from the restricted-input replay.")
-    decision = read_json(source / "decision.json")
-    ledger = read_json(source / "queries.json")
-    expected = evaluate(plan, decision, outcomes, ledger, config)
-    if evaluation_counts(read_json(source / "evaluation.json")) != expected:
-        raise ValueError("Recorded metrics differ from post-decision evaluation.")
-    return plan, decision

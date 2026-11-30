@@ -91,10 +91,11 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     evidence = {
         "protocol": "paired-conditional-supplement-v2",
-        "source_manifest": manifest,
-        "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "source_manifest_sha256": hashlib.sha256(
+            (args.source / "manifest.json").read_bytes()
+        ).hexdigest(),
         "records": records,
-        **provenance(),
+        **provenance(script=__file__),
     }
     write_json(args.output / "comparison.json", evidence)
     summary = []

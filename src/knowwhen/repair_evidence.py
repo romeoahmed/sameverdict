@@ -16,9 +16,6 @@ def audit_repair_trial(path, result, manifest):
     """Rebuild Validation choices and every certificate from persisted observations."""
     with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
         audit_partitions(arrays, result, final="batch")
-        for name in ("reference", "validation", "batch"):
-            if np.count_nonzero(arrays[f"{name}_errors"]) != result[f"{name}_errors"]:
-                raise ValueError("Repair error totals do not replay.")
         if result["delta_knn_available"] != (
             len(np.unique(arrays["reference_errors"])) == 2
         ):

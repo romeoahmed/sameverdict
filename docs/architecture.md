@@ -2,7 +2,7 @@
 
 The CLI loads training dependencies for fitting and Matplotlib for reports.
 Ranking and repair audits replay saved decisions using NumPy and SciPy.
-A budget audit also refits the two comparison classifiers.
+A budget audit refits all three classifiers from source data.
 
 | Module                                            | Responsibility                                                                |
 | ------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -39,17 +39,16 @@ if it never certifies.
 
 ## Label-budget extension
 
-`budget_cache.py` fits the original classifier once per split and builds the
-selection input from purchased history, purchased Validation and unlabeled
-Deployment rows. `budget.py` selects a ranking and freezes both sides of each
-exchange. Its audit can obtain labels only through the pair-query callback in
-`budget_study.py`.
+For each dataset and seed, `budget_study.py` fits the Train classifier and
+PCA once. Each allocation receives its purchased history and Validation
+prefixes and the unlabeled Deployment rows. `budget.py` chooses the ranking
+and freezes the exchange. Only the pair-query callback can release audit labels.
 
-After the decision, `budget_evidence.py` replays purchases and independently
-enumerates the paired null tail at each look. `budget_comparison.py` checks
-the split against the source dataset, refits the two comparators and counts
-each model's errors. `budget_replay.py` renders the recorded purchases and
-decision as local HTML. [Budget protocol](budget-protocol.md)
+`budget_evidence.py` checks each purchase and independently enumerates the
+paired null tail. `budget_comparison.py` refits both alternatives and counts
+each policy's own errors. A budget audit refits the original classifier as well
+and compares the saved probabilities, fitting IDs, acceptance masks and counts.
+[Budget protocol](budget-protocol.md)
 
 ## Computation and replay
 

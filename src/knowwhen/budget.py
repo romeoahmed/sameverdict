@@ -93,7 +93,7 @@ def audit(plan, query_pair, config):
     )
     limit = allocation(config)["audit"]
     looks = sorted({min(size, k) for k in PAIR_LOOKS}) if size else []
-    order = np.random.default_rng(config["query_seed"]).permutation(size)
+    order = np.random.default_rng(config["split_seed"] + 3).permutation(size)
     sampled = positive = negative = 0
     approved = False
     checks = []

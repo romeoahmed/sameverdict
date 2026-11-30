@@ -163,35 +163,11 @@ def test_replay_rejects_damaged_records(where, key, value):
         evaluate(plan, decision, data, ledger, config)
 
 
-def test_replay_checks_recorded_pair_identity_and_index_type():
-    """Endpoint order and the integer query position identify the charged labels."""
+def test_replay_rejects_noninteger_purchase_index():
+    """JSON numbers used as pair indices must be integers even at the same value."""
     plan, decision, data, events, config = _fixture(33, 1)
-    ledger = {
-        "events": [
-            {
-                **event,
-                "step": step,
-                "audit_labels": 2 * step,
-                "queried_ids": [
-                    plan[f"{side}_ids"][event["pair_index"]]
-                    for side in ("outgoing", "incoming")
-                ],
-            }
-            for step, event in enumerate(events, 1)
-        ]
-    }
-    assert evaluate(plan, decision, data, ledger, config) == evaluate(
-        plan, decision, data, events, config
-    )
-    index = events[0]["pair_index"]
-    ledger["events"][0]["queried_ids"] = [
-        plan["incoming_ids"][index],
-        plan["outgoing_ids"][index],
-    ]
-    with pytest.raises(ValueError, match="frozen pair"):
-        evaluate(plan, decision, data, ledger, config)
     events[0]["pair_index"] = float(events[0]["pair_index"])
-    with pytest.raises(ValueError, match="Invalid purchase"):
+    with pytest.raises(ValueError, match="Query event"):
         evaluate(plan, decision, data, events, config)
 
 

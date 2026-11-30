@@ -1,15 +1,7 @@
 # Locality extension diagnostics
 
-All parameters were selected by Validation AURC. AUGRC is a secondary measure
-of accepted-error mass integrated over coverage. Delta and W/T/L
-(wins/ties/losses) compare each method with residual correction on the same
-trial; lower AURC is better. SD describes variation across overlapping splits.
-
-The 80% budget refers to Validation; reported coverage and risk are measured on
-Test. Parentheses after risk give defined trials / total trials. Zero-strength
-counts show how often selection retained the uncorrected score; n/a marks methods
-without a strength parameter. See the [extension report](README.md) and
-[research interpretation](../research-direction.md#6-extension-outcomes).
+Exploratory evidence; all parameters use Validation AURC. AUGRC is secondary.
+Paired SD describes overlapping splits, not an independent-sample interval.
 
 | Dataset       | Model    | Method              |    AURC |   AUGRC | Delta vs residual ± SD | W/T/L vs residual | Test coverage at 80% budget |       Test risk | Zero-strength trials |
 | ------------- | -------- | ------------------- | ------: | ------: | ---------------------: | ----------------- | --------------------------: | --------------: | -------------------: |
@@ -100,8 +92,7 @@ without a strength parameter. See the [extension report](README.md) and
 
 ## Observed error counts
 
-Minimum and maximum error counts across the ten splits. Counts are shared
-across selectors because each trial uses the same classifier and partitions.
+Min-max across splits; counts are shared across selectors.
 
 | Dataset       | Model    | Reference | Validation | Test    |
 | ------------- | -------- | --------- | ---------- | ------- |

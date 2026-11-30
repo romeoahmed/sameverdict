@@ -12,16 +12,11 @@ assumptions, false-adoption bound, and label-budget limit for rare gains.
 
 ## Evidence and main outcomes
 
-| Evidence                 | Design                                                                          | Read                                                                                                   |
-| ------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| Development              | Seven existing datasets, three classifiers, ten new splits: 210 fits            | [Full table](development/README.md), [JSON](development/summary.json)                                  |
-| New datasets             | MAGIC, HTRU2, Letter; same frozen rules, three classifiers, ten splits: 90 fits | [Full table](new-data/README.md), [JSON](new-data/summary.json)                                        |
-| Controlled populations   | 18 fixed joint-error populations; 108,000 audit permutations                    | [Power figure](power/power.png), [counts and intervals](power/power.json)                              |
-| Conditional KL amendment | Same fitted proposals and matched audit permutations; conditional KL bound      | [Development](development/conditional-summary.json), [new datasets](new-data/conditional-summary.json) |
-
-The subsequent [binomial comparator review](binomial/README.md) isolates
-finite-population information more closely; its smaller savings are the current
-interpretation. The four-method evidence remains the earlier research stage.
+The original three certificates were evaluated on 210 development fits and
+90 fits on MAGIC, HTRU2 and Letter. The conditional KL and binomial comparisons
+were added after those outcomes and reuse the same proposals and sampled pairs.
+[Original three-certificate tables](repair-tables.md) ·
+[Reproduce all five methods and intervals](../reproducibility.md#fixed-batch-repair-210-development-and-90-new-dataset-fits)
 
 Each fitted trial has 100 conditional audit randomizations per matching variant.
 They are not extra independent classifier fits. Repeated dataset splits overlap.
@@ -76,43 +71,17 @@ The closer classical conditional KL bound also needs 159.1 labels in the sparse
 case. The apparent sparse-case improvement over separate intervals is therefore
 already explained by classical conditioning. In the dense case it needs 671.8
 labels, and half-budget adoption probability is 0.4055 versus 0.873 for the
-exact test. Their 95% binomial Monte Carlo intervals are retained in the JSON.
+exact test. The controlled run records the corresponding 95% binomial Monte Carlo intervals.
 That v2 comparison combined tail sharpness with finite-population information.
 The later binomial comparator needs 489.1 labels and reaches 0.7190 half-budget
 power in the dense case, isolating a smaller 13.5% finite-population label saving.
-Sparse and rare-gain cases show no additional saving over binomial. See the
-[five-method evidence](binomial/README.md) for all populations and intervals.
+Sparse and rare-gain cases show no additional saving over binomial.
 
 For the 512-pair dense null, the paired test adopted by the final look in
 1.26% of simulated audits. The error budget for this controlled comparison was
 5% across the scheduled looks.
 
-![Controlled certificate power](power/power.png)
-
-## Reading the complete tables
-
-- **Coverage:** nominal acceptance fraction. The integer accepted count is fixed
-  and identical for baseline and replacement within each batch.
-- **Unguarded delta:** proposed risk minus baseline risk before certification.
-  **Guarded delta:** risk after the audit decision minus baseline risk. Retaining
-  the baseline contributes zero; negative values indicate improvement.
-- **Audit labels:** mean labels queried, including audits that do not approve a
-  replacement. Train, Reference, and Validation label costs are additional.
-- **Early cert.:** fraction of all audits that approve before querying every
-  replacement pair. This is not the fraction among approvals alone.
-- **False / null:** erroneous approvals / audits of non-improving proposals.
-  Zero-size replacements are included in the denominator.
-
-Matching is by challenger score (`matched`) or a random permutation (`random`).
-Certificates are the exact conditional test (`paired`), separate hypergeometric
-error-total bounds (`separate`), and a Hoeffding–Serfling bound (`serfling`).
-Every variant preserves accepted count and receives its own error budget.
-
-Risk changes and label costs first average audit repetitions within a fitted
-trial, then average trials. Repetitions describe sampling uncertainty on fixed
-batches; overlapping splits are not independent replications. The guarantee
-concerns the fixed batch under the stated audit design. A full replacement
-census establishes its gain exactly.
+![Controlled power for five certificates](power.png)
 
 ## Failure cases and limits retained
 

@@ -1,12 +1,75 @@
 """Freeze a budget proposal, purchase pair labels, and record the observed outcome."""
 
-from pathlib import Path
+from dataclasses import dataclass
+
+import numpy as np
+from threadpoolctl import threadpool_limits
 
 from knowwhen.artifacts import write_json
 from knowwhen.budget import audit, select
-from knowwhen.budget_cache import build_inputs, validate_cache, write_packet
-from knowwhen.budget_evidence import deployment_outcomes, evaluate
-from knowwhen.budget_protocol import allocation
+from knowwhen.budget_protocol import MODEL, allocation
+from knowwhen.data import Dataset, Split, load_dataset, split_indices
+from knowwhen.fitting import fit_predictor
+
+
+@dataclass(frozen=True, slots=True)
+class FittedSplit:
+    """Share one Train fit across the allocation grid for a dataset and seed."""
+
+    dataset: Dataset
+    seed: int
+    split: Split
+    arrays: dict
+
+    def inputs(self, config):
+        """Release only the purchased prefixes and unlabeled deployment features."""
+        if (config["dataset"], config["split_seed"]) != (self.dataset.name, self.seed):
+            raise ValueError("Condition and fitted split disagree.")
+        limits = allocation(config)
+        inputs = {}
+        for name in ("history", "validation", "deployment"):
+            ids = self.arrays[f"{name}_ids"]
+            count = limits.get(name, len(ids))
+            if count > len(ids):
+                raise ValueError("Purchase exceeds the available pool.")
+            ids = ids[:count]
+            inputs[f"{name}_ids"] = ids
+            inputs[f"{name}_features"] = self.dataset.features[ids]
+            inputs[f"{name}_geometry"] = self.arrays[f"{name}_geometry"][:count]
+            prob = self.arrays[f"{name}_probabilities"][:count]
+            if name != "history":
+                inputs[f"{name}_probabilities"] = prob
+                inputs[f"{name}_tie_keys"] = self.arrays[f"{name}_tie_keys"][:count]
+            if name == "deployment":
+                inputs["deployment_predictions"] = prob.argmax(axis=1)
+            else:
+                labels = self.dataset.labels[ids]
+                inputs[f"{name}_labels"] = labels
+                inputs[f"{name}_errors"] = labels != prob.argmax(axis=1)
+        return inputs
+
+
+def fit_split(name, seed):
+    """Fit once and order both labeled pools before observing purchase outcomes."""
+    dataset = load_dataset(name)
+    split = split_indices(dataset.labels, seed=seed)
+    pools, ties = np.random.default_rng(seed + 1), np.random.default_rng(seed + 2)
+    arrays = {}
+    with threadpool_limits(limits=1):
+        model, geometry = fit_predictor(dataset, split, MODEL, seed)
+        for pool, ids in (
+            ("history", split.reference),
+            ("validation", split.validation),
+            ("deployment", split.test),
+        ):
+            order = slice(None) if pool == "deployment" else pools.permutation(len(ids))
+            features = dataset.features[ids]
+            arrays[f"{pool}_ids"] = ids[order]
+            arrays[f"{pool}_geometry"] = geometry.transform(features)[order]
+            arrays[f"{pool}_probabilities"] = model.predict_proba(features)[order]
+            if pool != "history":
+                arrays[f"{pool}_tie_keys"] = ties.permutation(len(ids))[order]
+    return FittedSplit(dataset, seed, split, arrays)
 
 
 class LabelAccess:
@@ -59,32 +122,19 @@ class LabelAccess:
         return self._purchases[pair_index]
 
 
-def run_study(config, cache, destination, *, packet=None):
-    """Record a fixed-model trial and retain actual charges if a stage fails."""
-    limits = allocation(config)
-    destination = Path(destination)
-    destination.mkdir(parents=True, exist_ok=False)
-    write_json(destination / "config.json", config)
-    _, public, private = validate_cache(cache, config)
-    inputs = build_inputs(public, private, config)
-    if packet is not None:
-        write_packet(packet, inputs, config)
+def run_study(config, inputs, deployment_labels, destination):
+    """Freeze the proposal before querying pairs and retain charges on interruption."""
     plan = select(inputs)
     write_json(destination / "plan.json", plan)
     access = LabelAccess(
-        public["deployment_ids"],
-        private["deployment_labels"],
+        inputs["deployment_ids"],
+        deployment_labels,
         plan["outgoing_ids"],
         plan["incoming_ids"],
-        limits["audit"],
+        allocation(config)["audit"],
     )
     try:
         decision = audit(plan, access.query_pair, config)
     finally:
-        events = access.events
-        write_json(destination / "queries.json", events)
+        write_json(destination / "queries.json", access.events)
     write_json(destination / "decision.json", decision)
-    result = evaluate(
-        plan, decision, deployment_outcomes(public, private), events, config
-    )
-    write_json(destination / "evaluation.json", result)

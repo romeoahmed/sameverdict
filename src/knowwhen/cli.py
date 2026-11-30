@@ -35,11 +35,6 @@ def main():
     )
     budget.add_argument("--seed", type=int, default=9100)
     budget.add_argument("--output", type=Path, required=True)
-    budget.add_argument(
-        "--export-packet",
-        action="store_true",
-        help="Also save the inputs released to selection",
-    )
     run = commands.add_parser("run", help="Fit classifiers and evaluate selectors")
     repair = commands.add_parser(
         "repair", help="Certify fixed-batch replacements at unchanged acceptance count"
@@ -69,7 +64,7 @@ def main():
     repair.add_argument("--audit-repetitions", type=int, default=100)
     report = commands.add_parser("report", help="Summarize saved trial evidence")
     report.add_argument("source", type=Path)
-    report.add_argument("--output", type=Path, default=Path("docs/results"))
+    report.add_argument("--output", type=Path, required=True)
     audit = commands.add_parser(
         "audit", help="Replay saved metrics and verify complete evidence"
     )
@@ -81,7 +76,7 @@ def main():
         config = budget_protocol.development_config(
             args.dataset, args.total, args.history_fraction, seed=args.seed
         )
-        summary = run_condition(config, args.output, export_packet=args.export_packet)
+        summary = run_condition(config, args.output)
         arms = summary["arms"]
         delta = (
             arms["fixed_selected"]["accepted_errors"]
@@ -95,9 +90,7 @@ def main():
         build_report(args.source, args.output)
         return
     if args.command == "audit":
-        if (args.source / "trial/config.json").is_file() and not (
-            args.source / "manifest.json"
-        ).is_file():
+        if (args.source / "config.json").is_file():
             from knowwhen.budget_comparison import verify_condition
 
             verify_condition(args.source)

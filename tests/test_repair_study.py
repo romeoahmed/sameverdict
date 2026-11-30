@@ -164,8 +164,7 @@ def test_unqueried_labels_cannot_change_an_early_paired_decision():
 def test_repair_pipeline_replays_and_reports(repair_run, tmp_path):
     """The public audit/report path covers real proposals and every audit variant."""
     report = tmp_path / "report"
-    build_report(repair_run, report)
-    rows = json.loads((report / "summary.json").read_text())
+    rows = build_report(repair_run, report)
     assert {(r["coverage"], r["matching"], r["certificate"]) for r in rows} == {
         (coverage, matching, method)
         for coverage in (0.8, 0.9)

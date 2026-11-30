@@ -7,7 +7,7 @@ import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
-from knowwhen.artifacts import read_json, write_json
+from knowwhen.artifacts import read_json
 from knowwhen.diagnostics import extension_report
 from knowwhen.evidence import audit_run
 from knowwhen.metrics import acceptance_mask, risk_coverage_curve
@@ -54,7 +54,6 @@ def summarize(results):
                     if len(trials) > 1
                     else None,
                     "wins": int((differences < -1e-12).sum()),
-                    "ties": int((np.abs(differences) <= 1e-12).sum()),
                 }
             )
     return rows
@@ -98,15 +97,12 @@ def _risk_figure(results, paths, destination):
 
 
 def build_report(source: Path, destination: Path):
-    """Audit a complete run and write English tables, JSON evidence, and PNG figures."""
+    """Audit a complete run and write tables and figures."""
     manifest, results, paths = audit_run(source)
     if manifest["protocol"] == REPAIR_PROTOCOL:
-        return write_repair_report(manifest, results, destination)
+        return write_repair_report(results, destination)
     rows = summarize(results)
     destination.mkdir(parents=True, exist_ok=False)
-    for name, evidence in (("manifest", manifest), ("trials", results)):
-        write_json(destination / f"{name}.json", evidence)
-    write_json(destination / "summary.json", rows)
     lines = [
         "# Experimental results",
         "",
@@ -114,8 +110,7 @@ def build_report(source: Path, destination: Path):
         "Paired delta subtracts maximum-probability AURC for the same fitted "
         "classifier. SD describes variation across overlapping splits.",
         "",
-        "See [operating points and ablations](operating-points.md), "
-        "[per-trial evidence](trials.json), and [run provenance](manifest.json).",
+        "See [operating points and ablations](operating-points.md).",
         "",
         "| Dataset | Model | Method | AURC | Paired delta ± SD | Wins / trials |",
         "| --- | --- | --- | ---: | ---: | ---: |",
@@ -246,8 +241,6 @@ def _mechanism_figure(paths, destination):
     path = min(selected, key=lambda item: int(item.parent.name))
     result = read_json(path)
     with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
-        if "test_features" not in arrays:
-            return
         points = arrays["test_features"]
         errors = arrays["test_errors"].astype(bool)
         base = arrays["test_maximum_probability"]
@@ -259,7 +252,7 @@ def _mechanism_figure(paths, destination):
         axes[:2], ("maximum_probability", "residual"), (base, corrected), strict=True
     ):
         policy = result["selectors"][method]["policies"]["0.8"]
-        threshold = -np.inf if policy["reject_all"] else policy["threshold"]
+        threshold = policy["threshold"] if policy["threshold"] is not None else -np.inf
         accepted = acceptance_mask(scores, threshold=threshold)
         for mask, color, marker, label in (
             (~accepted, "#cbd5e1", ".", "Rejected"),

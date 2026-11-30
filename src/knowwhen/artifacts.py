@@ -9,17 +9,6 @@ from itertools import product
 from pathlib import Path
 
 
-def digest(path):
-    """Return a file's SHA-256 digest."""
-    with Path(path).open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def file_digests(directory, filenames):
-    """Fingerprint a known set of files relative to one evidence directory."""
-    return {name: digest(directory / name) for name in filenames}
-
-
 def read_json(path):
     """Read standards-compliant JSON, rejecting nonfinite numbers and duplicate keys."""
 
@@ -124,8 +113,15 @@ def audit_partitions(arrays, result, *, final):
         raise ValueError("Partitions must cover every sample exactly once.")
 
 
-def provenance():
-    """Describe the current source, configuration, and numerical environment."""
+def provenance(*, script=None):
+    """Identify the executed package and optional study script with one digest."""
+    files = sorted(Path(__file__).parent.glob("*.py"))
+    if script is not None:
+        files.append(Path(script))
+    source = hashlib.sha256()
+    for path in files:
+        source.update(path.name.encode() + b"\0")
+        source.update(hashlib.sha256(path.read_bytes()).digest())
     return {
         "python": platform.python_version(),
         "platform": platform.platform(),
@@ -140,13 +136,5 @@ def provenance():
                 "knowwhen",
             )
         },
-        "source_sha256": {
-            path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-            for path in sorted(Path(__file__).parent.glob("*.py"))
-        },
-        "configuration_sha256": {
-            name: hashlib.sha256(Path(name).read_bytes()).hexdigest()
-            for name in ("pyproject.toml", "uv.lock", "pytest.toml", ".python-version")
-            if Path(name).is_file()
-        },
+        "source_sha256": source.hexdigest(),
     }

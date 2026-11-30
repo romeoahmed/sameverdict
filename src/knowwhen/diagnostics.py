@@ -6,7 +6,6 @@ import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
-from knowwhen.artifacts import write_json
 from knowwhen.metrics import generalized_auc
 
 EXTENSION_METHODS = (
@@ -23,7 +22,7 @@ def extension_report(results, paths, destination):
     """Replay secondary metrics and expose paired changes and sparse error counts."""
     if "shrinkage" not in results[0]["selectors"]:
         return
-    records = []
+    grouped = defaultdict(list)
     for result, path in zip(results, paths, strict=True):
         with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
             test_errors = arrays["test_errors"]
@@ -34,12 +33,8 @@ def extension_report(results, paths, destination):
             }
             for method in EXTENSION_METHODS:
                 selected = result["selectors"][method]
-                records.append(
+                grouped[result["dataset"], result["model"], method].append(
                     {
-                        "dataset": result["dataset"],
-                        "model": result["model"],
-                        "seed": result["seed"],
-                        "method": method,
                         **counts,
                         "aurc": selected["test"]["aurc"],
                         "augrc": generalized_auc(test_errors, arrays[f"test_{method}"]),
@@ -52,10 +47,6 @@ def extension_report(results, paths, destination):
                         "risk_80": selected["policies"]["0.8"]["test"]["risk"],
                     }
                 )
-    write_json(destination / "diagnostics.json", records)
-    grouped = defaultdict(list)
-    for record in records:
-        grouped[record["dataset"], record["model"], record["method"]].append(record)
     lines = [
         "# Locality extension diagnostics",
         "",

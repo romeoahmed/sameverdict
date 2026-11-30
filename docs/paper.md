@@ -301,7 +301,7 @@ Table 2 compares local evidence with the same labeled Reference budget.
 On Covertype, local error alone harms ranking while both combinations help.
 Residual slightly beats blending for logistic regression; blending wins for the
 MLP. Local error already explains much of the localized-noise improvement, and
-Trust wins on Digits/MLP. The [complete report](results/README.md) retains all
+Trust wins on Digits/MLP. The [complete report](results/ranking.md) retains all
 probability scores and Reference-budget ablations.
 
 ![Mean risk-coverage curves](results/risk-coverage.png)
@@ -344,7 +344,7 @@ splits, and grids. It adds Spambase [12] and Banknote [13], deduplicated by feat
 identity to 4,207 and 1,348 rows, and three selectors: positive-part variance
 shrinkage, confidence-only neighbors, and jointly shuffled reference evidence.
 Its 140 fits include the original 100 combinations; they are not independent
-confirmation. [Full diagnostics](extension-results/diagnostics.md) include AUGRC,
+confirmation. [Full diagnostics](results/diagnostics.md) include AUGRC,
 fixed thresholds, error counts, and paired comparisons.
 
 On Covertype/logistic, residual AURC 0.14964 compares with 0.16857 for
@@ -388,7 +388,7 @@ expose useful same-resource comparisons.
 The practical choice is how much to trust a local estimate when Reference
 errors are scarce. The zero-strength option can recover the original ranking
 on Validation, yet the Digits/logistic results show how selection can still
-worsen Test AURC. A separate [repair study](repair-results/README.md) measures
+worsen Test AURC. A separate [repair study](results/repair.md) measures
 how many Deployment labels are needed to certify a change on one fixed batch.
 
 [Reproducibility](reproducibility.md) gives the commands and raw arrays needed

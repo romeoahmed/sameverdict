@@ -14,7 +14,7 @@ that followed.
 | Closer comparator review     | Classical conditioning explains some gains; finite-population savings are narrower |
 
 The extension's 140 combinations include the original 100. Its [protocol](extension-protocol.md),
-[results](extension-results/README.md), and [diagnostics](extension-results/diagnostics.md)
+[results](results/ranking.md), and [diagnostics](results/diagnostics.md)
 retain all negative outcomes. Later fits and audit repetitions do not make reused
 observations independent.
 
@@ -140,11 +140,9 @@ the identity at 31 slopes using 20,000 balanced points. This check was added aft
 benchmark inspection to illustrate the algebra; it is not another learned-model
 experiment or an external confirmation.
 
-![Projection identity check](projection-results/projection.png)
+![Projection identity check](results/projection.png)
 
-The [script](../scripts/projection_check.py) and
-[numeric evidence](projection-results/projection.json) make the illustration
-reproducible. The setup deliberately isolates representation information and does
+The [quadrature script](../scripts/projection_check.py) regenerates the figure and all 31 numerical records. The setup deliberately isolates representation information and does
 not estimate the unknown covariance on real test labels to select a method.
 
 For finite-sample noise, suppose a local residual estimate $M$ is unbiased for a fixed
@@ -281,7 +279,7 @@ conditional Chernoff comparator using exactly the same saved observations. It
 explained away the original sparse-case advantage; an additional cost advantage
 remained in mixed-sign controlled populations and some logistic-model datasets.
 The full chronology and negative cases remain in
-[the result assessment](repair-results/README.md).
+[the result assessment](results/repair.md).
 
 Two hoped-for claims failed: estimated-score matching did not materially reduce
 annotation cost, and strong MLP/histogram models on the new datasets generally
@@ -312,8 +310,7 @@ For 512-pair `gain_dense`, mean label costs are 423.296 (exact), 489.088
 new Letter/logistic and MAGIC/logistic batches at 80% acceptance, savings over
 binomial are 10.9% and 11.7%, smaller than the earlier 28–30% KL comparison.
 The conservative conditional Monte Carlo interval includes zero for Letter and
-excludes it for MAGIC. Complete [five-method evidence](repair-results/binomial/README.md)
-retains all other settings and the no-gain cases.
+excludes it for MAGIC. The [repair results](results/repair.md) include the no-gain settings.
 
 ## 11. Budgeted use of reference labels
 
@@ -322,7 +319,23 @@ the labeled Reference examples would reduce accepted errors. The development
 comparison fixed the label purchases and accepted count, then added two offline
 refits: Train plus purchased history, and Train plus the full purchased packet.
 This question concerns changes in both predictions and acceptance.
-[Protocol](budget-protocol.md) · [Results](budget-results/README.md)
+
+On five overlapping sensitivity splits, before audit the fixed selector averaged
+0.6 fewer accepted errors than the history refit on Digits and 1.2 fewer on
+MAGIC. After audit the fixed policy and history refit both averaged 343.8 on
+MAGIC. Maximum probability tied for best on Validation in 19 of 22 conditions
+and won outright twice. The blend won only on MAGIC split 9200. Its 162
+proposed exchanges would have reduced accepted errors from 347 to 341, versus
+349 for the history refit. After 32 purchases, six pairs favored adoption and
+nine favored retention. The next look required 128 labels, exceeding the
+112-label audit budget. All 22 conditions retained the baseline.
+
+On the original split at the primary allocation, retraining reduced Digits
+full-batch errors from 12 to 11 but increased accepted errors from 1 to 2.
+On MAGIC it reduced accepted errors from 329 to 328 with 568 full-batch
+errors in both arms. Independent review and evaluation on separately chosen
+splits remain pending.
+[Protocol](budget-protocol.md) · [Results](results/budget.md)
 
 ## Sources
 

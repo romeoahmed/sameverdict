@@ -39,7 +39,7 @@ def test_audit_rejects_incomplete_or_invalid_evidence(evidence, tmp_path, damage
             del result["selectors"]["residual"]["policies"]["0.9"]
         case "reject_all":
             policy = result["selectors"]["random"]["policies"]["0.8"]
-            assert policy["reject_all"] and policy["threshold"] is None
+            assert policy["threshold"] is None
             policy["threshold"] = 0
         case "metric":
             result["selectors"]["residual"]["test"]["aurc"] += 0.1
@@ -58,12 +58,11 @@ def test_audit_rejects_incomplete_or_invalid_evidence(evidence, tmp_path, damage
 
 
 def test_report_is_rebuilt_from_audited_evidence(evidence, tmp_path):
-    """The report retains the trial and leaves its single-split SD undefined."""
+    """The report shows the baseline and leaves single-split SD undefined."""
     destination = tmp_path / "report"
     rows = build_report(evidence, destination)
-    trial = json.loads((evidence / "digits/logistic/42/result.json").read_text())
-    assert json.loads((destination / "trials.json").read_text()) == [trial]
     baseline = next(row for row in rows if row["method"] == "maximum_probability")
+    assert f"{baseline['aurc_mean']:.5f}" in (destination / "README.md").read_text()
     assert baseline["paired_delta_mean"] == 0
     assert baseline["paired_delta_sd"] is None
 

@@ -38,8 +38,8 @@ uv run knowwhen audit runs/budget-example
 ```
 
 Each model's accepted and full-batch error counts are in
-`runs/budget-example/comparison/summary.json`.
-[Full study and purchase replay](docs/reproducibility.md#budget-allocation-and-offline-retraining)
+`runs/budget-example/summary.json`.
+[Full study and audit commands](docs/reproducibility.md#budget-allocation-and-offline-retraining)
 
 ## Findings
 
@@ -63,17 +63,17 @@ For fixed-batch repair at 80% acceptance on MAGIC/logistic, the exact paired
 test used 172.2 labels on average versus 195.0 for the conditional binomial
 test. On HTRU2/logistic, both used all 180.2 replacement labels on average.
 Each sampled pair costs two labels. These costs exclude fitting and selection.
-[Repair results](docs/repair-results/README.md)
+[Repair results](docs/results/repair.md)
 
 ## Study records
 
-| Study                                                               | Design                                                                                      | Evidence                                                                                                                |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Original ranking, 100 fits                                          | [Protocol](docs/protocol.md)                                                                | [Results](docs/results/README.md)                                                                                       |
-| Ranking extension, 140 fits including the original 100 combinations | [Protocol](docs/extension-protocol.md)                                                      | [Results](docs/extension-results/README.md) and [diagnostics](docs/extension-results/diagnostics.md)                    |
-| Oracle approximation to conditional error                           | [Derivation](docs/research-direction.md#4-oracle-approximation-and-finite-sample-shrinkage) | [Numerical illustration](docs/projection-results/projection.png)                                                        |
-| Fixed-batch repair, 210 development fits and 90 on new datasets     | [Protocol](docs/repair-protocol.md) and [proof](docs/repair-theory.md)                      | [Results](docs/repair-results/README.md) and [post-outcome comparator analysis](docs/repair-results/binomial/README.md) |
-| Label allocation, 22 development conditions                         | [Protocol](docs/budget-protocol.md)                                                         | [Selection versus retraining](docs/budget-results/README.md)                                                            |
+| Study                                                               | Design                                                                                      | Evidence                                                                                                               |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Original ranking, 100 fits                                          | [Protocol](docs/protocol.md)                                                                | [Ranking table](docs/results/ranking.md)                                                                               |
+| Ranking extension, 140 fits including the original 100 combinations | [Protocol](docs/extension-protocol.md)                                                      | [Ranking table](docs/results/ranking.md) and [diagnostics](docs/results/diagnostics.md)                                |
+| Oracle approximation to conditional error                           | [Derivation](docs/research-direction.md#4-oracle-approximation-and-finite-sample-shrinkage) | [Numerical illustration](docs/results/projection.png)                                                                  |
+| Fixed-batch repair, 210 development fits and 90 on new datasets     | [Protocol](docs/repair-protocol.md) and [proof](docs/repair-theory.md)                      | [Findings and comparator analysis](docs/results/repair.md)                                                             |
+| Label allocation, 22 development conditions                         | [Protocol](docs/budget-protocol.md)                                                         | [Results](docs/results/budget.md) and [interpretation](docs/research-direction.md#11-budgeted-use-of-reference-labels) |
 
 Split standard deviations describe variation across overlapping partitions.
 Repair audit repetitions vary the sampled pairs on a fixed fitted batch.

@@ -1,19 +1,19 @@
 # Operating points and reference-budget ablations
 
-Values average trial-level rates across ten overlapping splits. Undefined
-values are omitted; fixed-policy risk reports the number of defined trials.
-This page separates retrospective ordering, frozen thresholds, and Reference
-budget effects. See the [main result table](README.md) for AURC comparisons.
+Values are means across seeds. Undefined values are omitted from means and their counts are shown for fixed-policy risk.
 
 ## Retrospective ranking
 
-Risk is evaluated on the first 80% or 90% of ranked Test examples, rounded
-down to an integer count, with expected ordering within exact ties. Error
-capture is the fraction of all Test errors excluded by rejecting the remaining
-approximately 20%. It is undefined on a trial with no Test errors.
+Risk uses the specified fraction of ranked Test examples. Error capture is the fraction of original errors removed by rejecting approximately 20%.
 
 | Dataset       | Model    | Method              | Risk at 80% | Risk at 90% | Error capture at 20% rejection |
 | ------------- | -------- | ------------------- | ----------: | ----------: | -----------------------------: |
+| banknote      | logistic | maximum_probability |     0.00000 |     0.00000 |                        1.00000 |
+| banknote      | logistic | residual            |     0.00000 |     0.00000 |                        1.00000 |
+| banknote      | logistic | blend               |     0.00000 |     0.00000 |                        1.00000 |
+| banknote      | mlp      | maximum_probability |     0.00679 |     0.01154 |                        0.92314 |
+| banknote      | mlp      | residual            |     0.00123 |     0.00659 |                        0.97065 |
+| banknote      | mlp      | blend               |     0.00123 |     0.00769 |                        0.97065 |
 | covertype     | logistic | maximum_probability |     0.22646 |     0.25152 |                        0.34388 |
 | covertype     | logistic | residual            |     0.21779 |     0.24659 |                        0.36900 |
 | covertype     | logistic | blend               |     0.21908 |     0.24770 |                        0.36529 |
@@ -38,6 +38,12 @@ approximately 20%. It is undefined on a trial with no Test errors.
 | moons         | mlp      | maximum_probability |     0.01833 |     0.03296 |                        0.77562 |
 | moons         | mlp      | residual            |     0.01708 |     0.03173 |                        0.78926 |
 | moons         | mlp      | blend               |     0.01694 |     0.03086 |                        0.79147 |
+| spambase      | logistic | maximum_probability |     0.03386 |     0.04472 |                        0.64429 |
+| spambase      | logistic | residual            |     0.03267 |     0.04366 |                        0.65803 |
+| spambase      | logistic | blend               |     0.03307 |     0.04454 |                        0.65458 |
+| spambase      | mlp      | maximum_probability |     0.02752 |     0.03979 |                        0.68807 |
+| spambase      | mlp      | residual            |     0.02733 |     0.03908 |                        0.68876 |
+| spambase      | mlp      | blend               |     0.02733 |     0.03926 |                        0.68985 |
 | uniform_noise | logistic | maximum_probability |     0.15667 |     0.15864 |                        0.22006 |
 | uniform_noise | logistic | residual            |     0.15847 |     0.16099 |                        0.21170 |
 | uniform_noise | logistic | blend               |     0.15835 |     0.16075 |                        0.21266 |
@@ -47,13 +53,22 @@ approximately 20%. It is undefined on a trial with no Test errors.
 
 ## Frozen validation thresholds
 
-Validation chooses a threshold that respects its coverage budget and accepts
-whole score-tie blocks. The table reports actual Test coverage and conditional
-risk after applying that frozen threshold. These policies can yield different
-Test coverages, so their risks are not comparisons at exactly equal coverage.
+These are actual Test coverage and conditional error after selecting a threshold on Validation. Coverage is measured, not guaranteed.
 
 | Dataset       | Model    | Method              | Validation budget | Test coverage | Test risk | Defined risks / trials |
 | ------------- | -------- | ------------------- | ----------------: | ------------: | --------: | ---------------------: |
+| banknote      | logistic | maximum_probability |               0.8 |       0.78818 |   0.00000 |                  10/10 |
+| banknote      | logistic | maximum_probability |               0.9 |       0.89360 |   0.00000 |                  10/10 |
+| banknote      | logistic | residual            |               0.8 |       0.79163 |   0.00000 |                  10/10 |
+| banknote      | logistic | residual            |               0.9 |       0.89212 |   0.00000 |                  10/10 |
+| banknote      | logistic | blend               |               0.8 |       0.79606 |   0.00000 |                  10/10 |
+| banknote      | logistic | blend               |               0.9 |       0.89310 |   0.00000 |                  10/10 |
+| banknote      | mlp      | maximum_probability |               0.8 |       0.78670 |   0.00573 |                  10/10 |
+| banknote      | mlp      | maximum_probability |               0.9 |       0.89754 |   0.01205 |                  10/10 |
+| banknote      | mlp      | residual            |               0.8 |       0.79655 |   0.00241 |                  10/10 |
+| banknote      | mlp      | residual            |               0.9 |       0.90099 |   0.00696 |                  10/10 |
+| banknote      | mlp      | blend               |               0.8 |       0.79163 |   0.00125 |                  10/10 |
+| banknote      | mlp      | blend               |               0.9 |       0.89606 |   0.00650 |                  10/10 |
 | covertype     | logistic | maximum_probability |               0.8 |       0.79923 |   0.22624 |                  10/10 |
 | covertype     | logistic | maximum_probability |               0.9 |       0.90100 |   0.25182 |                  10/10 |
 | covertype     | logistic | residual            |               0.8 |       0.80270 |   0.21845 |                  10/10 |
@@ -102,6 +117,18 @@ Test coverages, so their risks are not comparisons at exactly equal coverage.
 | moons         | mlp      | residual            |               0.9 |       0.90456 |   0.03267 |                  10/10 |
 | moons         | mlp      | blend               |               0.8 |       0.80656 |   0.01722 |                  10/10 |
 | moons         | mlp      | blend               |               0.9 |       0.90367 |   0.03208 |                  10/10 |
+| spambase      | logistic | maximum_probability |               0.8 |       0.79636 |   0.03250 |                  10/10 |
+| spambase      | logistic | maximum_probability |               0.9 |       0.89652 |   0.04478 |                  10/10 |
+| spambase      | logistic | residual            |               0.8 |       0.79968 |   0.03182 |                  10/10 |
+| spambase      | logistic | residual            |               0.9 |       0.89668 |   0.04429 |                  10/10 |
+| spambase      | logistic | blend               |               0.8 |       0.80032 |   0.03310 |                  10/10 |
+| spambase      | logistic | blend               |               0.9 |       0.89620 |   0.04447 |                  10/10 |
+| spambase      | mlp      | maximum_probability |               0.8 |       0.79557 |   0.02754 |                  10/10 |
+| spambase      | mlp      | maximum_probability |               0.9 |       0.90032 |   0.04020 |                  10/10 |
+| spambase      | mlp      | residual            |               0.8 |       0.79763 |   0.02848 |                  10/10 |
+| spambase      | mlp      | residual            |               0.9 |       0.90253 |   0.03957 |                  10/10 |
+| spambase      | mlp      | blend               |               0.8 |       0.79873 |   0.02858 |                  10/10 |
+| spambase      | mlp      | blend               |               0.9 |       0.90095 |   0.03948 |                  10/10 |
 | uniform_noise | logistic | maximum_probability |               0.8 |       0.81211 |   0.15544 |                  10/10 |
 | uniform_noise | logistic | maximum_probability |               0.9 |       0.90967 |   0.15811 |                  10/10 |
 | uniform_noise | logistic | residual            |               0.8 |       0.81067 |   0.15840 |                  10/10 |
@@ -117,13 +144,14 @@ Test coverages, so their risks are not comparisons at exactly equal coverage.
 
 ## Reference-budget ablation
 
-Each method selects its parameters anew on the same Validation partition at
-each nested Reference budget. Classifier, geometry, and Test data remain fixed;
-only the amount of Reference evidence changes. Selection is separate across
-budgets, not statistically independent.
+AURC with independently validation-selected parameters at each nested budget.
 
 | Dataset       | Model    | Method      | 25% Reference | 50% Reference | 100% Reference |
 | ------------- | -------- | ----------- | ------------: | ------------: | -------------: |
+| banknote      | logistic | residual    |       0.00011 |       0.00010 |        0.00011 |
+| banknote      | logistic | local_error |       0.00750 |       0.00692 |        0.00424 |
+| banknote      | mlp      | residual    |       0.00453 |       0.00229 |        0.00225 |
+| banknote      | mlp      | local_error |       0.02672 |       0.01555 |        0.00970 |
 | covertype     | logistic | residual    |       0.16518 |       0.15915 |        0.14964 |
 | covertype     | logistic | local_error |       0.22140 |       0.20390 |        0.18057 |
 | covertype     | mlp      | residual    |       0.12635 |       0.12508 |        0.12137 |
@@ -140,6 +168,10 @@ budgets, not statistically independent.
 | moons         | logistic | local_error |       0.02565 |       0.02293 |        0.02085 |
 | moons         | mlp      | residual    |       0.01056 |       0.01147 |        0.01177 |
 | moons         | mlp      | local_error |       0.01895 |       0.01550 |        0.01267 |
+| spambase      | logistic | residual    |       0.02401 |       0.02317 |        0.02466 |
+| spambase      | logistic | local_error |       0.04699 |       0.04134 |        0.04004 |
+| spambase      | mlp      | residual    |       0.01976 |       0.01883 |        0.02030 |
+| spambase      | mlp      | local_error |       0.04749 |       0.04568 |        0.04022 |
 | uniform_noise | logistic | residual    |       0.16310 |       0.16203 |        0.16084 |
 | uniform_noise | logistic | local_error |       0.16434 |       0.16068 |        0.16090 |
 | uniform_noise | mlp      | residual    |       0.16398 |       0.16170 |        0.16287 |

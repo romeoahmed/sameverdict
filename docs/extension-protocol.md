@@ -2,7 +2,7 @@
 
 Protocol identifier: `local-residual-v2-exploration`. Specified on 2026-09-09
 before running the new selectors or examining outcomes on the two additional
-datasets. The design followed the [original ranking results](results/README.md).
+datasets. The design followed the [original ranking results](results/ranking.md).
 It reuses all 100 original dataset/model/seed combinations and adds 40 on
 Spambase and Banknote. See the [original protocol](protocol.md) for fitting,
 partitioning, and metric definitions.

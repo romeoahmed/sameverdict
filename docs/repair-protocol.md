@@ -253,6 +253,5 @@ the same looks, alpha allocation, and exact census rule.
 
 This is a post-outcome refinement of the comparison, not a new preregistration.
 No model, proposal, pairing, sampling seed, or coverage is retuned. The
-[additional evidence](repair-results/binomial/README.md) preserves the older
-four-method records and separates finite-population gains from looseness in the
-KL tail bound. Its results include the settings with no additional gain.
+[results](results/repair.md) separate finite-population gains from looseness
+in the KL tail bound and include settings with no additional gain.

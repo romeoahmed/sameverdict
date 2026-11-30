@@ -151,7 +151,7 @@ shift, subgroup fairness, or finite-sample risk certification are outside this p
 
 Each trial records its split indices, errors, Validation and Test scores,
 candidate AURCs, choices, thresholds, metrics, warnings, and elapsed time.
-The manifest records source hashes and dependency versions. See
+The manifest records a package source digest and dependency versions. See
 [Reproducibility](reproducibility.md) for commands, file layout, and audit scope.
 
 The executable grids and dataset/model names are defined in

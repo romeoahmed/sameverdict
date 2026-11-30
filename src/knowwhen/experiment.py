@@ -189,7 +189,7 @@ def _selectors(dataset, split, predictor, geometry, *, extended=False):
                 pair,
                 method=method,
             )
-    return selections, errors, coordinates
+    return selections, errors
 
 
 def _evaluate(selection, errors):
@@ -198,7 +198,6 @@ def _evaluate(selection, errors):
         threshold = coverage_threshold(selection.validation, coverage=coverage)
         policies[str(coverage)] = {
             "threshold": float(threshold) if np.isfinite(threshold) else None,
-            "reject_all": bool(np.isneginf(threshold)),
             "validation": selective_metrics(
                 errors[1], selection.validation, threshold=threshold
             ),
@@ -226,7 +225,7 @@ def run_trial(dataset: Dataset, *, model, seed, output: Path, extended=False):
     with threadpool_limits(limits=1), warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         predictor, geometry = fit_predictor(dataset, split, model, seed)
-        selections, errors, coordinates = _selectors(
+        selections, errors = _selectors(
             dataset, split, predictor, geometry, extended=extended
         )
     results = {
@@ -238,9 +237,8 @@ def run_trial(dataset: Dataset, *, model, seed, output: Path, extended=False):
         "reference_errors": errors[0],
         "validation_errors": errors[1],
         "test_errors": errors[2],
-        "test_coordinates": coordinates[2],
     }
-    if dataset.features.shape[1] == 2:
+    if dataset.name == "local_noise" and model == "logistic":
         arrays["test_features"] = dataset.features[split.test]
     for name, selection in selections.items():
         arrays[f"validation_{name}"] = selection.validation
@@ -252,9 +250,7 @@ def run_trial(dataset: Dataset, *, model, seed, output: Path, extended=False):
         "model": model,
         "seed": seed,
         "samples": len(dataset.labels),
-        "geometry_dimensions": coordinates[0].shape[1],
         "split_sizes": {name: len(indices) for name, indices in partitions.items()},
-        "base_test_error": float(errors[2].mean()),
         "training_iterations": np.asarray(predictor[-1].n_iter_).tolist(),
         "elapsed_seconds": time.perf_counter() - started,
         "warnings": sorted({str(warning.message) for warning in caught}),

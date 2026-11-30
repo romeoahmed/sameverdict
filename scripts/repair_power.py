@@ -1,7 +1,6 @@
 """Frozen finite-population certificate comparisons, with saved sample counts."""
 
 import argparse
-import hashlib
 from pathlib import Path
 
 import numpy as np
@@ -131,8 +130,7 @@ def run_study(output):
         "alpha": 0.05,
         "methods": METHODS,
         "records": records,
-        "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
-        **provenance(),
+        **provenance(script=__file__),
     }
     np.savez_compressed(output / "samples.npz", allow_pickle=False, **arrays)
     write_json(output / "power.json", evidence)
