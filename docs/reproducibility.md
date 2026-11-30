@@ -57,6 +57,36 @@ comparison script produces supplement v2 with both conditional KL and binomial
 comparators. The fitted `paired-repair-v1` design is unchanged. Earlier versions'
 numbers and amendment chronology remain in [the protocol](repair-protocol.md).
 
+### Budget allocation and offline retraining
+
+Fit a single condition, audit it and open the generated `index.html` to
+inspect the proposal and each purchased pair.
+
+```sh
+uv run knowwhen budget --dataset magic --seed 9200 --output runs/budget-example-magic
+uv run knowwhen audit runs/budget-example-magic
+uv run python -m knowwhen.budget_replay runs/budget-example-magic/trial --output runs/example-pages
+```
+
+The default budget allows 112 history, 32 Validation and 112 Deployment
+labels. Add `--export-packet` when fitting to save the selection inputs in
+`packet/input_B.npz`. The packet includes only the purchased history and
+Validation labels. The split cache also holds the private Deployment labels.
+
+To reproduce all 22 conditions and regenerate the table from an existing run:
+
+```sh
+uv run python scripts/budget_comparison_study.py --root runs/budget-dev --report runs/budget-report
+uv run python scripts/budget_comparison_study.py --root runs/budget-dev --report runs/budget-replay-report --verify-only
+```
+
+The batch shares 12 fixed fits across conditions. Both `--verify-only` and
+`knowwhen audit` on an individual case use the saved fixed predictions and
+refit the two retraining arms. Replay checks the proposal, purchases,
+stopping decision, fitting IDs, acceptance masks and error counts. Floating
+prediction arrays use absolute and relative tolerances of 1e-12.
+[Budget results](budget-results/README.md)
+
 ## Evidence format
 
 ```text
@@ -95,7 +125,7 @@ minimum, all selected ranking metrics, and both fixed-threshold policies. Repair
 replay also reconstructs Validation choices, availability, seeded tie orders,
 sampling/matching orders, exact acceptance sets, and every sampled-label decision.
 
-An audit does not refit the predictor, recover unselected ranking candidates,
+Ranking and repair audits do not refit the predictor, recover unselected ranking candidates,
 prove which model generated the errors, or compare historical hashes with current
 source. Those are separate reproduction/provenance checks. Secondary AUGRC is
 computed by reporting and checked by report reproduction. A hash is a fingerprint,
@@ -149,3 +179,22 @@ uniqueness and baseline membership before reading labels, then counts each
 newly sampled pair once per matching and repetition. A separate regression
 case checks exact binary error counts on float16 inputs. The 140 ranking
 trials and the separate 100-trial original run also passed replay.
+
+### Budget development verification, 2026-11-30
+
+A fresh run of all 22 conditions reproduced the 784 cached and comparison
+arrays in shape, dtype and value. All 32 purchased pairs, stopping decisions,
+accepted risks, full-batch risks and paired contrasts agreed with the archived
+run. Replaying the archive and fitting from scratch both regenerated the
+curated `trials.json` byte for byte.
+
+Across the twelve original Project-KnowWhen conditions at `0e8c031`, Python
+3.15 reproduced every released ID, label, raw feature, predicted class, tie key,
+Validation choice and acceptance set. Maximum absolute differences in PCA
+coordinates and probabilities were at most 1.59e-13 and 7.77e-13 on Digits,
+and 4.27e-14 and 2.78e-15 on MAGIC.
+
+The shared classifier pipeline also reproduced all 36 arrays of the historical
+Digits ranking trial (logistic, seed 0) and all 15 arrays of the repair trial
+(logistic, seed 100). Only elapsed times and the ranking trial's CPU-detection
+warning differed in their JSON records.

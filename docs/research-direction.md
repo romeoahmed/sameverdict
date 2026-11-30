@@ -315,6 +315,15 @@ The conservative conditional Monte Carlo interval includes zero for Letter and
 excludes it for MAGIC. Complete [five-method evidence](repair-results/binomial/README.md)
 retains all other settings and the no-gain cases.
 
+## 11. Budgeted use of reference labels
+
+After the fixed-classifier studies, the advisor asked whether retraining on
+the labeled Reference examples would reduce accepted errors. The development
+comparison fixed the label purchases and accepted count, then added two offline
+refits: Train plus purchased history, and Train plus the full purchased packet.
+This question concerns changes in both predictions and acceptance.
+[Protocol](budget-protocol.md) · [Results](budget-results/README.md)
+
 ## Sources
 
 Numbered links in the text point to the entries below. Sources are grouped by

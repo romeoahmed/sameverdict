@@ -1,15 +1,10 @@
 # KnowWhen
 
-KnowWhen studies **which predictions a fixed classifier should accept**.
-This small, CPU-only Python project examines two questions:
+KnowWhen is a CPU-only study of selective classification. It asks three questions:
 
-- **Ranking:** can nearby labeled errors improve confidence ordering on held-out
-  data?
-- **Batch repair:** can a proposed acceptance set reduce errors at the same
-  accepted count, and how many labels are needed to certify that improvement?
-
-The classifier's predicted labels never change. Ranking scores are not calibrated
-probabilities, and a batch certificate does not cover future inputs.
+- **Ranking.** Can errors on nearby labeled examples identify which predictions to accept?
+- **Batch repair.** At a fixed accepted count, can labeled pairs certify that a proposed exchange reduces errors?
+- **Label allocation.** Would the same purchased labels reduce accepted errors if used to retrain the classifier?
 
 ## Try it
 
@@ -34,6 +29,17 @@ uv run knowwhen repair --datasets digits --models logistic --seeds 90 \
   --audit-repetitions 10 --output runs/repair-example
 uv run knowwhen report runs/repair-example --output runs/repair-example-report
 ```
+
+To compare selection with retraining on the same purchased labels:
+
+```sh
+uv run knowwhen budget --dataset digits --total 256 --history-fraction 0.5 --output runs/budget-example
+uv run knowwhen audit runs/budget-example
+```
+
+Each model's accepted and full-batch error counts are in
+`runs/budget-example/comparison/summary.json`.
+[Full study and purchase replay](docs/reproducibility.md#budget-allocation-and-offline-retraining)
 
 ## Findings
 
@@ -67,6 +73,7 @@ Each sampled pair costs two labels. These costs exclude fitting and selection.
 | Ranking extension, 140 fits including the original 100 combinations | [Protocol](docs/extension-protocol.md)                                                      | [Results](docs/extension-results/README.md) and [diagnostics](docs/extension-results/diagnostics.md)                    |
 | Oracle approximation to conditional error                           | [Derivation](docs/research-direction.md#4-oracle-approximation-and-finite-sample-shrinkage) | [Numerical illustration](docs/projection-results/projection.png)                                                        |
 | Fixed-batch repair, 210 development fits and 90 on new datasets     | [Protocol](docs/repair-protocol.md) and [proof](docs/repair-theory.md)                      | [Results](docs/repair-results/README.md) and [post-outcome comparator analysis](docs/repair-results/binomial/README.md) |
+| Label allocation, 22 development conditions                         | [Protocol](docs/budget-protocol.md)                                                         | [Selection versus retraining](docs/budget-results/README.md)                                                            |
 
 Split standard deviations describe variation across overlapping partitions.
 Repair audit repetitions vary the sampled pairs on a fixed fitted batch.

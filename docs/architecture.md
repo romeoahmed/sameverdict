@@ -1,13 +1,14 @@
 # Architecture
 
 The CLI loads training dependencies for fitting and Matplotlib for reports.
-The audit command reads trial records and replays decisions using NumPy and SciPy.
+Ranking and repair audits replay saved decisions using NumPy and SciPy.
+A budget audit also refits the two comparison classifiers.
 
 | Module                                            | Responsibility                                                                |
 | ------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `protocol.py`                                     | Dataset/model names, frozen grids, candidate order, audit budgets             |
 | `data.py`                                         | Source verification, feature deduplication, stratified split identities       |
-| `fitting.py`                                      | Train-only predictor and PCA pipelines, shared by both studies                |
+| `fitting.py`                                      | Classifier pipelines and Train-fitted PCA geometry                            |
 | `scores.py`                                       | Probability/local scores, Reference temperature fit, neighbor queries         |
 | `metrics.py`                                      | Exact-tie prefix risks, AUGRC, fixed-threshold acceptance                     |
 | `repair.py`                                       | Exact-count replacements, Validation choice, explicit sampled-label decisions |
@@ -35,6 +36,20 @@ certificate functions receive only queried prefixes. The simulator retains hidde
 labels for evaluation, but they cannot affect a stopping decision. Every algorithm
 pays for both endpoints up to its first passing look, or the last scheduled look
 if it never certifies.
+
+## Label-budget extension
+
+`budget_cache.py` fits the original classifier once per split and builds the
+selection input from purchased history, purchased Validation and unlabeled
+Deployment rows. `budget.py` selects a ranking and freezes both sides of each
+exchange. Its audit can obtain labels only through the pair-query callback in
+`budget_study.py`.
+
+After the decision, `budget_evidence.py` replays purchases and independently
+enumerates the paired null tail at each look. `budget_comparison.py` checks
+the split against the source dataset, refits the two comparators and counts
+each model's errors. `budget_replay.py` renders the recorded purchases and
+decision as local HTML. [Budget protocol](budget-protocol.md)
 
 ## Computation and replay
 

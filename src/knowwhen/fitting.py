@@ -1,4 +1,4 @@
-"""Train-only estimator and geometry fitting shared by both research protocols."""
+"""Classifier construction and Train-only neighborhood geometry."""
 
 from sklearn.decomposition import PCA
 from sklearn.ensemble import HistGradientBoostingClassifier
@@ -8,12 +8,8 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 
-def fit_predictor(dataset, split, model, seed):
-    """Fit a predictor and PCA geometry on Train only.
-
-    Histogram boosting is available to the repair study. The frozen original
-    protocol and its model choices remain logistic regression and the MLP.
-    """
+def classifier_pipeline(model, seed):
+    """Construct a fresh scaler and classifier with the study hyperparameters."""
     if model == "logistic":
         estimator = LogisticRegression(max_iter=1000, random_state=seed)
     elif model == "mlp":
@@ -31,7 +27,12 @@ def fit_predictor(dataset, split, model, seed):
     else:
         msg = f"Unknown model: {model}."
         raise ValueError(msg)
-    predictor = make_pipeline(StandardScaler(), estimator)
+    return make_pipeline(StandardScaler(), estimator)
+
+
+def fit_predictor(dataset, split, model, seed):
+    """Fit a predictor and PCA geometry on Train only."""
+    predictor = classifier_pipeline(model, seed)
     train_features = dataset.features[split.train]
     predictor.fit(train_features, dataset.labels[split.train])
     geometry = make_pipeline(

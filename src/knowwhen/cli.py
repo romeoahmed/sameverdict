@@ -1,9 +1,10 @@
-"""Fit ranking and repair studies, audit saved trials, and rebuild reports."""
+"""Fit selective-classification studies, audit saved trials, and rebuild reports."""
 
 import argparse
 from functools import partial
 from pathlib import Path
 
+from knowwhen import budget_protocol
 from knowwhen.protocol import (
     DATASETS,
     EXTRA_DATASETS,
@@ -19,6 +20,26 @@ def main():
         description="KnowWhen: local residual selective classification"
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    budget = commands.add_parser(
+        "budget", help="Compare selection and retraining on the same label budget"
+    )
+    budget.add_argument("--dataset", choices=budget_protocol.DATASETS, default="digits")
+    budget.add_argument(
+        "--total", type=int, choices=budget_protocol.TOTALS, default=256
+    )
+    budget.add_argument(
+        "--history-fraction",
+        type=float,
+        choices=budget_protocol.HISTORY_FRACTIONS,
+        default=0.5,
+    )
+    budget.add_argument("--seed", type=int, default=9100)
+    budget.add_argument("--output", type=Path, required=True)
+    budget.add_argument(
+        "--export-packet",
+        action="store_true",
+        help="Also save the inputs released to selection",
+    )
     run = commands.add_parser("run", help="Fit classifiers and evaluate selectors")
     repair = commands.add_parser(
         "repair", help="Certify fixed-batch replacements at unchanged acceptance count"
@@ -54,12 +75,34 @@ def main():
     )
     audit.add_argument("source", type=Path)
     args = parser.parse_args()
+    if args.command == "budget":
+        from knowwhen.budget_comparison import run_condition
+
+        config = budget_protocol.development_config(
+            args.dataset, args.total, args.history_fraction, seed=args.seed
+        )
+        summary = run_condition(config, args.output, export_packet=args.export_packet)
+        arms = summary["arms"]
+        delta = (
+            arms["fixed_selected"]["accepted_errors"]
+            - arms["retrain_history"]["accepted_errors"]
+        )
+        print(f"{args.dataset}: selected minus retrained accepted errors {delta:+d}")
+        return
     if args.command == "report":
         from knowwhen.report import build_report
 
         build_report(args.source, args.output)
         return
     if args.command == "audit":
+        if (args.source / "trial/config.json").is_file() and not (
+            args.source / "manifest.json"
+        ).is_file():
+            from knowwhen.budget_comparison import verify_condition
+
+            verify_condition(args.source)
+            print("Verified the budget trial and both retrained classifiers.")
+            return
         from knowwhen.evidence import audit_run
 
         _, results, _ = audit_run(args.source)

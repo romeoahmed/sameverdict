@@ -8,7 +8,16 @@ from importlib.metadata import version
 from itertools import product
 from pathlib import Path
 
-import numpy as np
+
+def digest(path):
+    """Return a file's SHA-256 digest."""
+    with Path(path).open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def file_digests(directory, filenames):
+    """Fingerprint a known set of files relative to one evidence directory."""
+    return {name: digest(directory / name) for name in filenames}
 
 
 def read_json(path):
@@ -93,6 +102,8 @@ def load_run(source):
 
 def audit_partitions(arrays, result, *, final):
     """Require nonempty disjoint sample identities and aligned binary errors."""
+    import numpy as np
+
     names = ("train", "reference", "validation", final)
     partitions = [arrays[name] for name in names]
     for name, indices in zip(names, partitions, strict=True):
