@@ -138,3 +138,4 @@ def run_study(config, inputs, deployment_labels, destination):
     finally:
         write_json(destination / "queries.json", access.events)
     write_json(destination / "decision.json", decision)
+    return plan

@@ -22,7 +22,7 @@ from knowwhen.protocol import (
 from knowwhen.repair import (
     audit_orders,
     audit_replacement,
-    choose_replacement,
+    choose_replacements,
     replacement,
 )
 from knowwhen.scores import (
@@ -154,21 +154,8 @@ def run_repair_trial(dataset, *, model, seed, output, repetitions=100):
             error_model=error_model,
             specs=specs,
         )
-        choices = {
-            str(coverage): choose_replacement(
-                validation_scores,
-                errors[1],
-                coverage=coverage,
-                tie_order=ties["validation_ties"],
-            )
-            for coverage in COVERAGES
-        }
-        selected = sorted(
-            {
-                choice[key]
-                for choice in choices.values()
-                for key in ("baseline", "proposal")
-            }
+        choices, selected = choose_replacements(
+            validation_scores, errors[1], tie_order=ties["validation_ties"]
         )
         batch_scores = _score_proposals(
             reference,

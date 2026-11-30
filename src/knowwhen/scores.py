@@ -172,8 +172,8 @@ def trust_scores(reference, labels, queries, predictions, *, density_k=10, trim=
 
     Retain each class's densest 90% by its kth-other-neighbor radius, then compare
     distance to the predicted class with distance to the nearest alternative.
-    Reference labels supply class membership. Zero distances are floored at
-    machine epsilon; exact ties in density retain every point at the cutoff.
+    Reference labels supply class membership. Floor the predicted-class distance
+    at machine epsilon. Keep every point tied at the density cutoff.
     This is an explicit implementation of Jiang et al.'s distance-ratio idea.
     """
     reference = np.asarray(reference, dtype=float)

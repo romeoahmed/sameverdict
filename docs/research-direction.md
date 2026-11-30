@@ -12,6 +12,7 @@ that followed.
 | Oracle analysis              | Separate squared-error resolution from finite-sample ranking                       |
 | Finite-batch repair          | Freeze equal-size replacements; certify with explicitly purchased labels           |
 | Closer comparator review     | Classical conditioning explains some gains; finite-population savings are narrower |
+| Label allocation             | Compare selection and retraining on the same purchased labels and accepted count   |
 
 The extension's 140 combinations include the original 100. Its [protocol](extension-protocol.md),
 [results](results/ranking.md), and [diagnostics](results/diagnostics.md)
@@ -281,12 +282,10 @@ remained in mixed-sign controlled populations and some logistic-model datasets.
 The full chronology and negative cases remain in
 [the result assessment](results/repair.md).
 
-Two hoped-for claims failed: estimated-score matching did not materially reduce
-annotation cost, and strong MLP/histogram models on the new datasets generally
-had little repairable risk. LoRe and Delta-KNN score adaptations are now present
-in this separate proposal pool; statements above about their absence describe
-the historical extension. The current implementation is not a reproduction of
-their complete published experiments.
+Estimated-score matching yielded little change in annotation cost. On the new
+datasets the MLP and histogram models generally had little repairable risk.
+This proposal pool includes LoRe and Delta-KNN scores adapted to the shared
+Reference budget and PCA geometry.
 
 We therefore investigated how much annotation the audit could save for a
 fixed proposal, including cases in which every replacement label was needed.
@@ -321,14 +320,15 @@ refits: Train plus purchased history, and Train plus the full purchased packet.
 This question concerns changes in both predictions and acceptance.
 
 On five overlapping sensitivity splits, before audit the fixed selector averaged
-0.6 fewer accepted errors than the history refit on Digits and 1.2 fewer on
-MAGIC. After audit the fixed policy and history refit both averaged 343.8 on
-MAGIC. Maximum probability tied for best on Validation in 19 of 22 conditions
+0.6 fewer errors among 216 accepted Digits predictions and 1.2 fewer among
+2,268 accepted MAGIC predictions than the history refit. After audit the fixed
+policy and history refit both averaged 343.8 accepted errors on MAGIC.
+Maximum probability tied for best on Validation in 19 of 22 conditions
 and won outright twice. The blend won only on MAGIC split 9200. Its 162
 proposed exchanges would have reduced accepted errors from 347 to 341, versus
-349 for the history refit. After 32 purchases, six pairs favored adoption and
-nine favored retention. The next look required 128 labels, exceeding the
-112-label audit budget. All 22 conditions retained the baseline.
+349 for the history refit. Among the 32 sampled pairs (64 labels), six favored
+adoption and nine favored retention. The next look required 128 labels in
+total, exceeding the 112-label audit budget. All 22 conditions retained the baseline.
 
 On the original split at the primary allocation, retraining reduced Digits
 full-batch errors from 12 to 11 but increased accepted errors from 1 to 2.

@@ -9,13 +9,11 @@ import pytest
 
 from knowwhen.data import load_dataset
 from knowwhen.evidence import audit_run
-from knowwhen.protocol import CAPS, proposal_specs
+from knowwhen.protocol import CAPS, COVERAGES, proposal_specs
 from knowwhen.repair import (
     Replacement,
-    accept_count,
     audit_replacement,
-    choose_replacement,
-    replacement,
+    choose_replacements,
 )
 from knowwhen.repair_study import (
     run_repair_trial,
@@ -47,44 +45,46 @@ def test_proposal_must_reduce_the_exact_error_count():
     errors[:2053] = 1
     errors[pairs] = 1
     errors[count : count + 2051] = 1
-    selected = choose_replacement(scores, errors, coverage=0.8, tie_order=ties)
+    choices, _ = choose_replacements(scores, errors, tie_order=ties)
+    selected = choices["0.8"]
     assert selected["baseline"] == selected["proposal"] == 0
     assert selected["cap"] == 0
     scores[5, :pairs] = ties[count:]
     scores[5, count:] = ties[:pairs]
-    selected = choose_replacement(scores, errors, coverage=0.8, tie_order=ties)
+    choices, _ = choose_replacements(scores, errors, tie_order=ties)
+    selected = choices["0.8"]
     assert selected["proposal"] == 5
     assert selected["validation_errors"] == 2052
 
 
-def test_proposal_choice_matches_counting_full_masks():
-    """Direct mask counts check ties, cap truncation, and integer gain updates."""
+@pytest.mark.parametrize("coverage", COVERAGES)
+def test_proposal_choice_matches_counting_full_masks(coverage):
+    """Python ordering and set operations check ties, cap truncation, and selection."""
     rng = np.random.default_rng(71)
     scores = rng.integers(5, size=(len(proposal_specs()), 137))
     errors = rng.integers(2, size=137).astype(bool)
     ties = rng.permutation(len(errors))
-    count = int(0.8 * len(errors))
-    baseline_counts = [
-        int(errors[accept_count(score, count=count, tie_order=ties)].sum())
-        for score in scores[:5]
+    count = int(coverage * len(errors))
+    orders = [
+        sorted(range(len(errors)), key=lambda i, row=score: (row[i], ties[i]))
+        for score in scores
     ]
-    baseline = int(np.argmin(baseline_counts))
-    choices = [(baseline_counts[baseline], 0, baseline, 0.0)]
-    for index, score in enumerate(scores):
+    base = min(range(5), key=lambda i: sum(errors[orders[i][:count]]))
+    accepted = set(orders[base][:count])
+    choices = [(int(sum(errors[list(accepted)])), 0, base, 0.0)]
+    for index, order in enumerate(orders):
+        outgoing = [i for i in reversed(order[count:]) if i in accepted]
+        incoming = [i for i in order[:count] if i not in accepted]
         for cap in CAPS:
-            change = replacement(
-                scores[baseline],
-                score,
-                count=count,
-                tie_order=ties,
-                limit=int(cap * len(errors)),
-            )
+            limit = int(cap * len(errors))
+            proposed = accepted.difference(outgoing[:limit]).union(incoming[:limit])
             choices.append(
-                (int(errors[change.proposed].sum()), len(change.outgoing), index, cap)
+                (int(sum(errors[list(proposed)])), len(proposed - accepted), index, cap)
             )
     mistakes, pairs, proposal, cap = min(choices, key=lambda choice: choice[:2])
-    assert choose_replacement(scores, errors, coverage=0.8, tie_order=ties) == {
-        "baseline": baseline,
+    choices, _ = choose_replacements(scores, errors, tie_order=ties)
+    assert choices[str(coverage)] == {
+        "baseline": base,
         "proposal": proposal,
         "cap": cap,
         "validation_errors": mistakes,

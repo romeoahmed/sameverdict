@@ -6,9 +6,9 @@ from pathlib import Path
 
 from knowwhen import budget_protocol
 from knowwhen.protocol import (
-    DATASETS,
-    EXTRA_DATASETS,
+    DEFAULT_DATASETS,
     MODELS,
+    RANKING_DATASETS,
     REPAIR_DATASETS,
     REPAIR_MODELS,
 )
@@ -39,21 +39,17 @@ def main():
     repair = commands.add_parser(
         "repair", help="Certify fixed-batch replacements at unchanged acceptance count"
     )
-    for command, models, output in (
-        (run, MODELS, "runs/main"),
-        (repair, REPAIR_MODELS, "runs/repair"),
+    for command, datasets, models, output in (
+        (run, RANKING_DATASETS, MODELS, "runs/main"),
+        (repair, REPAIR_DATASETS, REPAIR_MODELS, "runs/repair"),
     ):
         command.add_argument(
             "--datasets",
             nargs="+",
-            choices=DATASETS
-            + EXTRA_DATASETS
-            + (REPAIR_DATASETS if command is repair else ()),
-            default=list(DATASETS),
+            choices=datasets,
+            default=DEFAULT_DATASETS,
         )
-        command.add_argument(
-            "--models", nargs="+", choices=models, default=list(models)
-        )
+        command.add_argument("--models", nargs="+", choices=models, default=models)
         command.add_argument("--seeds", nargs="+", type=int, default=list(range(10)))
         command.add_argument("--output", type=Path, default=Path(output))
     run.add_argument(
@@ -109,8 +105,10 @@ def main():
         seed < 0 or seed >= 2**32 - 2 for seed in args.seeds
     ):
         parser.error("Seeds must be unique integers between 0 and 2**32 - 3.")
-    if (args.output / "manifest.json").exists():
-        parser.error(f"A run already exists at {args.output}; choose a fresh --output.")
+    if args.output.exists():
+        parser.error(
+            f"Output already exists at {args.output}; choose a fresh --output."
+        )
     from knowwhen.data import load_dataset
 
     if args.command == "repair":

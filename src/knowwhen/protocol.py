@@ -1,8 +1,8 @@
 """Small, shared definitions of the frozen experimental search space."""
 
-DATASETS = ("local_noise", "uniform_noise", "moons", "digits", "covertype")
-EXTRA_DATASETS = ("spambase", "banknote")
-REPAIR_DATASETS = ("magic", "htru2", "letter")
+DEFAULT_DATASETS = ("local_noise", "uniform_noise", "moons", "digits", "covertype")
+RANKING_DATASETS = (*DEFAULT_DATASETS, "spambase", "banknote")
+REPAIR_DATASETS = (*RANKING_DATASETS, "magic", "htru2", "letter")
 
 NEIGHBORS = (10, 25, 50)
 STRENGTHS = (0.0, 0.25, 0.5, 0.75, 1.0)
@@ -53,20 +53,19 @@ PAIR_LOOKS = (8, 16, 32, 64, 128, 256, 512)
 CERTIFICATES = ("paired", "separate", "serfling")
 ALPHA = 0.05
 
+REPAIR_BASELINES = (
+    "maximum_probability",
+    "entropy",
+    "probability_margin",
+    "logit_margin",
+    "temperature",
+)
+
 
 def proposal_specs():
     """Return the fixed candidate order, with unmodified confidence scores first."""
     return (
-        *(
-            {"method": method}
-            for method in (
-                "maximum_probability",
-                "entropy",
-                "probability_margin",
-                "logit_margin",
-                "temperature",
-            )
-        ),
+        *({"method": method} for method in REPAIR_BASELINES),
         *(
             {"method": method, **parameters}
             for method in ("residual", "blend", "local_error")

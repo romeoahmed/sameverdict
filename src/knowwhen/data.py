@@ -12,8 +12,6 @@ import numpy as np
 from sklearn.datasets import fetch_covtype, load_digits, make_moons
 from sklearn.model_selection import train_test_split
 
-from knowwhen.protocol import DATASETS, EXTRA_DATASETS, REPAIR_DATASETS
-
 UCI_FILES = {
     "spambase": (
         "https://archive.ics.uci.edu/static/public/94/spambase.zip",
@@ -157,9 +155,11 @@ def load_dataset(name, *, cache=Path("data")):
         clean = features[:, 0] > 0
         # A strip contains noisy labels even far from the decision boundary.
         # Uniform noise is a matched negative control for locality.
-        noise = np.where(features[:, 1] > 0.5, 0.4, 0.02)
-        if name == "uniform_noise":
-            noise = np.full(len(features), 0.375 * 0.4 + 0.625 * 0.02)
+        noise = (
+            np.where(features[:, 1] > 0.5, 0.4, 0.02)
+            if name == "local_noise"
+            else 0.375 * 0.4 + 0.625 * 0.02
+        )
         labels = np.logical_xor(clean, rng.random(len(features)) < noise).astype(int)
     elif name == "moons":
         features, labels = make_moons(n_samples=6000, noise=0.25, random_state=2026)
@@ -174,14 +174,10 @@ def load_dataset(name, *, cache=Path("data")):
             random_state=2026,
         )
         features, labels = features[selected], labels[selected] - 1
-    elif name in EXTRA_DATASETS + REPAIR_DATASETS:
+    elif name in UCI_FILES:
         features, labels = _load_uci(name, cache)
     else:
-        msg = (
-            f"Unknown dataset: {name}. "
-            f"Choose from {DATASETS + EXTRA_DATASETS + REPAIR_DATASETS}."
-        )
-        raise ValueError(msg)
+        raise ValueError(f"Unknown dataset: {name}.")
     return Dataset(
         name, np.asarray(features, dtype=float), np.asarray(labels, dtype=int)
     )

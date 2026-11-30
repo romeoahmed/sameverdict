@@ -105,12 +105,17 @@ def _selectors(dataset, split, predictor, geometry, *, extended=False):
         (prediction != dataset.labels[indices]).astype(float)
         for prediction, indices in zip(predictions, partitions, strict=True)
     )
-    basic = tuple(probability_scores(probability) for probability in probabilities)
-    uncertainties = tuple(scores["maximum_probability"] for scores in basic)
+    validation_scores, test_scores = map(probability_scores, probabilities[1:])
+    uncertainties = (
+        1 - probabilities[0].max(axis=1),
+        validation_scores["maximum_probability"],
+        test_scores["maximum_probability"],
+    )
     logits = tuple(np.log(np.maximum(p, np.finfo(float).tiny)) for p in probabilities)
     coordinates = tuple(geometry.transform(dataset.features[i]) for i in partitions)
     selections = {
-        name: Selection(basic[1][name], basic[2][name], {}) for name in basic[1]
+        name: Selection(values, test_scores[name], {})
+        for name, values in validation_scores.items()
     }
     temperature = fit_temperature(logits[0], dataset.labels[split.reference])
     selections["temperature"] = Selection(
@@ -157,10 +162,9 @@ def _selectors(dataset, split, predictor, geometry, *, extended=False):
             if name == "blend" and fraction != 1:
                 continue
             selection = choose_local(errors[1], uncertainties[1:], pair, method=name)
-            selections[name + suffix] = Selection(
-                selection.validation,
-                selection.test,
-                selection.parameters | {"reference_fraction": fraction},
+            selections[name + suffix] = replace(
+                selection,
+                parameters=selection.parameters | {"reference_fraction": fraction},
             )
     if extended:
         confidence_pair = neighborhoods(
@@ -262,7 +266,7 @@ def run_trial(dataset: Dataset, *, model, seed, output: Path, extended=False):
 
 def write_manifest(output, *, datasets, models, seeds, extended=False):
     """Record run protocol, source hashes, and installed package versions once."""
-    output.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True, exist_ok=False)
     manifest = {
         "created_at": datetime.now(UTC).isoformat(),
         "protocol": "local-residual-v2-exploration"

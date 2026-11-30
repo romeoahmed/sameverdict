@@ -3,9 +3,9 @@
 Within each batch the proposal and baseline accept the same number. Unguarded
 delta measures the proposal's risk minus baseline risk. Guarded delta applies
 the audit decision first. Each queried pair costs two labels. Early cert.
-counts approvals before a census. False / null counts false approvals among
-audits of non-improving proposals. Each setting has ten overlapping splits
-and 100 audit repetitions per matching rule and coverage.
+is the fraction of audits approving before a replacement census. False / null
+counts false approvals among audits of non-improving proposals. Each setting
+has ten overlapping splits and 100 audit repetitions per matching rule and coverage.
 
 ## Development
 

@@ -55,7 +55,7 @@ and compares the saved probabilities, fitting IDs, acceptance masks and counts.
 Rank curves sort once in $O(n\log n)$, then average exact ties in $O(n)$ storage
 and work. Local selection reuses neighbor queries and per-$k$ Validation means;
 unselected Test scores are not computed. Repair selection sorts each proposal
-and reuses each replacement ordering across caps. LoRe processes 256 queries
+once. Both coverage levels and all caps use that order. LoRe processes 256 queries
 per distance block to bound temporary storage.
 
 The paired certificate evaluates one symmetric hypergeometric tail. The

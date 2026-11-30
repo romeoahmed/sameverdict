@@ -65,6 +65,12 @@ test. On HTRU2/logistic, both used all 180.2 replacement labels on average.
 Each sampled pair costs two labels. These costs exclude fitting and selection.
 [Repair results](docs/results/repair.md)
 
+The label-allocation study compared a fixed selector with retraining on the
+same purchased labels. In 21 of 22 development conditions, Validation chose
+the original ranking. In the remaining condition (MAGIC, split 9200), the
+proposed exchange would have removed six accepted errors. The audit spent
+64 labels and retained the baseline. [Label-budget results](docs/results/budget.md)
+
 ## Study records
 
 | Study                                                               | Design                                                                                      | Evidence                                                                                                               |

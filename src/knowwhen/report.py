@@ -7,7 +7,6 @@ import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 
-from knowwhen.artifacts import read_json
 from knowwhen.diagnostics import extension_report
 from knowwhen.evidence import audit_run
 from knowwhen.metrics import acceptance_mask, risk_coverage_curve
@@ -24,13 +23,10 @@ DISPLAY_METHODS = (
 )
 
 
-def summarize(results):
+def _summarize(groups):
     """Aggregate paired AURC differences without treating splits as independent."""
-    grouped = defaultdict(list)
-    for result in results:
-        grouped[result["dataset"], result["model"]].append(result)
     rows = []
-    for (dataset, model), trials in sorted(grouped.items()):
+    for (dataset, model), trials in groups:
         baseline = np.array(
             [
                 trial["selectors"]["maximum_probability"]["test"]["aurc"]
@@ -101,7 +97,11 @@ def build_report(source: Path, destination: Path):
     manifest, results, paths = audit_run(source)
     if manifest["protocol"] == REPAIR_PROTOCOL:
         return write_repair_report(results, destination)
-    rows = summarize(results)
+    grouped = defaultdict(list)
+    for result in results:
+        grouped[result["dataset"], result["model"]].append(result)
+    groups = sorted(grouped.items())
+    rows = _summarize(groups)
     destination.mkdir(parents=True, exist_ok=False)
     lines = [
         "# Experimental results",
@@ -125,7 +125,7 @@ def build_report(source: Path, destination: Path):
             f"{row['aurc_mean']:.5f} | {row['paired_delta_mean']:+.5f} ± {spread} | "
             f"{row['wins']} / {row['trials']} |"
         )
-    if manifest.get("extended", False):
+    if manifest["extended"]:
         lines.extend(
             [
                 "",
@@ -147,16 +147,14 @@ def build_report(source: Path, destination: Path):
         lines.append("No fitting warnings were recorded.")
     (destination / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     _risk_figure(results, paths, destination)
-    _mechanism_figure(paths, destination)
-    extension_report(results, paths, destination)
-    _operating_tables(results, destination)
+    _mechanism_figure(results, paths, destination)
+    if manifest["extended"]:
+        extension_report(results, paths, destination)
+    _operating_tables(groups, destination)
     return rows
 
 
-def _operating_tables(results, destination):
-    grouped = defaultdict(list)
-    for result in results:
-        grouped[result["dataset"], result["model"]].append(result)
+def _operating_tables(groups, destination):
     ranking = [
         "# Operating points and reference-budget ablations",
         "",
@@ -207,7 +205,7 @@ def _operating_tables(results, destination):
         defined = [value for value in values if value is not None]
         return f"{np.mean(defined):.5f}" if defined else "undefined"
 
-    for (dataset, model), trials in sorted(grouped.items()):
+    for (dataset, model), trials in groups:
         for method in ("maximum_probability", "residual", "blend"):
             selected = [trial["selectors"][method] for trial in trials]
             values = [
@@ -244,14 +242,15 @@ def _operating_tables(results, destination):
     )
 
 
-def _mechanism_figure(paths, destination):
+def _mechanism_figure(results, paths, destination):
     selected = [
-        path for path in paths if path.parts[-4:-2] == ("local_noise", "logistic")
+        (result, path)
+        for result, path in zip(results, paths, strict=True)
+        if result["dataset"] == "local_noise" and result["model"] == "logistic"
     ]
     if not selected:
         return
-    path = min(selected, key=lambda item: int(item.parent.name))
-    result = read_json(path)
+    result, path = min(selected, key=lambda item: item[0]["seed"])
     with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
         points = arrays["test_features"]
         errors = arrays["test_errors"].astype(bool)

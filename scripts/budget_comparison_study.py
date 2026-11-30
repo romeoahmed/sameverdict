@@ -26,9 +26,11 @@ def run_batch(root, *, report, verify_only):
         "",
         (
             "Each policy accepts 216/270 Digits or 2,268/2,836 MAGIC samples. "
-            "Policy columns count accepted errors before audit. Final counts errors "
-            "after audit. All arms receive the listed history labels and "
-            "32 Validation labels. Audit labels are additional deployment purchases."
+            "The comparison charges each arm for the listed history labels and "
+            "32 Validation labels. Only the fixed selector can spend the remaining "
+            "budget on Deployment labels. Baseline, Selected and both refit columns "
+            "count accepted errors before audit. Final counts the fixed policy's "
+            "accepted errors after audit."
         ),
         "",
         (

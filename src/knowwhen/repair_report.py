@@ -101,10 +101,10 @@ def write_repair_report(results, output):
         ),
         "",
         (
-            "Early certification means approval before every replacement pair has been "
-            "queried. False / null counts false approvals and all audits of "
-            "non-improving proposals. Audit repetitions vary the sample on a fixed "
-            "batch. Split SD describes variation across overlapping fitted splits."
+            "Early cert. is the fraction of audits approving before a replacement "
+            "census. False / null gives false approvals over all audits of "
+            "non-improving proposals. Risk and label costs are averaged over audit "
+            "repetitions within each batch, then over overlapping fitted splits."
         ),
         "",
         (

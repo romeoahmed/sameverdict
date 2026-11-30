@@ -18,24 +18,31 @@ EXTENSION_METHODS = (
 )
 
 
+def _paired_counts(delta):
+    wins = int((delta < -1e-12).sum())
+    losses = int((delta > 1e-12).sum())
+    return f"{wins}/{len(delta) - wins - losses}/{losses}"
+
+
 def extension_report(results, paths, destination):
     """Replay secondary metrics and expose paired changes and sparse error counts."""
-    if "shrinkage" not in results[0]["selectors"]:
-        return
     grouped = defaultdict(list)
+    error_counts = defaultdict(list)
     for result, path in zip(results, paths, strict=True):
         with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
             test_errors = arrays["test_errors"]
-            counts = {
-                "reference_errors": int(arrays["reference_errors"].sum()),
-                "validation_errors": int(arrays["validation_errors"].sum()),
-                "test_errors": int(test_errors.sum()),
-            }
+            dataset, model = result["dataset"], result["model"]
+            error_counts[dataset, model].append(
+                (
+                    np.count_nonzero(arrays["reference_errors"]),
+                    np.count_nonzero(arrays["validation_errors"]),
+                    np.count_nonzero(test_errors),
+                )
+            )
             for method in EXTENSION_METHODS:
                 selected = result["selectors"][method]
-                grouped[result["dataset"], result["model"], method].append(
+                grouped[dataset, model, method].append(
                     {
-                        **counts,
                         "aurc": selected["test"]["aurc"],
                         "augrc": generalized_auc(test_errors, arrays[f"test_{method}"]),
                         "delta_residual": selected["test"]["aurc"]
@@ -50,37 +57,33 @@ def extension_report(results, paths, destination):
     lines = [
         "# Locality extension diagnostics",
         "",
-        "Exploratory evidence; all parameters use Validation AURC. AUGRC is secondary.",
-        "Paired SD describes overlapping splits, not an independent-sample interval.",
+        "Validation AURC selects the local score parameters. AUGRC is secondary.",
+        "Win/tie/loss counts compare Test AURC on the same split. Absolute differences",
+        "up to 1e-12 count as ties. SD describes variation across overlapping splits.",
         "",
         (
             "| Dataset | Model | Method | AURC | AUGRC | Delta vs residual ± SD | "
-            "W/T/L vs residual | Test coverage at 80% budget | Test risk | "
+            "W/T/L vs residual | W/T/L vs maximum probability | "
+            "Test coverage at 80% budget | Test risk | "
             "Zero-strength trials |"
         ),
-        "| --- | --- | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |",
+        "| --- | --- | --- | ---: | ---: | ---: | --- | --- | ---: | ---: | ---: |",
     ]
     for (dataset, model, method), trials in sorted(grouped.items()):
         delta = np.array([t["delta_residual"] for t in trials])
         sd = f"{delta.std(ddof=1):.5f}" if len(delta) > 1 else "undefined"
-        wins, ties, losses = (
-            int((delta < -1e-12).sum()),
-            int((abs(delta) <= 1e-12).sum()),
-            int((delta > 1e-12).sum()),
-        )
+        base = np.array([t["delta_base"] for t in trials])
         risks = [t["risk_80"] for t in trials if t["risk_80"] is not None]
-        risk = (
-            f"{np.mean(risks):.5f} ({len(risks)}/{len(trials)})"
-            if risks
-            else "undefined"
-        )
+        risk = f"{np.mean(risks):.5f}" if risks else "undefined"
         zero = sum(t["strength"] == 0 for t in trials)
         lines.append(
             f"| {dataset} | {model} | {method} | "
             f"{np.mean([t['aurc'] for t in trials]):.5f} | "
             f"{np.mean([t['augrc'] for t in trials]):.5f} | "
-            f"{delta.mean():+.5f} ± {sd} | {wins}/{ties}/{losses} | "
-            f"{np.mean([t['coverage_80'] for t in trials]):.5f} | {risk} | "
+            f"{delta.mean():+.5f} ± {sd} | "
+            f"{_paired_counts(delta)} | {_paired_counts(base)} | "
+            f"{np.mean([t['coverage_80'] for t in trials]):.5f} | "
+            f"{risk} ({len(risks)}/{len(trials)}) | "
             f"{zero if method != 'maximum_probability' else 'n/a'} |"
         )
     lines += [
@@ -92,13 +95,10 @@ def extension_report(results, paths, destination):
         "| Dataset | Model | Reference | Validation | Test |",
         "| --- | --- | --- | --- | --- |",
     ]
-    for (dataset, model, method), trials in sorted(grouped.items()):
-        if method != "maximum_probability":
-            continue
-        ranges = []
-        for key in ("reference_errors", "validation_errors", "test_errors"):
-            counts = [t[key] for t in trials]
-            ranges.append(f"{min(counts)}-{max(counts)}")
+    for (dataset, model), trials in sorted(error_counts.items()):
+        ranges = [
+            f"{min(counts)}-{max(counts)}" for counts in zip(*trials, strict=True)
+        ]
         lines.append(f"| {dataset} | {model} | " + " | ".join(ranges) + " |")
     lines += ["", "![Paired locality comparisons](locality.png)"]
     (destination / "diagnostics.md").write_text(

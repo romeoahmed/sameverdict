@@ -15,7 +15,7 @@ from knowwhen.report import build_report
 @pytest.fixture(scope="module")
 def evidence(tmp_path_factory):
     """Fit one real trial; each corruption test receives an isolated file copy."""
-    root = tmp_path_factory.mktemp("evidence")
+    root = tmp_path_factory.mktemp("evidence") / "run"
     write_manifest(root, datasets=["digits"], models=["logistic"], seeds=[42])
     run_trial(load_dataset("digits"), model="logistic", seed=42, output=root)
     return root
@@ -23,7 +23,16 @@ def evidence(tmp_path_factory):
 
 @pytest.mark.parametrize(
     "damage",
-    ["method", "candidate", "policy", "reject_all", "reference", "indices", "metric"],
+    [
+        "method",
+        "candidate",
+        "fraction",
+        "policy",
+        "reject_all",
+        "reference",
+        "indices",
+        "metric",
+    ],
 )
 def test_audit_rejects_incomplete_or_invalid_evidence(evidence, tmp_path, damage):
     """Missing methods or search entries must fail despite metric consistency."""
@@ -35,6 +44,10 @@ def test_audit_rejects_incomplete_or_invalid_evidence(evidence, tmp_path, damage
             del result["selectors"]["residual"]
         case "candidate":
             result["selectors"]["residual"]["parameters"]["candidates"].pop()
+        case "fraction":
+            result["selectors"]["local_error_25"]["parameters"][
+                "reference_fraction"
+            ] = 1.0
         case "policy":
             del result["selectors"]["residual"]["policies"]["0.9"]
         case "reject_all":
@@ -90,16 +103,32 @@ def test_manifest_must_describe_a_complete_supported_run(
         audit_run(root)
 
 
-def test_ranking_protocol_rejects_a_repair_only_model(evidence, tmp_path):
-    """The manifest and trial agree on the model, so the protocol must reject it."""
+@pytest.mark.parametrize(
+    ("key", "old", "new"),
+    [("dataset", "digits", "magic"), ("model", "logistic", "histogram")],
+)
+def test_ranking_protocol_rejects_repair_only_trials(evidence, tmp_path, key, old, new):
+    """A consistent manifest, directory and trial can still name the wrong study."""
     root = copytree(evidence, tmp_path / "run")
-    (root / "digits/logistic").rename(root / "digits/histogram")
-    for path, key, value in (
-        (root / "manifest.json", "models", ["histogram"]),
-        (root / "digits/histogram/42/result.json", "model", "histogram"),
-    ):
-        record = json.loads(path.read_text())
-        record[key] = value
-        path.write_text(json.dumps(record))
-    with pytest.raises(ValueError, match="Models differ"):
+    directory = root if key == "dataset" else root / "digits"
+    (directory / old).rename(directory / new)
+    manifest = root / "manifest.json"
+    trial = next(root.glob("*/*/*/result.json"))
+    for path, patch in ((manifest, {key + "s": [new]}), (trial, {key: new})):
+        path.write_text(json.dumps(json.loads(path.read_text()) | patch))
+    with pytest.raises(ValueError, match="differ from the frozen protocol"):
         audit_run(root)
+
+
+def test_report_checks_mechanism_features_before_writing(tmp_path):
+    """Incomplete plot evidence must fail before a report directory is created."""
+    source, report = tmp_path / "run", tmp_path / "report"
+    write_manifest(source, datasets=["local_noise"], models=["logistic"], seeds=[0])
+    run_trial(load_dataset("local_noise"), model="logistic", seed=0, output=source)
+    path = source / "local_noise/logistic/0/predictions.npz"
+    with np.load(path, allow_pickle=False) as archive:
+        arrays = {k: archive[k] for k in archive.files if k != "test_features"}
+    np.savez_compressed(path, **arrays)
+    with pytest.raises(ValueError, match="mechanism plot"):
+        build_report(source, report)
+    assert not report.exists()

@@ -12,9 +12,6 @@ from pathlib import Path
 def read_json(path):
     """Read standards-compliant JSON, rejecting nonfinite numbers and duplicate keys."""
 
-    def reject_constant(value):
-        raise ValueError(f"Nonfinite JSON constant: {value}.")
-
     def finite_float(value):
         number = float(value)
         if not math.isfinite(number):
@@ -31,7 +28,7 @@ def read_json(path):
 
     return json.loads(
         Path(path).read_text(encoding="utf-8"),
-        parse_constant=reject_constant,
+        parse_constant=finite_float,
         parse_float=finite_float,
         object_pairs_hook=unique_object,
     )

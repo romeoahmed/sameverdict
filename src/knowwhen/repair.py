@@ -19,6 +19,7 @@ from knowwhen.protocol import (
     CERTIFICATES,
     COVERAGES,
     PAIR_LOOKS,
+    REPAIR_BASELINES,
     proposal_specs,
 )
 
@@ -47,23 +48,33 @@ class Replacement:
         return Replacement(self.baseline, self.outgoing[start:], self.incoming[:limit])
 
 
+def _score_order(scores, tie_order):
+    """Rank each score row using the same label-independent tie keys."""
+    ties = np.asarray(tie_order)
+    if (
+        ties.shape != (scores.shape[-1],)
+        or not np.issubdtype(ties.dtype, np.integer)
+        or len(np.unique(ties)) != len(ties)
+        or not np.isfinite(scores).all()
+    ):
+        raise ValueError("Expected finite scores and aligned, unique integer tie keys.")
+    return np.lexsort((np.broadcast_to(ties, scores.shape), scores))
+
+
+def _accept_order(order, count):
+    if not isinstance(count, (int, np.integer)) or not 0 <= count <= len(order):
+        raise ValueError("Accepted count must be an integer within the batch.")
+    accepted = np.zeros(len(order), dtype=bool)
+    accepted[order[:count]] = True
+    return accepted
+
+
 def accept_count(scores, *, count, tie_order):
     """Accept exactly count items, resolving ties by a label-independent order."""
     scores = np.asarray(scores, dtype=float)
-    tie_order = np.asarray(tie_order)
-    if (
-        scores.ndim != 1
-        or not np.isfinite(scores).all()
-        or tie_order.shape != scores.shape
-        or not np.issubdtype(tie_order.dtype, np.integer)
-        or len(np.unique(tie_order)) != len(scores)
-        or not isinstance(count, (int, np.integer))
-        or not 0 <= count <= len(scores)
-    ):
-        raise ValueError("Expected finite scores, unique integer tie keys, and count.")
-    accepted = np.zeros(len(scores), dtype=bool)
-    accepted[np.lexsort((tie_order, scores))[:count]] = True
-    return accepted
+    if scores.ndim != 1:
+        raise ValueError("Expected a score vector.")
+    return _accept_order(_score_order(scores, tie_order), count)
 
 
 def replacement(baseline_scores, proposal_scores, *, count, tie_order, limit=None):
@@ -74,18 +85,18 @@ def replacement(baseline_scores, proposal_scores, *, count, tie_order, limit=Non
     sampling variance while preserving the proposed acceptance set.
     """
     baseline = accept_count(baseline_scores, count=count, tie_order=tie_order)
-    full = _replacement_from_mask(baseline, proposal_scores, count, tie_order)
+    scores = np.asarray(proposal_scores, dtype=float)
+    if scores.shape != baseline.shape:
+        raise ValueError("Expected aligned baseline and proposal scores.")
+    full = _ordered_replacement(baseline, _score_order(scores, tie_order), count)
     return full if limit is None else full.capped(limit)
 
 
-def _replacement_from_mask(baseline, proposal_scores, count, tie_order):
-    proposed = accept_count(proposal_scores, count=count, tie_order=tie_order)
-    scores, ties = np.asarray(proposal_scores), np.asarray(tie_order)
-    outgoing = np.flatnonzero(baseline & ~proposed)
-    incoming = np.flatnonzero(~baseline & proposed)
-    outgoing = outgoing[np.lexsort((ties[outgoing], scores[outgoing]))]
-    incoming = incoming[np.lexsort((ties[incoming], scores[incoming]))]
-    return Replacement(baseline, outgoing, incoming)
+def _ordered_replacement(baseline, order, count):
+    accepted, rejected = order[:count], order[count:]
+    return Replacement(
+        baseline, rejected[baseline[rejected]], accepted[~baseline[accepted]]
+    )
 
 
 def paired_pvalue(positive, negative, *, sampled, population):
@@ -242,7 +253,7 @@ def _certify_counts(sampled, positive, negative, both_wrong, *, population, alph
     paired = paired_pvalue(positive, negative, sampled=sampled, population=population)
     if sampled == population:
         separate, serfling = positive > negative, paired
-    elif sampled == 0 or positive <= negative:
+    elif positive <= negative:
         separate, serfling = False, 1.0
     else:
         outgoing_lower, _ = population_bounds(
@@ -268,38 +279,46 @@ def _certify_counts(sampled, positive, negative, both_wrong, *, population, alph
     }
 
 
-def choose_replacement(validation_scores, validation_errors, *, coverage, tie_order):
-    """Select a baseline, challenger, and cap using only Validation observations."""
-    scores = np.asarray(validation_scores)
-    if (
-        scores.ndim != 2
-        or scores.shape[0] != len(proposal_specs())
-        or not 0 < coverage <= 1
-    ):
-        raise ValueError("Expected all proposal scores and coverage in (0, 1].")
+def choose_replacements(validation_scores, validation_errors, *, tie_order):
+    """Rank each Validation proposal once and choose a policy for each coverage."""
+    scores = np.asarray(validation_scores, dtype=float)
+    if scores.ndim != 2 or scores.shape[0] != len(proposal_specs()):
+        raise ValueError("Expected one Validation score row per proposal.")
     errors = _binary_errors(validation_errors, shape=(scores.shape[1],))
-    count = max(1, int(len(errors) * coverage))
-    base_masks = [
-        accept_count(score, count=count, tie_order=tie_order) for score in scores[:5]
-    ]
-    base_errors = [int(np.count_nonzero(errors[mask])) for mask in base_masks]
-    baseline = int(np.argmin(base_errors))
+    orders = _score_order(scores, tie_order)
+    choices = {
+        str(coverage): _choose_at_count(
+            orders, errors, max(1, int(len(errors) * coverage))
+        )
+        for coverage in COVERAGES
+    }
+    selected = sorted(
+        {choice[key] for choice in choices.values() for key in ("baseline", "proposal")}
+    )
+    return choices, selected
+
+
+def _choose_at_count(orders, errors, count):
+    mistakes = np.count_nonzero(errors[orders[: len(REPAIR_BASELINES), :count]], axis=1)
+    baseline = int(np.argmin(mistakes))
+    baseline_errors = int(mistakes[baseline])
+    mask = _accept_order(orders[baseline], count)
     chosen = {
         "baseline": baseline,
         "proposal": baseline,
         "cap": 0.0,
-        "validation_errors": base_errors[baseline],
+        "validation_errors": baseline_errors,
         "validation_replacements": 0,
         "validation_accepted": count,
     }
-    best = (base_errors[baseline], 0)
-    for index, score in enumerate(scores):
-        full = _replacement_from_mask(base_masks[baseline], score, count, tie_order)
+    best = (baseline_errors, 0)
+    for index, order in enumerate(orders):
+        full = _ordered_replacement(mask, order, count)
         for cap in CAPS:
             change = full.capped(int(cap * len(errors)))
             removed = int(np.count_nonzero(errors[change.outgoing]))
             added = int(np.count_nonzero(errors[change.incoming]))
-            quality = (base_errors[baseline] - removed + added, len(change.outgoing))
+            quality = (baseline_errors - removed + added, len(change.outgoing))
             if quality < best:
                 best = quality
                 chosen |= {

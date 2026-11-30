@@ -7,7 +7,7 @@ from knowwhen.protocol import COVERAGES
 from knowwhen.repair import (
     audit_orders,
     audit_replacement,
-    choose_replacement,
+    choose_replacements,
     replacement,
 )
 
@@ -31,21 +31,8 @@ def audit_repair_trial(path, result, manifest):
         validation_scores = arrays["validation_scores"]
         validation_errors = arrays["validation_errors"]
         validation_ties = arrays["validation_ties"]
-        choices = {
-            str(c): choose_replacement(
-                validation_scores,
-                validation_errors,
-                coverage=c,
-                tie_order=validation_ties,
-            )
-            for c in COVERAGES
-        }
-        selected = sorted(
-            {
-                choice[key]
-                for choice in choices.values()
-                for key in ("baseline", "proposal")
-            }
+        choices, selected = choose_replacements(
+            validation_scores, validation_errors, tie_order=validation_ties
         )
         batch_scores = arrays["batch_scores"]
         errors = arrays["batch_errors"]

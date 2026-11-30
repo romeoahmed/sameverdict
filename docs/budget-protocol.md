@@ -36,7 +36,9 @@ purchased packet. For total budget $B$ and history fraction $f$, reserve 32
 labels for Validation, buy $H=\lfloor f(B-32)\rfloor$ history labels, and leave
 $B-32-H$ for the Deployment audit. Charge each arm $H+32$ labels even if it
 uses only history. A standalone maximum-probability baseline requires zero
-extra labels. Count Train labels and post-decision evaluation labels separately.
+extra labels. Record the Train label count separately. The final comparison
+uses every Deployment outcome, including the endpoints already purchased for
+audit. Only the remaining outcomes are first revealed for evaluation.
 
 Use identical Deployment IDs and tie keys across arms. For a partition of
 size $n$, accept $\max(1,\lfloor 0.8n\rfloor)$ samples, resolving score ties

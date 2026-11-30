@@ -51,11 +51,10 @@ uv run python scripts/repair_comparison.py runs/repair-new-data \
 ```
 
 Repair defaults to three classifiers and 100 audit randomizations per matching.
-Its default seeds are 0–9 for convenience; the main-study seeds must be supplied
-as above. The power script currently produces v3 with five certificates; the
-comparison script produces supplement v2 with both conditional KL and binomial
-comparators. The fitted `paired-repair-v1` design is unchanged. Earlier versions'
-numbers and amendment chronology remain in [the protocol](repair-protocol.md).
+Use the study seeds above in place of the default seeds 0–9. The power script
+runs five certificates (v3). The comparison script replays the conditional KL
+and binomial comparators on the fitted v1 study (supplement v2).
+[Protocol and amendment chronology](repair-protocol.md)
 
 ### Budget allocation and offline retraining
 
@@ -114,17 +113,17 @@ their matching manifests are available together in Git at `fbee1be:docs/`.
 The shared boundary requires a supported protocol and complete trial product,
 consistent fingerprints, valid disjoint partitions, and aligned binary errors.
 Ranking replay checks every required selector/candidate, the chosen Validation
-minimum, all selected ranking metrics, and both fixed-threshold policies. Repair
+minimum, all selected ranking metrics, and both fixed-threshold policies.
+For local-noise logistic trials it also checks that the mechanism plot has two
+finite feature coordinates per Test example. Repair
 replay also reconstructs Validation choices, availability, seeded tie orders,
 sampling/matching orders, exact acceptance sets, and every sampled-label decision.
 
-Ranking and repair audits do not refit the predictor, recover unselected ranking candidates,
-prove which model generated the errors, or compare historical hashes with current
-source. Those are separate reproduction/provenance checks. Secondary AUGRC is
-computed by reporting and checked by report reproduction. A hash is a fingerprint,
-not an independent signature. Saved-record consistency cannot establish absence
-of all leakage, novelty, or generalization. The finite-batch proof additionally
-requires the stated uniform whole-pair sampling design.
+Ranking and repair audits start from saved errors and scores. Verifying the
+fitted predictor or unselected ranking candidates requires a fresh fit. Report
+reproduction checks the secondary AUGRC. Historical manifests identify the
+source used for each run. The finite-batch guarantee also requires uniform
+sampling of whole pairs without replacement.
 
 ## Verification record
 
@@ -150,3 +149,19 @@ The original twelve Project-KnowWhen conditions at `0e8c031` had also been
 checked against the port. IDs, labels, predicted classes, rankings and acceptance
 sets agreed. The maximum absolute difference in PCA coordinates was 1.59e-13
 and in probabilities 7.77e-13.
+
+The subsequent implementation review used `aaa1f59` as its same-environment
+baseline. Fresh ranking fits reproduced all 9,260 arrays across the original
+and extension runs, including their overlapping trials. Ranking tables and
+the three ranking figures agreed cell by cell and pixel by pixel, respectively.
+The extended diagnostics also report the prespecified win/tie/loss counts
+against maximum probability. Comparison with the older archived JSON showed
+the Trust threshold differences described above and one joblib CPU-detection
+warning on Digits/logistic, seed 0.
+
+For repair, the review regenerated the 300 baseline fits from that commit.
+Replay of their saved Validation scores and audit orders reproduced all 600
+coverage-specific choices and 120,000 matched or randomly paired audits.
+All 360 published table rows and 60,000 supplemental matched audit records
+agreed. Running the 22 budget conditions with both implementations reproduced
+all 176 arrays and all plans, purchases and decisions.

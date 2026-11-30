@@ -13,8 +13,9 @@ assumptions, false-adoption bound, and label-budget limit for rare gains.
 ## Evidence and main outcomes
 
 The original three certificates were evaluated on 210 development fits and
-90 fits on MAGIC, HTRU2 and Letter. The conditional KL and binomial comparisons
-were added after those outcomes and reuse the same proposals and sampled pairs.
+90 fits on MAGIC, HTRU2 and Letter. The conditional Kullback–Leibler (KL)
+bound and binomial test were added after those outcomes and reuse the same
+proposals and sampled pairs.
 [Original three-certificate tables](repair-tables.md) ·
 [Reproduce all five methods and intervals](../reproducibility.md#fixed-batch-repair-210-development-and-90-new-dataset-fits)
 
@@ -67,15 +68,16 @@ By half the pair budget, the exact test adopts with probabilities 1.000 and
 0.873, respectively. Expected total query counts are 159.1 and 423.3 labels.
 This demonstrates the role of discordance in this controlled design.
 
-The closer classical conditional KL bound also needs 159.1 labels in the sparse
-case. The apparent sparse-case improvement over separate intervals is therefore
-already explained by classical conditioning. In the dense case it needs 671.8
-labels, and half-budget adoption probability is 0.4055 versus 0.873 for the
-exact test. The controlled run records the corresponding 95% binomial Monte Carlo intervals.
-That v2 comparison combined tail sharpness with finite-population information.
-The later binomial comparator needs 489.1 labels and reaches 0.7190 half-budget
-power in the dense case, isolating a smaller 13.5% finite-population label saving.
-Sparse and rare-gain cases show no additional saving over binomial.
+The conditional KL bound also averaged 159.1 labels in the
+sparse case. Conditioning on discordance sufficed to recover the saving over
+separate intervals there. In the dense case the KL bound averaged 671.8 labels
+and had half-budget adoption probability 0.4055, compared with 0.873 for the exact
+test. This comparison combined two effects. The later conditional binomial
+comparator also evaluates an exact tail, but treats the discordant draws as
+independent. It averaged 489.1 labels and reached 0.7190 half-budget power.
+Against this comparator the finite-population test saved 13.5% in the dense
+case, with no additional saving in the sparse or rare-gain cases. The
+controlled run includes 95% binomial Monte Carlo intervals.
 
 For the 512-pair dense null, the paired test adopted by the final look in
 1.26% of simulated audits. The error budget for this controlled comparison was
@@ -83,23 +85,17 @@ For the 512-pair dense null, the paired test adopted by the final look in
 
 ![Controlled power for five certificates](power.png)
 
-## Failure cases and limits retained
+## Failure cases and limits
 
-- Harmful Validation-selected proposals occur. The matched exact method makes
-  one false adoption among 22,500 development null audits and one among 9,100
-  new-dataset null audits. Those denominators include zero-size replacements
-  and repeated audits of the same fitted batch. They must not be interpreted as
-  independent evidence for an extremely small population failure rate.
-- The procedure permits errors with controlled probability. It does not offer
-  deterministic safety before a census. Null false adoptions that occur early
-  remain counted even if a later census would reject the proposal.
-- Score matching has no persuasive empirical advantage over random matching.
-  Aggregate mean label costs differ by less than 0.4% in each study. The oracle
-  rearrangement result is retained as an explanation, not a successful learned
-  matching algorithm.
-- Small or absent improvements often consume the full census. This cost is
-  visible in all tables. Certifying a one-error improvement cheaply is limited
-  even for ideal tests under uniform sampling, as the coupling bound explains.
-- LoRe and Delta-KNN are documented score adaptations under shared PCA geometry
-  and reference budgets. This is not a reproduction of their complete published
-  benchmark protocols, and no superiority to their published systems is claimed.
+- The matched exact test falsely adopted once in 22,500 development null audits
+  and once in 9,100 new-dataset null audits. The denominators include empty
+  replacements and repeated audits of the same fitted batch. Each early false
+  adoption counts even when a census would have rejected the proposal.
+- Score matching and random matching differed in mean label cost by less than
+  0.4% in each study. The oracle argument for matching known error probabilities
+  did not translate into substantial savings with estimated scores.
+- Small or absent gains often required a replacement census. Under uniform
+  sampling, even a test designed for a one-error gain may need most pairs to
+  encounter the one that changes the outcome. [Budget bound](../repair-theory.md#a-budget-limitation-for-rare-improvements)
+- The LoRe and Delta-KNN comparisons apply to the adaptations evaluated here,
+  which share the same PCA geometry and Reference budgets.

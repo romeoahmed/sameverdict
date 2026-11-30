@@ -13,6 +13,8 @@ from knowwhen.protocol import (
     MODELS,
     NEIGHBORS,
     PAIR_LOOKS,
+    RANKING_DATASETS,
+    REPAIR_DATASETS,
     REPAIR_MODELS,
     REPAIR_PROTOCOL,
     STRENGTHS,
@@ -46,7 +48,11 @@ def audit_run(source: Path):
         expected = {"neighbors": list(NEIGHBORS), "strengths": list(STRENGTHS)}
     if any(manifest.get(key) != value for key, value in expected.items()):
         raise ValueError("Manifest differs from the frozen protocol.")
-    if not set(manifest["models"]) <= set(REPAIR_MODELS if repair else MODELS):
+    if not set(manifest["datasets"]).issubset(
+        REPAIR_DATASETS if repair else RANKING_DATASETS
+    ):
+        raise ValueError("Datasets differ from the frozen protocol.")
+    if not set(manifest["models"]).issubset(REPAIR_MODELS if repair else MODELS):
         raise ValueError("Models differ from the frozen protocol.")
     for path, result in zip(paths, results, strict=True):
         if repair:
@@ -61,13 +67,23 @@ def audit_run(source: Path):
 
 
 def _audit_local_choice(path, method, metrics):
-    family = method.removesuffix("_25").removesuffix("_50")
+    family, _, suffix = method.rpartition("_")
+    if suffix in {"25", "50"}:
+        fraction = int(suffix) / 100
+    else:
+        family, fraction = method, 1.0
+    parameters = metrics["parameters"]
+    if family in {"local_error", "residual", "blend"} and (
+        parameters.get("reference_fraction") != fraction
+    ):
+        raise ValueError(
+            f"Reference fraction differs from the protocol: {path}, {method}."
+        )
     if family in {"confidence_residual", "shuffled_residual"}:
         family = "residual"
     if family not in {"local_error", "residual", "blend", "shrinkage"}:
         return
 
-    parameters = metrics["parameters"]
     candidates = parameters.get("candidates", [])
     grid = candidate_parameters(family)
     if len(candidates) != len(grid):
@@ -92,6 +108,17 @@ def _audit_trial(path, result):
     with np.load(path.with_name("predictions.npz"), allow_pickle=False) as arrays:
         audit_partitions(arrays, result, final="test")
         errors = {split: arrays[f"{split}_errors"] for split in ("validation", "test")}
+        if result["dataset"] == "local_noise" and result["model"] == "logistic":
+            features = arrays.get("test_features")
+            if (
+                features is None
+                or features.shape != (len(errors["test"]), 2)
+                or features.dtype.kind not in "iuf"
+                or not np.isfinite(features).all()
+            ):
+                raise ValueError(
+                    f"Invalid or missing Test features for the mechanism plot: {path}."
+                )
         for method, metrics in result["selectors"].items():
             _audit_local_choice(path, method, metrics)
             scores = {split: arrays[f"{split}_{method}"] for split in errors}

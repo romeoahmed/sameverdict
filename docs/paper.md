@@ -2,20 +2,21 @@
 
 ## Abstract
 
-We study whether labeled neighbors can improve the order in which a fixed
-classifier accepts predictions. We add the neighbors' mean error minus their
-mean reported uncertainty to the query's uncertainty, with a strength chosen
-on Validation. We evaluate the resulting ranking by the area under the
-risk–coverage curve (AURC), for which lower values indicate better ordering.
+Can errors on nearby labeled examples tell a fixed classifier when to abstain?
+For each query, we adjust its uncertainty by a fraction of the mean neighbor
+residual (observed error minus reported uncertainty). We select the neighborhood
+size and adjustment strength on held-out Validation data and measure Test
+performance by the area under the risk–coverage curve (AURC).
 
 Across ten overlapping splits, mean Test AURC on Covertype fell from 0.16767
 to 0.14964 for logistic regression and from 0.12691 to 0.12137 for a multilayer
 perceptron (MLP). Correction worsened the Digits/logistic and Moons/MLP rankings.
-An extension reused the original 100 dataset/model/seed combinations and added 40. Variance shrinkage improved eight of 14 setting means and worsened six.
-On Spambase, convex blending beat residual correction on all ten logistic
-regression splits. We derive when retaining a query's uncertainty improves
-oracle squared error. Finite-sample ranking gains depend on the dataset and
-classifier.
+An extension reused the original 100 dataset/model/seed combinations and added 40. Shrinking the local residual by its estimated variance lowered mean AURC
+relative to ordinary residual correction in eight of 14 settings and raised it
+in six. On Spambase, blending uncertainty with local error gave lower AURC than
+residual correction on all ten logistic regression splits. An oracle calculation
+identifies when retaining within-neighborhood uncertainty reduces squared error.
+The observed ranking gains vary across datasets and classifiers.
 
 ## 1. Question
 
@@ -35,20 +36,18 @@ probability calibration; post-hoc score comparisons [5] show why calibration and
 selective ranking must be distinguished. Our probability and logit margins do
 not reproduce [5]'s full normalization method or ImageNet experiments.
 
-Trust Score [6] uses local class support. LoRe [9] recalibrates using feature
-similarity within confidence bins. These are direct predecessors for local
-reliability; neighborhood use is not a novelty claim. Our residual smoother
-uses observed classifier errors and preserves query uncertainty. Trust is
-implemented with explicit same-budget adaptations. The historical confidence-only
-control is not LoRe, and no historical superiority to LoRe is claimed. The later
-repair proposal pool adds a documented LoRe adaptation.
+Trust Score [6] uses local class support. Our implementation estimates that
+support from the same labeled Reference set used by the residual smoother.
+Local recalibration (LoRe) [9] weights examples by feature similarity within
+confidence bins. The ranking extension uses confidence alone to define
+neighbors for one control. The subsequent fixed-batch repair study evaluates
+a LoRe adaptation.
 
-Population AURC analysis [10] and generalized risk evaluation [11] motivate
-careful endpoint definitions. The finite-prefix identities below specify our
-estimator and are elementary derivations, not claims of new metrics. Broader
-recent selective-prediction and risk-control work is mapped in the
-[citation audit](references.md) and research record. Distribution shift, OOD
-recognition, and formal risk control were outside the ranking experiment.
+Population analyses of the area under the risk–coverage curve (AURC) [10]
+and generalized risk evaluation [11] motivate explicit endpoint definitions.
+The finite-prefix identities below specify our
+estimator. The [citation audit](references.md) documents the scope of these
+comparisons. We evaluate ranking under repeated splits from each dataset.
 
 ## 3. Problem formulation
 
@@ -143,10 +142,9 @@ $$
 \quad \lambda\in[0,1].
 $$
 
-Positive local residuals increase uncertainty; negative residuals decrease it. The
-parameter $\lambda$ shrinks a noisy local estimate toward the original score. We do not
-clip the corrected score. Distinct values beyond $[0,1]$ can still order
-predictions, and clipping would tie them.
+Positive local residuals raise the score and negative residuals lower it.
+Smaller $\lambda$ keeps the score closer to the classifier's uncertainty.
+We retain values outside $[0,1]$ because clipping would tie distinct predictions.
 
 ### 4.1 Conditional-expectation interpretation
 
@@ -156,21 +154,17 @@ $$
 E[r\mid X=x]=\eta_f(x)-u(x).
 $$
 
-Thus $u(x)+E[r\mid X=x]$ equals the desired conditional error probability. Nearest
-neighbors approximate the residual expectation. This identity motivates the method but
-does not prove its finite-sample quality. In the actual implementation, neighbors use
-$Z=z(X)$, a PCA representation. The corresponding population smoothing target is
-$E[r\mid Z=z(x)]$. Exact recovery requires the residual mean $\eta_f(X)-u(X)$ to be
-measurable with respect to $Z$, up to null sets. Sufficiency of $Z$ for both $\eta_f$
-and $u$ would satisfy that requirement; retaining 95% of feature variance does not
-establish it.
+Thus $u(x)+E[r\mid X=x]=\eta_f(x)$. Our neighbors use principal component
+analysis (PCA) coordinates $Z=z(X)$, so the population smoothing target is
+$E[r\mid Z=z(x)]$. Full correction using this population mean recovers
+$\eta_f$ exactly when the mean
+residual $\eta_f(X)-u(X)$ is measurable with respect to $Z$, up to null sets.
+PCA selects coordinates by feature variance and offers no such guarantee.
 
-Even without representation loss, fixed small neighborhoods have sampling noise.
-Nonparametric consistency requires asymptotic conditions [14]; we make
-no consistency claim for the fixed grid used here. Increasing $k$ can reduce sampling
-variance under suitable local regularity, but can also average across different error
-regimes. The parameter $\lambda$ provides a separate shrinkage tradeoff; neither effect
-guarantees better ranking.
+Finite neighborhoods add sampling noise. Increasing $k$ can reduce variance
+while averaging across distinct error regimes. The parameter $\lambda$ controls
+the size of the resulting adjustment. The asymptotic conditions for
+nonparametric consistency [14] do not follow from this fixed grid.
 
 ### 4.2 Order invariance and calibration
 
@@ -197,9 +191,10 @@ s_\lambda(x)
 +\lambda\big(u(x)-\bar u_k(x)\big).
 $$
 
-The first two terms form the convex blend. The last term retains the difference
-between query uncertainty and mean neighbor uncertainty. Comparing the two scores
-at the same Reference budget tests the effect of this term.
+The first two terms form the convex blend. At the same $k$ and $\lambda$, the
+scores differ by exactly $\lambda(u(x)-\bar u_k(x))$. In the experiment,
+Validation tunes each method separately on the same grid. Their Test comparison
+therefore measures the performance of the two selection procedures.
 
 **Proposition 2.** For a common fixed $k$ and $\lambda$, if two query points have the
 same reference neighborhood, their residual-corrected score difference equals their
@@ -209,10 +204,9 @@ original uncertainty difference.
 $s_\lambda(x)-s_\lambda(x')=u(x)-u(x')$. In contrast, the convex blend multiplies this
 difference by $1-\lambda$, because its local error term also cancels. □
 
-This property preserves useful local confidence resolution when $u$ contains signal. It
-can also preserve misleading variation when $u$ is wrong. It is an explanation of
-behavior, not a dominance theorem. If $u$ is constant throughout a neighborhood and at
-the query, full residual correction reduces to the local error estimate.
+Residual correction retains within-neighborhood variation in $u$, including
+variation unrelated to error. If $u$ is constant throughout the neighborhood
+and at the query, full correction equals the local error estimate.
 
 ### 4.4 A conditional approximation bound
 
@@ -228,10 +222,9 @@ E[\eta_f g_s]\le E[s g_s]+\epsilon c
 \le E[\eta_f g_\star]+2\epsilon c.
 $$
 
-Dividing by $c$ yields $R(g_s)\le R(g_\star)+2\epsilon$. This elementary conditional
-bound explains why approximating conditional error is useful. The experiment does not
-establish the assumed uniform approximation bound; the inequality therefore supplies no
-numerical certificate for the fitted method.
+Dividing by $c$ yields $R(g_s)\le R(g_\star)+2\epsilon$. Applying this bound
+to a fitted score would require an independently established uniform error
+bound $\epsilon$.
 
 ## 5. Frozen experimental design
 
@@ -241,8 +234,9 @@ subset [8]. Seeds 0–9 give stratified Train/Reference/Validation/Test partitio
 of approximately 50/20/15/15%. Labels stratify the initial allocation; Test labels
 then remain outside fitting and selection.
 
-Train fits standardized logistic regression or a 64-unit MLP, and a separate
-standardized, unwhitened PCA geometry retaining 95% variance. The MLP uses Adam,
+On Train we fit standardized logistic regression or a 64-unit multilayer
+perceptron (MLP). We separately fit standardized, unwhitened PCA retaining
+95% of feature variance for the neighbor searches. The MLP uses Adam,
 500 epochs at most, and patience 30 on its internal Train holdout. Scaling uses
 all Train; that internal holdout is not an external evaluation set. Pilot seeds
 90–91 informed the MLP budget before the main study.
@@ -254,15 +248,17 @@ larger neighborhoods. Nested 25%, 50%, and full Reference budgets are selected
 separately. Baselines include probability/entropy/margins, temperature, Trust,
 local error, blending, and a constant-score random-order reference.
 
-Validation also chooses thresholds at 80% and 90% coverage budgets, rejecting
-whole boundary tie blocks. Test reports actual coverage and risk. Retrospective
-Test prefixes answer a different question. Paired deltas share each fitted
-classifier; their split SD is descriptive because repeated splits overlap.
+Validation also chooses thresholds at 80% and 90% coverage budgets, including
+a whole tie block only when it fits the budget. Test reports actual coverage
+and risk. Retrospective Test prefixes fix the accepted count directly.
+Each pair of rankings uses the same fitted classifier. The standard deviation
+across paired differences describes variation across overlapping splits.
 
 ## 6. Original results
 
 Table 1 gives mean Test AURC across ten splits. Delta is residual minus maximum
-probability; its SD is computed on paired differences. Lower AURC is better.
+probability. SD is the sample standard deviation of the paired differences.
+A win requires an unrounded difference below $-10^{-12}$. Lower AURC is better.
 
 | Dataset       | Classifier | Maximum probability | Residual |         Delta ± SD |  Wins |
 | ------------- | ---------- | ------------------: | -------: | -----------------: | ----: |
@@ -306,9 +302,9 @@ probability scores and Reference-budget ablations.
 
 ![Mean risk-coverage curves](results/risk-coverage.png)
 
-Figure 1. Ten-split mean curves; exact ties average all within-block orders.
-Methods share the same classifier and meet at full coverage. No smoothing imposes
-monotonic risk. Numerical tables retain split variation.
+Figure 1. Mean risk at each nonempty ranked prefix across ten splits. All
+selectors in a panel use the same predictions, so their curves meet at the
+classifier's overall error rate at full coverage.
 
 ### Operating points and failures
 
@@ -332,10 +328,11 @@ errors can dominate this metric; the candidate menu alone offers no protection.
 
 ![Local-noise selection mechanism](results/mechanism.png)
 
-Figure 2. Preselected seed 0, with an 80% Validation budget. Blue points are
-accepted correct predictions, red crosses accepted errors, and gray points
-rejections. The dashed line marks the designed noise change. Score correction
-is an association diagnostic, not a causal explanation or probability estimate.
+Figure 2. Local-noise logistic regression, prespecified seed 0 and an 80%
+Validation budget. In the first two panels, blue dots are accepted correct
+predictions, red crosses are accepted errors, and gray dots are rejections.
+The right panel shows the change in uncertainty for each Test point. Above the
+dashed line the designed label-flip probability rises from 0.02 to 0.40.
 
 ## 7. Extension and analytical interpretation
 
@@ -385,11 +382,19 @@ benchmark is included. Local selectors consume Reference labels unavailable to
 raw maximum probability, while Trust, temperature, local error, and blending
 expose useful same-resource comparisons.
 
-The practical choice is how much to trust a local estimate when Reference
-errors are scarce. The zero-strength option can recover the original ranking
-on Validation, yet the Digits/logistic results show how selection can still
-worsen Test AURC. A separate [repair study](results/repair.md) measures
-how many Deployment labels are needed to certify a change on one fixed batch.
+Digits/logistic illustrates the cost of choosing a correction from sparse
+Validation errors. A subsequent [repair study](results/repair.md) measures
+the labels needed to certify an exchange on a fixed batch.
+
+Retraining asks a different practical question because it can change predicted
+classes as well as the accepted set. A later study
+compared selection with two logistic refits, fixing the purchased labels and
+accepted count. Across 22 Digits and MAGIC development conditions the fixed
+policy retained its baseline after audit. On MAGIC split 9200 the proposed set
+had 341 accepted errors versus 349 for the history refit, but the audit did
+not certify the exchange and the deployed policy retained 347. This distinction
+between a proposed improvement and an adopted one matters when labels are
+scarce. [Budget protocol](budget-protocol.md) · [All conditions](results/budget.md)
 
 [Reproducibility](reproducibility.md) gives the commands and raw arrays needed
 to replay the ranking results.
