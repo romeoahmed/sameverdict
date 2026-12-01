@@ -42,12 +42,14 @@ if it never certifies.
 For each dataset and seed, `budget_study.py` fits the Train classifier and
 PCA once. Each allocation receives its purchased history and Validation
 prefixes and the unlabeled Deployment rows. `budget.py` chooses the ranking
-and freezes the exchange. Only the pair-query callback can release audit labels.
+on Validation and orders both sides of the Deployment exchange. In the
+exchange-size study, the full and capped audits share this order. Each has
+its own pair population, query ledger and label allowance.
 
 `budget_evidence.py` checks each purchase and independently enumerates the
 paired null tail. `budget_comparison.py` refits both alternatives and counts
 each policy's own errors. A budget audit refits the original classifier as well
-and compares the saved probabilities, fitting IDs, acceptance masks and counts.
+and checks the saved probabilities, fitting IDs, masks, and each audit decision.
 [Budget protocol](budget-protocol.md)
 
 ## Computation and replay

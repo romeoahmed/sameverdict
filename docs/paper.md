@@ -386,15 +386,14 @@ Digits/logistic illustrates the cost of choosing a correction from sparse
 Validation errors. A subsequent [repair study](results/repair.md) measures
 the labels needed to certify an exchange on a fixed batch.
 
-Retraining asks a different practical question because it can change predicted
-classes as well as the accepted set. A later study
-compared selection with two logistic refits, fixing the purchased labels and
-accepted count. Across 22 Digits and MAGIC development conditions the fixed
-policy retained its baseline after audit. On MAGIC split 9200 the proposed set
-had 341 accepted errors versus 349 for the history refit, but the audit did
-not certify the exchange and the deployed policy retained 347. This distinction
-between a proposed improvement and an adopted one matters when labels are
-scarce. [Budget protocol](budget-protocol.md) · [All conditions](results/budget.md)
+Retraining can change which examples are accepted and whether their predicted
+classes are correct. A later comparison held purchases and accepted count
+fixed. On MAGIC split 9200, both refits made 349 accepted errors. The proposed
+exchange would have reduced the fixed classifier's count from 347 to 341,
+but the audit retained the baseline after purchasing 64 labels. A follow-up
+tested whether restricting the exchange to a size that could be audited in full
+changed the number of accepted errors on further splits.
+[Budget protocol](budget-protocol.md) · [Development results](results/budget.md) · [Exchange-size results](research-direction.md#12-can-the-audit-afford-the-proposed-exchange)
 
 [Reproducibility](reproducibility.md) gives the commands and raw arrays needed
 to replay the ranking results.

@@ -8,11 +8,13 @@ the user's language. Preserve unrelated staged and working-tree changes.
 Start with the [study index](README.md#study-records). For ranking changes, read
 the [original](docs/protocol.md) and [extension](docs/extension-protocol.md)
 protocols. For fixed-batch repair, read the [repair protocol](docs/repair-protocol.md)
-and [certificate proof](docs/repair-theory.md). Candidate order, caps, and audit
-looks are part of the protocol. Version changes to frozen grids or metric
+and [certificate proof](docs/repair-theory.md). For same-label retraining and
+exchange size, use the [budget protocol](docs/budget-protocol.md). Candidate order, caps, and
+audit looks are part of the protocol. Version changes to frozen grids or metric
 semantics and update implementation, audit, tests, and descriptions together.
 
-- Fit classifiers, preprocessing, and PCA on Train. Use Reference for errors,
+- Fit the fixed classifiers, preprocessing, and PCA on Train. For the budget
+  comparators, refit the scaler and classifier on Train plus the purchased rows. Use Reference for errors,
   residuals, temperature, class support, and the repair error predictor.
 - Choose ranking parameters by Validation AURC and thresholds by Validation
   coverage. Keep Test scores and labels out of selection. Preserve exact score

@@ -20,7 +20,7 @@ add a permanent rendering dependency for an editorial check.
 
 To update dependencies, run `uv lock --upgrade`, then repeat the checks above.
 pytest uses strict mode, imports tests via importlib, and treats warnings as errors.
-Each fitted trial records its own warnings. In restricted environments, point
+Ranking and repair trials record fitting warnings. In restricted environments, point
 `UV_CACHE_DIR` and `MPLCONFIGDIR` at writable temporary directories.
 
 ## Test contracts, then reproduce
@@ -33,9 +33,9 @@ Each fitted trial records its own warnings. In restricted environments, point
 | Simulation         | Equal accepted counts, distinct queried endpoints, decisions independent of unqueried labels                     |
 | Evidence           | Real fitted trial/report, corrupted protocols/arrays/decisions, strict JSON, fresh writes                        |
 
-Hypothesis cases are bounded. Corruption tests edit private copies of a shared fitted trial. Avoid trained-weight snapshots, library-internal mocks, timing thresholds,
-and assertions that a research method must beat a baseline. A negative experiment
-belongs in the research record, not in a failing performance test.
+Use small fitted trials to exercise the CLI and audit. Test error counts,
+purchased IDs and stopping decisions against independent calculations.
+Record unfavorable research outcomes alongside favorable ones.
 
 Tests establish contracts, audits establish saved-record consistency, and full
 reproduction compares fitted arrays and scientific records. For numerical changes,
@@ -50,11 +50,14 @@ Complete commands and dated verification are in [reproducibility](reproducibilit
 | [Python functional HOWTO](https://docs.python.org/3/howto/functional.html), [sorting HOWTO](https://docs.python.org/3/howto/sorting.html), [NumPy lexsort](https://numpy.org/doc/stable/reference/generated/numpy.lexsort.html) | Keep fitting and I/O explicit. Rank repair candidates by score, then by frozen tie key. |
 | [NumPy copies/views](https://numpy.org/doc/stable/user/basics.copies.html), [broadcasting](https://numpy.org/doc/stable/user/basics.broadcasting.html)                                                                          | Input ownership, reusable local arrays, bounded distance blocks                         |
 | [SciPy hypergeometric distribution](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.hypergeom.html)                                                                                                            | Direct survival tails rather than subtracting a CDF from one                            |
-| [scikit-learn pitfalls](https://scikit-learn.org/stable/common_pitfalls.html)                                                                                                                                                   | Train-only preprocessing pipelines; explicit seeds and split roles                      |
+| [scikit-learn pitfalls](https://scikit-learn.org/stable/common_pitfalls.html)                                                                                                                                                   | Fit each pipeline on the rows available to its arm.                                     |
 | [Matplotlib interfaces](https://matplotlib.org/stable/users/explain/figure/api_interfaces.html), [threadpoolctl](https://github.com/joblib/threadpoolctl)                                                                       | Explicit rendering objects and scoped native thread limits                              |
 | [uv sync](https://docs.astral.sh/uv/concepts/projects/sync/), [build backend](https://docs.astral.sh/uv/concepts/build-backend/)                                                                                                | Locked packaged environment; no incidental upgrades                                     |
 | [pytest](https://docs.pytest.org/en/stable/explanation/goodpractices.html), [Hypothesis](https://hypothesis.readthedocs.io/en/latest/tutorial/introduction.html)                                                                | Importlib mode and behavioral invariants                                                |
 | [Ruff](https://docs.astral.sh/ruff/configuration/), [ty](https://docs.astral.sh/ty/reference/configuration/#error-on-warning)                                                                                                   | Extend Ruff defaults with project rules and use ty's default failure on warnings        |
+
+Budget neighbors at equal distances retain purchase order under a stable sort.
+[NumPy argsort](https://numpy.org/doc/stable/reference/generated/numpy.argsort.html)
 
 A frozen dataclass can still contain mutable arrays. Leave caller-owned inputs
 unchanged. Bind repeatedly used arrays from an open NPZ archive before looping

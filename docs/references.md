@@ -114,7 +114,7 @@ and the unsuccessful shrinkage hypothesis. Their roles remain distinct:
   proxy loss residualization and active testing already overlap with the label-cost
   direction; its asymptotic inference differs from our fixed-batch test.
 
-## Added dataset attribution
+## Repair dataset attribution
 
 The [new-data freeze](repair-protocol.md#new-dataset-evaluation-freeze) links the
 primary UCI records for MAGIC (R. Bock), HTRU2 (Robert Lyon), and Letter (David
@@ -125,5 +125,3 @@ recommendation; HTRU2's overall error does not certify minority-class safety.
 
 Source metadata supports attribution and schema. Archive hashes establish the
 exact downloaded bytes, while deduplicated sample counts come from the loader.
-Neither proves broad external validity. Unavailable sources remain explicitly
-limited rather than silently promoted to full-text verification.

@@ -69,7 +69,11 @@ The label-allocation study compared a fixed selector with retraining on the
 same purchased labels. In 21 of 22 development conditions, Validation chose
 the original ranking. In the remaining condition (MAGIC, split 9200), the
 proposed exchange would have removed six accepted errors. The audit spent
-64 labels and retained the baseline. [Label-budget results](docs/results/budget.md)
+64 labels and retained the baseline. In a follow-up on five further MAGIC splits,
+a 56-pair cap allowed two exchanges to proceed, removing six and four errors.
+On the local-noise control, the unrestricted audit passed early on two splits
+and removed 18 more errors than the capped exchange on each.
+[Label-budget results](docs/results/budget.md) · [Exchange-size comparison](docs/research-direction.md#12-can-the-audit-afford-the-proposed-exchange)
 
 ## Study records
 
@@ -80,6 +84,7 @@ proposed exchange would have removed six accepted errors. The audit spent
 | Oracle approximation to conditional error                           | [Derivation](docs/research-direction.md#4-oracle-approximation-and-finite-sample-shrinkage) | [Numerical illustration](docs/results/projection.png)                                                                  |
 | Fixed-batch repair, 210 development fits and 90 on new datasets     | [Protocol](docs/repair-protocol.md) and [proof](docs/repair-theory.md)                      | [Findings and comparator analysis](docs/results/repair.md)                                                             |
 | Label allocation, 22 development conditions                         | [Protocol](docs/budget-protocol.md)                                                         | [Results](docs/results/budget.md) and [interpretation](docs/research-direction.md#11-budgeted-use-of-reference-labels) |
+| Exchange size, 20 paired comparisons                                | [Protocol](docs/budget-protocol.md#exchange-size-at-a-fixed-audit-budget)                   | [Audit costs and accepted errors](docs/research-direction.md#12-can-the-audit-afford-the-proposed-exchange)            |
 
 Split standard deviations describe variation across overlapping partitions.
 Repair audit repetitions vary the sampled pairs on a fixed fitted batch.

@@ -81,6 +81,21 @@ uv run python scripts/budget_comparison_study.py --root runs/budget-dev --report
 
 [All 22 conditions](results/budget.md)
 
+### Exchange size comparison
+
+Run both audits on each of the 20 dataset/split combinations, then regenerate
+the per-split table by refitting the models and replaying the purchases:
+
+```sh
+uv run python scripts/budget_comparison_study.py --exchange-size --root runs/exchange-size --report runs/exchange-size.md
+uv run python scripts/budget_comparison_study.py --exchange-size --verify-only --root runs/exchange-size --report runs/exchange-verified.md
+```
+
+Each case stores one ordered proposal. The cap retains the last 56 outgoing
+and first 56 incoming IDs, or all IDs when fewer pairs are available. The
+`capped/` subdirectory holds that arm's purchases and stopping decision.
+[Design](budget-protocol.md#exchange-size-at-a-fixed-audit-budget) · [Results](research-direction.md#12-can-the-audit-afford-the-proposed-exchange)
+
 ## Evidence format
 
 ```text
@@ -104,7 +119,7 @@ Reports render Markdown tables and PNG figures from the raw run. The combined
 ranking and operating-point tables use the extension report, which contains
 every original row. The paper's risk and mechanism figures use the original
 report. The repair tables concatenate the development and new-data table rows
-in that order. The two post-outcome comparators have separate outputs. The power and comparator scripts produce the full precision
+in that order. The power and comparator scripts produce full-precision
 intervals and per-repetition records locally. Historical report bundles and
 their matching manifests are available together in Git at `fbee1be:docs/`.
 
@@ -127,41 +142,20 @@ sampling of whole pairs without replacement.
 
 ## Verification record
 
-The November 25 Python 3.15 verification reproduced 140 extension and 300
-repair fits, including 10,440 saved arrays. Across 140 extension trials, 174
-Trust thresholds on 95 trials differed from the historical Python 3.14 reports
-by at most 6.72e-14. The accepted counts, risks and AURCs agreed. The comparison
-does not isolate an individual dependency as the cause.
+The November 30 Python 3.15 runs reproduced 100 original ranking, 140 extension
+and 300 repair fits. All 13,760 retained arrays matched in shape, dtype and
+value. Choices, metrics and audit decisions agreed. Against the historical
+Python 3.14 reports, 174 Trust thresholds on 95 extension trials differed
+by at most $6.72\times10^{-14}$, with identical accepted counts, risks and
+AURCs. One Digits/logistic fit also differed in its CPU-detection warning.
 
-On November 30, fresh fits reproduced 100 original and 140 extension ranking
-trials and 210 development and 90 new-data repair trials. All 13,760 retained
-arrays matched in shape, dtype and value. Choices, metrics, warnings and audit
-decisions agreed after excluding wall-clock durations and retired fields.
+Same-environment replay against `aaa1f59` reproduced all 9,260 ranking arrays
+and the three ranking figures pixel for pixel. For repair, the 600
+coverage-specific choices, 120,000 audits and 360 published table rows agreed.
+The supplemental checks reproduced 60,000 matched comparator records, 540
+controlled power records and 31 projection records.
 
-Report regeneration reproduced the published ranking, operating-point,
-diagnostic and repair tables, 60,000 matched comparator audits, all 540
-controlled power records and the 31 projection records. The budget study
-reproduced every plan, purchase, decision and four-arm outcome in all 22
-conditions. All 176 retained budget prediction, membership and fitting-ID
-arrays matched the preceding run exactly.
-
-The original twelve Project-KnowWhen conditions at `0e8c031` had also been
-checked against the port. IDs, labels, predicted classes, rankings and acceptance
-sets agreed. The maximum absolute difference in PCA coordinates was 1.59e-13
-and in probabilities 7.77e-13.
-
-The subsequent implementation review used `aaa1f59` as its same-environment
-baseline. Fresh ranking fits reproduced all 9,260 arrays across the original
-and extension runs, including their overlapping trials. Ranking tables and
-the three ranking figures agreed cell by cell and pixel by pixel, respectively.
-The extended diagnostics also report the prespecified win/tie/loss counts
-against maximum probability. Comparison with the older archived JSON showed
-the Trust threshold differences described above and one joblib CPU-detection
-warning on Digits/logistic, seed 0.
-
-For repair, the review regenerated the 300 baseline fits from that commit.
-Replay of their saved Validation scores and audit orders reproduced all 600
-coverage-specific choices and 120,000 matched or randomly paired audits.
-All 360 published table rows and 60,000 supplemental matched audit records
-agreed. Running the 22 budget conditions with both implementations reproduced
-all 176 arrays and all plans, purchases and decisions.
+On December 1, fresh fits and replay of the saved trials agreed for all 22
+budget conditions and 20 paired exchange-size conditions. All 336 arrays
+matched in shape, dtype and value. The frozen selections, purchases, decisions,
+error counts and per-split report rows agreed throughout.

@@ -13,6 +13,7 @@ that followed.
 | Finite-batch repair          | Freeze equal-size replacements; certify with explicitly purchased labels           |
 | Closer comparator review     | Classical conditioning explains some gains; finite-population savings are narrower |
 | Label allocation             | Compare selection and retraining on the same purchased labels and accepted count   |
+| Exchange size                | Compare full proposals with proposals small enough to audit in full                |
 
 The extension's 140 combinations include the original 100. Its [protocol](extension-protocol.md),
 [results](results/ranking.md), and [diagnostics](results/diagnostics.md)
@@ -310,11 +311,11 @@ excludes it for MAGIC. The [repair results](results/repair.md) include the no-ga
 
 ## 11. Budgeted use of reference labels
 
-After the fixed-classifier studies, the advisor asked whether retraining on
-the labeled Reference examples would reduce accepted errors. The development
-comparison fixed the label purchases and accepted count, then added two offline
-refits: Train plus purchased history, and Train plus the full purchased packet.
-This question concerns changes in both predictions and acceptance.
+The ranking and repair studies held the classifier fixed. To test whether the
+same labels would be better spent on training, we refitted logistic regression
+on Train plus purchased history, then on Train plus history and purchased
+Validation rows. Each refit could change both the predicted classes and the
+accepted IDs. The accepted count was fixed.
 
 On five overlapping sensitivity splits, before audit the fixed selector averaged
 0.6 fewer errors among 216 accepted Digits predictions and 1.2 fewer among
@@ -330,9 +331,37 @@ total, exceeding the 112-label audit budget. All 22 conditions retained the base
 On the original split at the primary allocation, retraining reduced Digits
 full-batch errors from 12 to 11 but increased accepted errors from 1 to 2.
 On MAGIC it reduced accepted errors from 329 to 328 with 568 full-batch
-errors in both arms. Independent review and evaluation on separately chosen
-splits remain pending.
+errors in both arms.
 [Protocol](budget-protocol.md) · [Results](results/budget.md)
+
+## 12. Can the audit afford the proposed exchange?
+
+The 162-pair MAGIC proposal on split 9200 raised a question about exchange
+size. With 112 audit labels, a proposal of at most 56 pairs can be checked in
+full. A smaller exchange can also leave correctable errors in the accepted
+set. We fixed the cap from the available labels, shared the Validation-selected
+ranking between arms, and evaluated five further splits per dataset.
+
+| Dataset       | Splits with an exchange | Mean final error difference (capped − unrestricted) | Mean audit labels (unrestricted / capped) |
+| ------------- | ----------------------: | --------------------------------------------------: | ----------------------------------------: |
+| Digits        |                     0/5 |                                                 0.0 |                                 0.0 / 0.0 |
+| MAGIC         |                     2/5 |                                                −2.0 |                               25.6 / 44.8 |
+| Local noise   |                     5/5 |                                                −2.4 |                               64.0 / 73.6 |
+| Uniform noise |                     1/5 |                                                −0.2 |                               12.8 / 22.4 |
+
+Means include all five splits. On every split with an exchange, the selected
+ranking led by just one or two accepted Validation errors. On MAGIC, auditing
+all 56 pairs allowed the capped arm to remove six and four errors on the two
+affected splits. Both unrestricted audits spent 64 labels and could not afford
+the next look. On split 9310 the capped arm made 343 errors among accepted
+predictions, versus 349 for either refit.
+
+Local noise shows the cost of truncation. The unrestricted proposal would have
+removed more errors on all five batches. On two it passed the audit early and
+removed 18 more errors than the capped arm. On the other three, only the capped
+arm passed, removing 16, 17 and 15 errors. Each arm used one audit order per split. The observed differences therefore
+include variation from the sampled pairs.
+[Design](budget-protocol.md#exchange-size-at-a-fixed-audit-budget) · [Per-split reproduction](reproducibility.md#exchange-size-comparison)
 
 ## Sources
 

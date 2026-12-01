@@ -4,10 +4,9 @@ import numpy as np
 from threadpoolctl import threadpool_limits
 
 from knowwhen.artifacts import read_json, write_json
-from knowwhen.budget import select
 from knowwhen.budget_evidence import evaluate
 from knowwhen.budget_protocol import COVERAGE, MODEL, validate_config
-from knowwhen.budget_study import fit_split, run_study
+from knowwhen.budget_study import fit_split, frozen_plans, record_audit
 from knowwhen.fitting import classifier_pipeline
 from knowwhen.repair import accept_count
 
@@ -49,7 +48,7 @@ def _refit_policies(config, inputs, ids, features, labels):
     return arrays
 
 
-def _comparison(source, config, fitted, inputs, plan):
+def _comparison(source, config, fitted, inputs, plans):
     train = fitted.split.train
     arrays = _refit_policies(
         config,
@@ -59,17 +58,22 @@ def _comparison(source, config, fitted, inputs, plan):
         fitted.dataset.labels[train],
     )
     labels = fitted.dataset.labels[inputs["deployment_ids"]]
-    audit = evaluate(
-        plan,
-        read_json(source / "decision.json"),
-        {
-            "ids": inputs["deployment_ids"],
-            "predictions": inputs["deployment_predictions"],
-            "labels": labels,
-        },
-        read_json(source / "queries.json"),
-        config,
-    )
+    batch = {
+        "ids": inputs["deployment_ids"],
+        "predictions": inputs["deployment_predictions"],
+        "labels": labels,
+    }
+    outcomes = {
+        path: evaluate(
+            plan,
+            read_json(path / "decision.json"),
+            batch,
+            read_json(path / "queries.json"),
+            config,
+        )
+        for path, plan in plans.items()
+    }
+    audit = outcomes[source]
     arms = {
         name: {"accepted_errors": audit[key], "batch_errors": audit["batch_errors"]}
         for name, key in (
@@ -89,6 +93,10 @@ def _comparison(source, config, fitted, inputs, plan):
         "arms": arms,
         "final_errors": audit["final_errors"],
     }
+    if (capped := outcomes.get(source / "capped")) is not None:
+        summary["capped"] = {
+            key: capped[key] for key in ("proposed_errors", "final_errors")
+        }
     return arrays, summary
 
 
@@ -100,10 +108,13 @@ def run_condition(config, destination, *, fitted=None):
     if fitted is None:
         fitted = fit_split(config["dataset"], config["split_seed"])
     inputs = fitted.inputs(config)
-    plan = run_study(
-        config, inputs, fitted.dataset.labels[inputs["deployment_ids"]], destination
-    )
-    arrays, summary = _comparison(destination, config, fitted, inputs, plan)
+    plans = frozen_plans(config, inputs, destination)
+    write_json(destination / "plan.json", plans[destination])
+    labels = fitted.dataset.labels[inputs["deployment_ids"]]
+    for path, plan in plans.items():
+        path.mkdir(exist_ok=True)
+        record_audit(config, inputs, labels, plan, path)
+    arrays, summary = _comparison(destination, config, fitted, inputs, plans)
     np.savez_compressed(destination / "predictions.npz", **arrays)
     write_json(destination / "summary.json", summary)
     return summary
@@ -116,10 +127,12 @@ def verify_condition(source, *, fitted=None):
     if fitted is None:
         fitted = fit_split(config["dataset"], config["split_seed"])
     inputs = fitted.inputs(config)
-    plan = read_json(source / "plan.json")
-    if plan != select(inputs):
+    plans = frozen_plans(config, inputs, source)
+    saved_plan = read_json(source / "plan.json")
+    if plans[source] != saved_plan:
         raise ValueError("Frozen selection differs from replay.")
-    arrays, summary = _comparison(source, config, fitted, inputs, plan)
+    plans[source] = saved_plan
+    arrays, summary = _comparison(source, config, fitted, inputs, plans)
     if read_json(source / "summary.json") != summary:
         raise ValueError("Saved comparison outcomes differ from replay.")
     predictions = source / "predictions.npz"

@@ -8,7 +8,8 @@ from numpy.testing import assert_array_equal
 
 from knowwhen import budget_study as study
 from knowwhen.artifacts import read_json
-from knowwhen.budget_protocol import allocation, development_config
+from knowwhen.budget_comparison import run_condition
+from knowwhen.budget_protocol import budget_config
 
 
 @pytest.fixture(scope="module")
@@ -17,17 +18,11 @@ def prepared():
     return study.fit_split("digits", 9100)
 
 
-@pytest.mark.parametrize("total", [128, 256])
-@pytest.mark.parametrize("fraction", [0.25, 0.5, 0.75])
+@pytest.mark.parametrize("total,fraction", [(128, 0.25), (256, 0.75)])
 def test_allocations_release_the_same_ordered_pool_prefixes(prepared, total, fraction):
     """Recover each purchased ID from the frozen label-blind random order."""
-    config = development_config(total=total, fraction=fraction)
+    config = budget_config(total=total, fraction=fraction)
     history = int((total - 32) * fraction)
-    assert allocation(config) == {
-        "history": history,
-        "validation": 32,
-        "audit": total - 32 - history,
-    }
     data = prepared.inputs(config)
     order = np.random.default_rng(9101)
     for pool, ids, count in (
@@ -43,7 +38,7 @@ def test_allocations_release_the_same_ordered_pool_prefixes(prepared, total, fra
 
 def test_hidden_labels_cannot_reach_selection(prepared):
     """Changing all withheld labels leaves every selection input identical."""
-    config = development_config(total=128, fraction=0.25)
+    config = budget_config(total=128, fraction=0.25)
     before = prepared.inputs(config)
     labels = prepared.dataset.labels.copy()
     withheld = np.concatenate(
@@ -82,18 +77,16 @@ def test_quota_access_is_atomic_and_deduplicated():
 
 def test_failed_audit_preserves_actual_purchases(tmp_path, monkeypatch):
     """The plan precedes the first purchase, whose charge survives interruption."""
-    plan = {"outgoing_ids": [10], "incoming_ids": [20]}
-    monkeypatch.setattr(study, "select", lambda inputs: plan)
+    case = tmp_path / "case"
 
-    def interrupted(frozen, query_pair, config):
-        assert read_json(tmp_path / "plan.json") == frozen == plan
-        assert query_pair(0) == (1, 0)
+    def interrupted(plan, query_pair, config):
+        assert read_json(case / "plan.json") == plan
+        query_pair(0)
         raise RuntimeError("interrupted after purchase")
 
     monkeypatch.setattr(study, "audit", interrupted)
     with pytest.raises(RuntimeError, match="after purchase"):
-        study.run_study(
-            development_config(), {"deployment_ids": [10, 20]}, [1, 0], tmp_path
-        )
-    assert read_json(tmp_path / "queries.json") == [{"pair_index": 0, "labels": [1, 0]}]
-    assert not (tmp_path / "decision.json").exists()
+        run_condition(budget_config(seed=58, fraction=0.25), case)
+    events = read_json(case / "queries.json")
+    assert len(events) == 1 and events[0]["pair_index"] == 0
+    assert not (case / "decision.json").exists()

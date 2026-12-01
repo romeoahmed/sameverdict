@@ -1,5 +1,6 @@
 """Reproduce all four policies from the purchased IDs and the original data."""
 
+import json
 import sys
 
 import numpy as np
@@ -11,6 +12,8 @@ from sklearn.preprocessing import StandardScaler
 from threadpoolctl import threadpool_limits
 
 from knowwhen.artifacts import read_json
+from knowwhen.budget_comparison import run_condition, verify_condition
+from knowwhen.budget_protocol import EXCHANGE_SIZE, budget_config
 from knowwhen.cli import main
 from knowwhen.data import load_dataset, split_indices
 
@@ -98,3 +101,38 @@ def test_cli_audit_rejects_changed_fit_ids(budget_case, monkeypatch):
     np.savez(path, **arrays)
     with pytest.raises(ValueError, match="retrain_history_fit_ids"):
         main()
+
+
+def test_audit_reads_ids_from_the_saved_plan(budget_case):
+    """An equal-valued float must not pass as a purchased integer ID."""
+    path = budget_case / "plan.json"
+    plan = read_json(path)
+    plan["history_ids"][0] = float(plan["history_ids"][0])
+    path.write_text(json.dumps(plan), encoding="utf-8")
+    with pytest.raises(ValueError, match="integer sample IDs"):
+        verify_condition(budget_case)
+
+
+def test_capped_audit_replays_its_own_purchases(tmp_path):
+    """Substituting the full exchange's purchases must invalidate the capped audit."""
+    case = tmp_path / "case"
+    config = budget_config("local_noise", seed=9300, protocol=EXCHANGE_SIZE)
+    summary = run_condition(config, case)
+    plan = read_json(case / "plan.json")
+    outgoing = plan["outgoing_ids"]
+    incoming = plan["incoming_ids"]
+    assert len(outgoing) > 56
+    accepted = (set(plan["baseline_ids"]) - set(outgoing[-56:])) | set(incoming[:56])
+    data = load_dataset("local_noise")
+    with np.load(case / "predictions.npz") as arrays:
+        ids = arrays["deployment_ids"]
+        errors = arrays["fixed_probabilities"].argmax(axis=1) != data.labels[ids]
+    assert (
+        len(accepted.intersection(ids[errors])) == summary["capped"]["proposed_errors"]
+    )
+    assert verify_condition(case) == summary
+    full = case / "queries.json"
+    capped = case / "capped/queries.json"
+    capped.write_bytes(full.read_bytes())
+    with pytest.raises(ValueError, match="Query event"):
+        verify_condition(case)

@@ -69,7 +69,7 @@ def main():
     if args.command == "budget":
         from knowwhen.budget_comparison import run_condition
 
-        config = budget_protocol.development_config(
+        config = budget_protocol.budget_config(
             args.dataset, args.total, args.history_fraction, seed=args.seed
         )
         summary = run_condition(config, args.output)

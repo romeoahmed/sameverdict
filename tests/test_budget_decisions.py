@@ -3,9 +3,9 @@
 import numpy as np
 import pytest
 
-from knowwhen.budget import audit, deployment_scores, select
+from knowwhen.budget import _local_errors, audit, select
 from knowwhen.budget_evidence import evaluate
-from knowwhen.budget_protocol import CANDIDATES, COVERAGE, development_config
+from knowwhen.budget_protocol import CANDIDATES, COVERAGE, budget_config
 from knowwhen.budget_study import LabelAccess
 
 
@@ -17,16 +17,14 @@ def test_scores_and_choice_match_scalar_neighbor_calculation():
     inputs = {
         "history_errors": errors,
         "history_geometry": history,
-        "history_ids": np.arange(24),
     }
     expected = {}
-    for name, size, start in (("validation", 32, 24), ("deployment", 27, 56)):
+    for name, size in (("validation", 32), ("deployment", 27)):
         query = rng.normal(size=(size, 2))
         maximum = rng.uniform(0.51, 0.99, size)
         probabilities = np.column_stack((maximum, 1 - maximum))
         inputs.update(
             {
-                f"{name}_ids": rng.permutation(size) + start,
                 f"{name}_geometry": query,
                 f"{name}_probabilities": probabilities,
                 f"{name}_tie_keys": rng.permutation(size),
@@ -37,10 +35,6 @@ def test_scores_and_choice_match_scalar_neighbor_calculation():
         ]
         local = np.array([errors[indices].mean() for indices in neighbors])
         expected[name] = [-maximum, local, (1 - maximum + local) / 2]
-    for candidate, scores in zip(CANDIDATES, expected["deployment"], strict=True):
-        np.testing.assert_allclose(deployment_scores(inputs, candidate), scores)
-
-    inputs["deployment_predictions"] = np.arange(27) % 2
 
     def accepted(name, scores):
         return sorted(
@@ -50,17 +44,20 @@ def test_scores_and_choice_match_scalar_neighbor_calculation():
     validation_errors = np.ones(32, dtype=int)
     validation_errors[accepted("validation", expected["validation"][2])] = 0
     inputs["validation_errors"] = validation_errors
-    plan = select(inputs)
-    counts = [
+    chosen, counts, change = select(inputs)
+    expected_counts = [
         sum(validation_errors[accepted("validation", s)])
         for s in expected["validation"]
     ]
-    assert counts.index(min(counts)) == 2
-    assert plan["selected_candidate"] == CANDIDATES[2]
-    assert plan["validation_errors"] == counts
+    assert expected_counts.index(min(expected_counts)) == 2
+    assert chosen == CANDIDATES[2]
+    assert counts == expected_counts
     before = set(accepted("deployment", expected["deployment"][0]))
     after = set(accepted("deployment", expected["deployment"][2]))
-    for key, positions in (("outgoing", before - after), ("incoming", after - before)):
+    for actual, positions in (
+        (change.outgoing, before - after),
+        (change.incoming, after - before),
+    ):
         ordered = sorted(
             positions,
             key=lambda i: (
@@ -68,21 +65,17 @@ def test_scores_and_choice_match_scalar_neighbor_calculation():
                 inputs["deployment_tie_keys"][i],
             ),
         )
-        assert plan[f"{key}_ids"] == inputs["deployment_ids"][ordered].tolist()
-        assert (
-            plan[f"{key}_predictions"]
-            == inputs["deployment_predictions"][ordered].tolist()
-        )
+        np.testing.assert_array_equal(actual, ordered)
 
     inputs["validation_errors"] = np.zeros(32, dtype=int)
-    plan = select(inputs)
-    assert plan["selected_candidate"] == CANDIDATES[0]
-    assert not plan["outgoing_ids"]
+    chosen, _, change = select(inputs)
+    assert chosen == CANDIDATES[0]
+    assert not change.outgoing.size
 
 
 def _audit_case(size, direction):
     """Construct a fixed 80% acceptance set with size genuine exchanges."""
-    config = development_config()
+    config = budget_config()
     q = 4 * max(1, size)
     ids = np.arange(q + max(1, size))
     outgoing = list(range(size))
@@ -193,13 +186,11 @@ def test_audit_accumulates_mixed_pairs_and_stops_at_the_second_look():
 def test_equal_neighbor_distances_use_released_history_order():
     """Only the earlier purchase contributes when two neighbors tie at the cutoff."""
     inputs = {
-        "deployment_probabilities": np.array([[0.5, 0.5], [0.6, 0.4]]),
         "deployment_geometry": np.array([[0.0], [1.0]]),
         "history_geometry": np.array([[-1.0], [1.0], [0.0]]),
         "history_errors": np.array([1, 0, 0]),
     }
-    candidate = {"method": "local_error", "k": 2}
-    np.testing.assert_array_equal(deployment_scores(inputs, candidate), [0.5, 0.0])
+    np.testing.assert_array_equal(_local_errors(inputs, "deployment", 2), [0.5, 0.0])
     for key in ("history_geometry", "history_errors"):
         inputs[key] = inputs[key][[1, 0, 2]]
-    np.testing.assert_array_equal(deployment_scores(inputs, candidate), [0, 0])
+    np.testing.assert_array_equal(_local_errors(inputs, "deployment", 2), [0, 0])

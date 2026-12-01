@@ -1,7 +1,9 @@
 """The frozen budget design and the factors that vary between trials."""
 
 PROTOCOL = "knowwhen-budget-v1-dev"
+EXCHANGE_SIZE = "knowwhen-exchange-size-v1"
 DATASETS = ("digits", "magic")
+EXCHANGE_DATASETS = (*DATASETS, "local_noise", "uniform_noise")
 TOTALS = (128, 256)
 HISTORY_FRACTIONS = (0.25, 0.5, 0.75)
 MODEL = "logistic"
@@ -16,10 +18,12 @@ CANDIDATES = (
 )
 
 
-def development_config(dataset="digits", total=256, fraction=0.5, *, seed=9100):
-    """Describe one condition of the frozen development protocol."""
+def budget_config(
+    dataset="digits", total=256, fraction=0.5, *, seed=9100, protocol=PROTOCOL
+):
+    """Describe one label-budget condition."""
     return {
-        "protocol": PROTOCOL,
+        "protocol": protocol,
         "dataset": dataset,
         "split_seed": seed,
         "total_budget": total,
@@ -40,9 +44,16 @@ def allocation(config):
 
 def validate_config(config):
     """Check the design before purchasing labels."""
-    if config.keys() != development_config().keys():
+    if config.keys() != budget_config().keys():
         raise ValueError("Unexpected budget condition fields.")
-    if config["protocol"] != PROTOCOL or config["dataset"] not in DATASETS:
+    if config["protocol"] == EXCHANGE_SIZE:
+        if (
+            config["dataset"] not in EXCHANGE_DATASETS
+            or config["total_budget"] != 256
+            or config["history_fraction"] != 0.5
+        ):
+            raise ValueError("Unsupported exchange-size condition.")
+    elif config["protocol"] != PROTOCOL or config["dataset"] not in DATASETS:
         raise ValueError("Unsupported budget development condition.")
     if (
         type(config["total_budget"]) is not int

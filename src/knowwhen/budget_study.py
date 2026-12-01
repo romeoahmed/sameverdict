@@ -7,7 +7,7 @@ from threadpoolctl import threadpool_limits
 
 from knowwhen.artifacts import write_json
 from knowwhen.budget import audit, select
-from knowwhen.budget_protocol import MODEL, allocation
+from knowwhen.budget_protocol import EXCHANGE_SIZE, MODEL, allocation
 from knowwhen.data import Dataset, Split, load_dataset, split_indices
 from knowwhen.fitting import fit_predictor
 
@@ -122,10 +122,37 @@ class LabelAccess:
         return self._purchases[pair_index]
 
 
-def run_study(config, inputs, deployment_labels, destination):
-    """Freeze the proposal before querying pairs and retain charges on interruption."""
-    plan = select(inputs)
-    write_json(destination / "plan.json", plan)
+def frozen_plans(config, inputs, destination):
+    """Derive each audit's endpoint IDs and predictions before releasing labels."""
+    chosen, counts, change = select(inputs)
+    exchanges = {destination: change}
+    if config["protocol"] == EXCHANGE_SIZE:
+        exchanges[destination / "capped"] = change.capped(
+            allocation(config)["audit"] // 2
+        )
+    ids = inputs["deployment_ids"]
+    predictions = inputs["deployment_predictions"]
+    common = {
+        "baseline_ids": ids[change.baseline].tolist(),
+        "history_ids": inputs["history_ids"].tolist(),
+        "validation_ids": inputs["validation_ids"].tolist(),
+        "selected_candidate": chosen,
+        "validation_errors": counts,
+    }
+    return {
+        path: common
+        | {
+            "outgoing_ids": ids[exchange.outgoing].tolist(),
+            "incoming_ids": ids[exchange.incoming].tolist(),
+            "outgoing_predictions": predictions[exchange.outgoing].tolist(),
+            "incoming_predictions": predictions[exchange.incoming].tolist(),
+        }
+        for path, exchange in exchanges.items()
+    }
+
+
+def record_audit(config, inputs, deployment_labels, plan, destination):
+    """Record the decision and preserve actual purchases on interruption."""
     access = LabelAccess(
         inputs["deployment_ids"],
         deployment_labels,
@@ -138,4 +165,3 @@ def run_study(config, inputs, deployment_labels, destination):
     finally:
         write_json(destination / "queries.json", access.events)
     write_json(destination / "decision.json", decision)
-    return plan

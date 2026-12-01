@@ -33,20 +33,12 @@ def _local_errors(inputs, partition, k):
     )
     if not 1 <= k <= distances.shape[1]:
         raise ValueError("Neighbor count exceeds the purchased history.")
-    neighbors = np.argsort(distances, axis=1, kind="stable")[:, :k]
+    neighbors = np.argsort(distances, axis=1, stable=True)[:, :k]
     return inputs["history_errors"][neighbors].mean(axis=1)
 
 
-def deployment_scores(inputs, candidate):
-    """Score the selected policy in deployment order, without batch outcomes."""
-    base = -inputs["deployment_probabilities"].max(axis=1)
-    if candidate["method"] == "maximum_probability":
-        return base
-    return _scores(candidate, base, _local_errors(inputs, "deployment", candidate["k"]))
-
-
 def select(inputs):
-    """Minimize accepted validation errors, resolving ties by frozen candidate order."""
+    """Choose on Validation and freeze the full ordered Deployment exchange."""
     base = -inputs["validation_probabilities"].max(axis=1)
     local = _local_errors(inputs, "validation", HISTORY_NEIGHBORS)
     count = max(1, int(COVERAGE * len(base)))
@@ -61,36 +53,24 @@ def select(inputs):
         counts.append(int(errors[mask].sum()))
 
     chosen = CANDIDATES[counts.index(min(counts))]
-    ids = inputs["deployment_ids"]
+    base = -inputs["deployment_probabilities"].max(axis=1)
+    scores = base
+    if chosen["method"] != "maximum_probability":
+        scores = _scores(chosen, base, _local_errors(inputs, "deployment", chosen["k"]))
     change = replacement(
-        -inputs["deployment_probabilities"].max(axis=1),
-        deployment_scores(inputs, chosen),
-        count=max(1, int(COVERAGE * len(ids))),
+        base,
+        scores,
+        count=max(1, int(COVERAGE * len(base))),
         tie_order=inputs["deployment_tie_keys"],
     )
-    return {
-        "baseline_ids": ids[change.baseline].tolist(),
-        "outgoing_ids": ids[change.outgoing].tolist(),
-        "incoming_ids": ids[change.incoming].tolist(),
-        "history_ids": inputs["history_ids"].tolist(),
-        "validation_ids": inputs["validation_ids"].tolist(),
-        "selected_candidate": chosen.copy(),
-        "validation_errors": counts,
-        "outgoing_predictions": inputs["deployment_predictions"][
-            change.outgoing
-        ].tolist(),
-        "incoming_predictions": inputs["deployment_predictions"][
-            change.incoming
-        ].tolist(),
-    }
+    return chosen.copy(), counts, change
 
 
 def audit(plan, query_pair, config):
     """Query only up to the next affordable look, stopping at the first adoption."""
     size = len(plan["outgoing_ids"])
-    predictions = list(
-        zip(plan["outgoing_predictions"], plan["incoming_predictions"], strict=True)
-    )
+    outgoing_predictions = plan["outgoing_predictions"]
+    incoming_predictions = plan["incoming_predictions"]
     limit = allocation(config)["audit"]
     looks = sorted({min(size, k) for k in PAIR_LOOKS}) if size else []
     order = np.random.default_rng(config["split_seed"] + 3).permutation(size)
@@ -103,8 +83,9 @@ def audit(plan, query_pair, config):
             break
         for position in order[sampled:look]:
             outgoing, incoming = query_pair(int(position))
-            pred_out, pred_in = predictions[position]
-            gain = int(outgoing != pred_out) - int(incoming != pred_in)
+            gain = int(outgoing != outgoing_predictions[position]) - int(
+                incoming != incoming_predictions[position]
+            )
             positive += gain == 1
             negative += gain == -1
         sampled = look
