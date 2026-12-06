@@ -83,11 +83,21 @@ uv run python scripts/budget_comparison_study.py --root runs/budget-dev --report
 
 ### Exchange size comparison
 
-Run both audits on each of the 20 dataset/split combinations, then regenerate
-the per-split table by refitting the models and replaying the purchases:
+Generate the 20 paired comparisons in a fresh directory:
 
 ```sh
 uv run python scripts/budget_comparison_study.py --exchange-size --root runs/exchange-size --report runs/exchange-size.md
+```
+
+Replay both audits for MAGIC split 9310 from the generated case:
+
+```sh
+uv run knowwhen audit runs/exchange-size/magic_9310_256_50
+```
+
+To verify all 20 cases and regenerate the per-split table:
+
+```sh
 uv run python scripts/budget_comparison_study.py --exchange-size --verify-only --root runs/exchange-size --report runs/exchange-verified.md
 ```
 

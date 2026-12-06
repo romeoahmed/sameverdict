@@ -353,8 +353,17 @@ Means include all five splits. On every split with an exchange, the selected
 ranking led by just one or two accepted Validation errors. On MAGIC, auditing
 all 56 pairs allowed the capped arm to remove six and four errors on the two
 affected splits. Both unrestricted audits spent 64 labels and could not afford
-the next look. On split 9310 the capped arm made 343 errors among accepted
-predictions, versus 349 for either refit.
+the next look.
+
+On MAGIC split 9310, each arm had 48 labels left after sampling 32 pairs.
+In the unrestricted exchange of 188 pairs, eight sampled pairs favored the
+exchange and five favored the baseline ($p=0.283$, above the threshold of
+$0.05/12$). Reaching the next look at 64 pairs required 64 more labels, so
+the audit retained the baseline. The capped arm could spend its remaining
+48 labels on all 24 unexamined pairs. Across the 56 pairs, 17 corrected an
+error and 11 introduced one. Adopting the exchange reduced errors from 349
+to 343 among the 2,268 accepted predictions. Both refits made 349 errors
+at the same accepted count.
 
 Local noise shows the cost of truncation. The unrestricted proposal would have
 removed more errors on all five batches. On two it passed the audit early and
