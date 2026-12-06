@@ -1,7 +1,0 @@
-{
-  "protocol": "knowwhen-exchange-size-v1",
-  "dataset": "magic",
-  "split_seed": 9310,
-  "total_budget": 256,
-  "history_fraction": 0.5
-}
