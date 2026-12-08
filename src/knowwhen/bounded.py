@@ -43,8 +43,8 @@ class BoundedAudit:
         if any(w < 0 for w in self._widths):
             raise ValueError("Row widths must be nonnegative.")
         self._endpoint = max(self._widths, default=Fraction(0)) if binary else None
-        if binary and any(w and w != self._endpoint for w in self._widths):
-            raise ValueError("Binary rows must share a common nonzero endpoint.")
+        if binary and (0 in self._widths or len(self._widths) > 1):
+            raise ValueError("Binary rows must have the same positive width.")
         self._cap = as_fraction(null_total)
         if self._endpoint:
             self._cap = (self._cap // self._endpoint) * self._endpoint

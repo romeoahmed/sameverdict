@@ -108,7 +108,7 @@ class _Sample:
             return Fraction(0)
         signs = self.signs
         sample_size = signs + self.zeros
-        if not rate and (signs == 0 or low == signs):
+        if not rate and signs in (0, low):
             return Fraction(1)
         totals: Sequence[int] | set[int] = range(low, high + 1)
         if witness:

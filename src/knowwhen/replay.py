@@ -3,7 +3,8 @@
 from collections.abc import Mapping
 from fractions import Fraction
 
-from knowwhen.audit import Method, Result, decide
+from knowwhen.audit import Result, decide
+from knowwhen.certificates import Method
 from knowwhen.diff import Diff, Difficulty, freeze
 from knowwhen.ledger import STRATA, Event
 from knowwhen.prefix import Order, PrefixResult, certified_prefixes, prefix_decision
@@ -122,7 +123,7 @@ def verify_certified_prefixes(
     lengths: tuple[int, ...],
     reported: tuple[int, ...],
     *,
-    alpha: Fraction,
+    alpha: Fraction = DEFAULT_ALPHA,
     method: str = Method.JOINT,
 ) -> None:
     """Check the reported family after verifying the whole-policy transcript."""

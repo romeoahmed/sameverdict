@@ -83,7 +83,7 @@ class Change:
 
 @dataclass(frozen=True, slots=True)
 class ChowDiff:
-    """All rows with changed actions, ordered by ID on the original batch."""
+    """Label-dependent changes in ID order and their shifted no-improvement cap."""
 
     units: tuple[Change, ...]
     loss: Loss
@@ -135,11 +135,14 @@ def freeze_chow(
         return tuple(sorted({costs.at(a, y) - costs.at(b, y) for y in labels}))
 
     changes = []
+    frequencies: Counter[tuple[Fraction, ...]] = Counter()
     for i in sorted(old.keys() | new.keys()):
         a, b = old.get(i), new.get(i)
         if a != b:
-            changes.append(Change(i, a, b, support(a, b)))
-    frequencies = Counter(u.support for u in changes)
+            values = support(a, b)
+            frequencies[values] += 1
+            if len(values) > 1:
+                changes.append(Change(i, a, b, values))
     # Center each row at its attainable minimum. Unknown labels can only add
     # multiples of the common rational spacing to the resulting population sum.
     shifts = {v - support[0] for support in frequencies for v in support}
@@ -203,7 +206,7 @@ def run_chow(
 
     widths = tuple(unit.width for unit in diff.units)
     capacity = sum(widths, Fraction())
-    if widths and (diff.null_total < 0 or diff.null_total >= capacity):
+    if diff.null_total < 0 or diff.null_total >= capacity:
         return ChowResult((), diff.null_total < 0, "determined")
 
     if limit == len(diff):

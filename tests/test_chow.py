@@ -189,12 +189,61 @@ def test_census_is_the_direct_loss_difference_at_arbitrary_coverages(data):
         for y, a, b in rows
     )
     diff = freeze_chow(old, new, reject_cost=price, loss=matrix)
-    assert sum(u.gain(rows[u.id][0], diff.loss) for u in diff.units) == direct
+    folded = F(0)
+    paid = []
+    for i, (_, a, b) in enumerate(rows):
+        support = {diff.loss.at(a, y) - diff.loss.at(b, y) for y in range(k)}
+        if len(support) == 1:
+            folded += support.pop()
+        else:
+            paid.append(i)
+    assert paid == [u.id for u in diff.units]
+    assert folded + sum(u.gain(rows[u.id][0], diff.loss) for u in diff.units) == direct
     trial = run_chow(
         diff, Ledger(len(diff), lambda ids: tuple(rows[i][0] for i in ids)), seed=0
     )
     assert trial.approved == (direct > 0)
     verify_chow_design(diff, old, new, reject_cost=price, loss=matrix)
+
+
+@pytest.mark.parametrize("price", [F(1, 4), F(1, 2), F(3, 4)])
+def test_constant_only_changes_settle_without_a_label(price):
+    """A gain known from both loss columns can be positive, zero or negative."""
+    diff = freeze_chow({7: 1}, {}, reject_cost=price, loss=((0, F(1, 2)), (1, F(1, 2))))
+    assert diff.units == ()
+    assert diff.null_total == price - F(1, 2)
+    for method in ("terminal", "anytime"):
+        trial = run_chow(
+            diff, Ledger(1, lambda _: pytest.fail("purchase")), seed=0, method=method
+        )
+        assert (trial.cost, trial.approved, trial.reason) == (
+            0,
+            price < F(1, 2),
+            "determined",
+        )
+        verify_chow(diff, trial, truth={}, budget=1, seed=0, method=method)
+
+
+def test_one_label_settles_a_switch_with_three_known_gains():
+    """Three known gains of 1/8 leave just one uncertain row in the paid census."""
+    diff = freeze_chow(
+        {7: 0, 8: 1, 9: 1, 10: 1},
+        {},
+        reject_cost=F(1, 2),
+        loss=((0, F(5, 8)), (1, F(5, 8))),
+    )
+    for label in (0, 1):
+        labels = {7: label}
+        trial = run_chow(
+            diff,
+            Ledger(1, lambda ids, labels=labels: tuple(labels[i] for i in ids)),
+            seed=0,
+        )
+        assert (trial.purchases, trial.approved, trial.reason) == (
+            ((7, label),),
+            bool(label),
+            "census",
+        )
 
 
 @pytest.mark.parametrize("method", ["terminal", "anytime"])
@@ -249,9 +298,16 @@ def test_worker_stops_at_futility_and_replay_rejects_coerced_fields():
 
 
 def test_terminal_never_approves_a_loss_ruled_in_by_the_paid_ids():
-    """The urn tail alone assigns 1/50 to this observed, logically tied update."""
+    """A rare sample can cross the tail bound even when known widths force a tie."""
+    from knowwhen.endpoint import bounded_pvalue
+
     old = {i: int(i >= 2) for i in range(100)}
-    plan = freeze_chow(old, {}, reject_cost=F(1, 2), loss=((0, F(1, 2)), (1, F(1, 2))))
+    price = F(1, 2)
+    matrix = ((0, price - F(1, 196)), (1, price))
+    plan = freeze_chow(old, {}, reject_cost=price, loss=matrix)
+    widths = [u.width for u in plan.units]
+    assert set(widths) == {1, F(1, 196)}
+    assert bounded_pvalue(widths, [0, 1], null_total=plan.null_total) <= F(1, 20)
     trial = run_chow(plan, Ledger(2, lambda ids: ids), seed=factorial(100) - 1)
     assert (trial.approved, trial.reason, trial.cost) == (False, "determined", 2)
 

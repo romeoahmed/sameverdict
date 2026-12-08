@@ -6,7 +6,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from knowwhen import derive_rank, permutation, rank_hex, read_rank
+from knowwhen import derive_rank, rank_hex, read_rank
+from knowwhen.sampling import permutation
 
 
 @given(st.binary(min_size=32, max_size=32), st.text(min_size=1), st.integers(0, 80))

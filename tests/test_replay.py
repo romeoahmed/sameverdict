@@ -109,9 +109,9 @@ def test_replay_certified_prefix_family():
     ledger = Ledger(5, lambda ids: tuple(truth[i] for i in ids))
     result = run(diff, ledger, seed=seed, alpha=level, method="joint")
     verify(diff, result, truth=truth, budget=5, seed=seed, alpha=level, method="joint")
-    valid = certified_prefixes(diff, result, order, lengths, alpha=level)
+    valid = certified_prefixes(diff, result, order, lengths)
     assert valid == (2, 8)
-    verify_certified_prefixes(diff, result, order, lengths, valid, alpha=level)
+    verify_certified_prefixes(diff, result, order, lengths, valid)
     with pytest.raises(ValueError):
         verify_certified_prefixes(diff, result, order, lengths, (2, 8, 10), alpha=level)
 

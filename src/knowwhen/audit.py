@@ -126,7 +126,7 @@ def decide(
     """Execute the acquisition and stopping design on a purchased-gain stream."""
     sizes = (len(diff.singles), len(diff.pairs))
     if not is_natural(seed) or seed >= factorial(sum(sizes)):
-        value = hex(seed) if isinstance(seed, int) else repr(seed)
+        value = hex(seed) if type(seed) is int else repr(seed)
         raise ValueError(f"invalid seed {value} for {sum(sizes)} units")
     validate_level(alpha)
     selected = Method(method)

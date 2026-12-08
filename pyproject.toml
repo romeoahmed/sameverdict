@@ -24,7 +24,7 @@ experiments = [
 
 [tool.ruff.lint]
 extend-select = [
-    "B", "C4", "D", "E501", "I", "PERF", "PIE", "PT006", "PT018",
+    "B", "C4", "D", "E501", "FURB", "I", "PERF", "PIE", "PLR1714", "PT006", "PT018",
     "PTH", "RET", "RUF", "SIM", "SLF", "UP",
 ]
 

@@ -4,14 +4,15 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from knowwhen.allocation import COSTS
-from knowwhen.audit import Method, Result
+from knowwhen.audit import Result
 from knowwhen.certificates import (
+    Method,
     is_stratified,
     stratified_pass,
 )
 from knowwhen.diff import Diff
 from knowwhen.ledger import STRATA, Event, Ledger, Observe, Stratum, purchase_stream
-from knowwhen.validation import is_natural, validate_bool, validate_level
+from knowwhen.validation import DEFAULT_ALPHA, is_natural, validate_bool, validate_level
 
 type Order = tuple[tuple[Stratum, int], ...]
 
@@ -86,7 +87,7 @@ def certified_prefixes(
     order: Order,
     lengths: tuple[int, ...],
     *,
-    alpha: Fraction,
+    alpha: Fraction = DEFAULT_ALPHA,
     method: str = Method.JOINT,
 ) -> tuple[int, ...]:
     """Certify predeclared prefixes on a verified whole-policy purchase transcript.

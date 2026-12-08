@@ -24,7 +24,7 @@ def urns(draw):
 def test_every_next_id_has_nonnegative_wealth_and_valid_average(rows, slack, binary):
     """Under each actual null, average all ID extensions of every visited prefix."""
     if binary:
-        rows = [(F(int(2 * y > w), 3), F(int(w > 0), 3)) for y, w in rows]
+        rows = [(F(int(2 * y > w), 3), F(int(w > 0), 3)) for y, w in rows if w]
     cap = sum(y for y, _ in rows) + slack
     audit = BoundedAudit([w for _, w in rows], cap, F(1, 7), binary=binary)
     for t, current in enumerate(rows):
@@ -147,6 +147,8 @@ def test_binary_exact_rates_on_every_order():
 
 def test_frozen_support_checks_width_domain_and_final_purchase():
     """An observed width retires exactly once and all arithmetic stays rational."""
+    with pytest.raises(ValueError, match="positive width"):
+        BoundedAudit([0, 1], F(0), F(1, 20), binary=True)
     audit = BoundedAudit([F(1, 2), 1], F(1, 2), F(1, 20))
     with pytest.raises(ValueError, match="rational"):
         audit.observe(0.5, 1)  # ty: ignore[invalid-argument-type]
