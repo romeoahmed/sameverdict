@@ -4,25 +4,25 @@ import argparse
 import csv
 import gzip
 import json
-from collections.abc import Iterable, Mapping
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from hashlib import file_digest, sha256
 from math import factorial
 from pathlib import Path
 
-from knowwhen.audit import draw_seed
 from knowwhen.diff import freeze
 from knowwhen.replay import verify, verify_design
-from knowwhen.sampling import rank_hex, read_rank
+from knowwhen.sampling import draw_seed, rank_hex, read_rank
 
 ARCHIVE_SHA256 = "614360d0257557dd1792834a85a1cdebfadc3c4f30b011d56afee7ffb5b15771"
 BUDGETS = (64, 128, 256, 512)
 LEVEL = Fraction(1, 20)
 UPDATES = (("LR", "HG"), ("HG", "LR"), ("MLP", "HG"), ("HG", "MLP"), ("LR", "LOCAL"))
 AUDITS = (
-    ("scheduled", "variance"),
-    ("terminal", "variance"),
-    ("fixed", "variance"),
+    ("scheduled", None),
+    ("terminal", None),
+    ("fixed", None),
     ("joint", "variance"),
     ("directional", "variance"),
     ("directional", "information"),
@@ -82,8 +82,10 @@ def _policies(archive):
         for a in (2, 4)
         for j in range(2)
     }
-    assert len(train) == 16000 and len(ref) == 2000
-    assert all(len(test) == 768 for test in tests.values())
+    if len(train) != 16000 or len(ref) != 2000:
+        raise ValueError("Insufficient source rows for the registered split.")
+    if any(len(rows) != 768 for rows in tests.values()):
+        raise ValueError("A target batch has fewer than the registered 768 rows.")
     source = _labels(archive, set(map(int, np.concatenate([train, ref]))))
     y = [source[int(i)] for i in train]
     x = np.delete(x, np.s_[10:14], axis=1)
@@ -104,7 +106,7 @@ def _policies(archive):
     }
     for model in models.values():
         model.fit(x[train], y)
-    correct = models["LR"].predict(x[ref]) == [source[int(i)] for i in ref]
+    correct = np.equal(models["LR"].predict(x[ref]), [source[int(i)] for i in ref])
     local = make_pipeline(StandardScaler(), KNeighborsRegressor(n_neighbors=32))
     local.fit(x[ref, :10], correct.astype(float))
 
@@ -199,10 +201,8 @@ def _decision(base, method, rep, approved, cost, reason):
     }
 
 
-def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
-    """Evaluate every registered cell with isolated label purchases and replay."""
-    from knowwhen.isolated import AuditWorker
-
+def field_inputs(archive: Path, plan: Path, sealed: Path):
+    """Authenticate frozen policies before reading their source labels."""
     frozen = (plan / "maps.json").read_bytes()
     manifest = json.loads(sealed.read_text())
     if sha256(frozen).hexdigest() != manifest["plan_sha256"]:
@@ -211,8 +211,16 @@ def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
     authorized = {
         i for maps in plans.values() for entries in maps.values() for i, _ in entries
     }
-    truth = _labels(archive, authorized)
+    return plans, manifest["ranks"], _labels(archive, authorized)
+
+
+def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
+    """Evaluate every registered cell with isolated purchases and replay."""
+    from knowwhen.isolated import AuditWorker
+
+    plans, all_ranks, truth = field_inputs(archive, plan, sealed)
     rows = []
+    stratum_sizes = {}
     out.mkdir(parents=True)
     with (out / "purchases.jsonl").open("x") as purchases:
         for batch, update, old, new, diff in _cases(plans):
@@ -227,7 +235,8 @@ def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
                     "Oracle change differs from the policy-error identity."
                 )
             s, r = len(diff.singles), len(diff.pairs)
-            ranks = manifest["ranks"][f"{batch}/{update}"]
+            stratum_sizes[batch, update] = s
+            ranks = all_ranks[f"{batch}/{update}"]
             with AuditWorker(diff, truth) as worker:
                 for budget in BUDGETS:
                     base = {
@@ -261,7 +270,6 @@ def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
                                 alpha=LEVEL,
                                 method=method,
                                 allocation=allocation,
-                                fast=True,
                             )
                             label = (
                                 method
@@ -289,28 +297,70 @@ def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
                             )
             print(f"Replayed {batch} {update}", flush=True)
     _write_rows(out / "decisions.csv", rows)
+    _write_rows(out / "summary.csv", summary(rows, stratum_sizes))
 
 
-def main(args: Iterable[str] | None = None):
+def summary(rows, stratum_sizes):
+    """Pool realized trials by sign, budget and acquisition regime."""
+    totals = defaultdict(lambda: [0] * 5)
+    for row in rows:
+        budget = row["budget"]
+        regime = row["role"]
+        if regime == "primary":
+            regime = (
+                "s>B" if stratum_sizes[row["batch"], row["update"]] > budget else "s<=B"
+            )
+        sign = "positive" if row["delta"] > 0 else "nonpositive"
+        metrics = totals[budget, regime, sign, row["method"]]
+        for j, value in enumerate(
+            (1, row["adopt"], row["labels"], row["net"], row["missed"])
+        ):
+            metrics[j] += value
+    columns = (
+        "budget",
+        "regime",
+        "gain",
+        "method",
+        "trials",
+        "adopted",
+        "labels",
+        "net",
+        "missed",
+    )
+    return [
+        dict(zip(columns, (*key, *counts), strict=True))
+        for key, counts in sorted(totals.items())
+    ]
+
+
+def check_archive(archive: Path) -> None:
+    """Validate the complete registered Covertype archive."""
+    with archive.open("rb") as f:
+        if file_digest(f, "sha256").hexdigest() != ARCHIVE_SHA256:
+            raise ValueError("Unexpected Covertype archive checksum.")
+
+
+def main(args: Sequence[str] | None = None):
     """Run one stage in a fresh output directory."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("screen", "evaluate"))
-    parser.add_argument("--archive", type=Path, default=Path("data/covtype.data.gz"))
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--plan", type=Path)
-    parser.add_argument("--ranks", type=Path)
-    ns = parser.parse_args(list(args) if args is not None else None)
+    commands = parser.add_subparsers(dest="stage", required=True)
+    prepare = commands.add_parser("screen", help="freeze models and audit ranks")
+    audit = commands.add_parser("evaluate", help="audit frozen models")
+    for command in (prepare, audit):
+        command.add_argument(
+            "--archive", type=Path, default=Path("data/covtype.data.gz")
+        )
+        command.add_argument("--out", type=Path, required=True)
+        command.add_argument("--ranks", type=Path, required=command is audit)
+    audit.add_argument("--plan", type=Path, required=True)
+    ns = parser.parse_args(args)
     if ns.out.exists():
         parser.error("Choose a fresh output directory.")
-    with ns.archive.open("rb") as f:
-        if file_digest(f, "sha256").hexdigest() != ARCHIVE_SHA256:
-            parser.error("Unexpected archive checksum.")
+    check_archive(ns.archive)
     if ns.stage == "screen":
         screen(ns.archive, ns.out, ns.ranks)
-    elif ns.plan and ns.ranks:
-        evaluate(ns.archive, ns.plan, ns.ranks, ns.out)
     else:
-        parser.error("Evaluation requires --plan and the published --ranks.")
+        evaluate(ns.archive, ns.plan, ns.ranks, ns.out)
 
 
 if __name__ == "__main__":

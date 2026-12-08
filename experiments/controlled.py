@@ -12,10 +12,11 @@ from math import factorial
 from pathlib import Path
 from random import Random
 
-from knowwhen.certificates import directional_pass, joint_pass
+from knowwhen.audit import run
+from knowwhen.certificates import is_stratified, pooled_pass, stratified_pass
 from knowwhen.diff import freeze
-from knowwhen.isolated import AuditWorker
-from knowwhen.prefix import certified_prefixes
+from knowwhen.ledger import Ledger
+from knowwhen.prefix import certified_prefixes, inspect_prefix
 from knowwhen.replay import verify, verify_certified_prefixes, verify_prefix
 from knowwhen.sampling import rank_hex
 from knowwhen.tails import shifted_pvalue
@@ -119,16 +120,18 @@ def opposing_error(budget, method, allocation, shared_gain):
         raise ValueError(
             "This recursion describes the prespecified pooled 16-label design."
         )
-    kernel = {"joint": joint_pass, "directional": directional_pass}.get(method)
+    stratified = is_stratified(method)
 
     @cache
     def visit(s: int, p: int) -> Fraction:
         zs = [shared_gain] * s
         zp = [-shared_gain] * p
-        if kernel and kernel(SIZE, SIZE, zs, zp, ALPHA):
+        if (
+            stratified and stratified_pass(SIZE, SIZE, zs, zp, ALPHA, method=method)
+        ) or (method == "pooled-sign" and pooled_pass(SIZE, SIZE, zs, zp, ALPHA)):
             return Fraction(1)
         if budget - s - 2 * p < 2:
-            if kernel:
+            if stratified or method == "pooled-sign":
                 return Fraction(0)
             total = zs + zp
             tail = shifted_pvalue(
@@ -141,8 +144,12 @@ def opposing_error(budget, method, allocation, shared_gain):
     return visit(0, 0)
 
 
-def run_budget(worker, raw, ranks, diff, truth, budget, prefix_gains):
+def run_budget(raw, ranks, diff, truth, budget, prefix_gains):
     """Compare each frozen design on the same list of ranks."""
+
+    def ledger():
+        return Ledger(budget, lambda ids: tuple(truth[i] for i in ids))
+
     stats = defaultdict(lambda: [0] * 5)
 
     def record(action, method, allocation, rank, length, cost):
@@ -161,7 +168,7 @@ def run_budget(worker, raw, ranks, diff, truth, budget, prefix_gains):
     prefix_results = []
     for best in (False, True):
         order = ORDER if best else ORDER[:affordable]
-        prefix = worker.prefix(budget, order, best=best)
+        prefix = inspect_prefix(diff, ledger(), order, best=best)
         verify_prefix(diff, prefix, truth=truth, budget=budget, order=order, best=best)
         if prefix.gain != prefix_gains[prefix.length]:
             raise ValueError("Prefix gain differs from policy evaluation.")
@@ -173,9 +180,9 @@ def run_budget(worker, raw, ranks, diff, truth, budget, prefix_gains):
                 "seed": rank,
                 "alpha": ALPHA,
                 "method": method,
-                "allocation": "variance" if allocation == "design" else allocation,
+                "allocation": None if allocation == "design" else allocation,
             }
-            result = worker.run(budget, **design)
+            result = run(diff, ledger(), **design)
             if rep == 0:
                 verify(
                     diff,
@@ -183,7 +190,6 @@ def run_budget(worker, raw, ranks, diff, truth, budget, prefix_gains):
                     truth=truth,
                     budget=budget,
                     **design,
-                    fast=True,
                 )
             record(
                 "whole",
@@ -249,15 +255,20 @@ def summarize(name, budget, stats):
         yield (name, budget, action, method, allocation, *values, exact)
 
 
+def controlled_ranks() -> list[int]:
+    """Return the common acquisition ranks from the frozen simulation."""
+    rng = Random(20261208)
+    return [rng.randrange(factorial(2 * SIZE)) for _ in range(128)]
+
+
 def run_population(task):
-    """Run audit and evaluator in separate processes, recording one population."""
+    """Simulate purchases against each registered label budget."""
     name, out = task
     composition = POPULATIONS[name]
     diff, truth, prefix_gains = fixture(composition)
-    rng = Random(20261208)
-    ranks = [rng.randrange(factorial(2 * SIZE)) for _ in range(128)]
+    ranks = controlled_ranks()
     cells = []
-    with (out / f"{name}.csv").open("x") as file, AuditWorker(diff, truth) as worker:
+    with (out / f"{name}.csv").open("x", newline="") as file:
         raw = csv.writer(file)
         raw.writerow(
             (
@@ -272,7 +283,7 @@ def run_population(task):
             )
         )
         for budget in BUDGETS:
-            stats = run_budget(worker, raw, ranks, diff, truth, budget, prefix_gains)
+            stats = run_budget(raw, ranks, diff, truth, budget, prefix_gains)
             cells.extend(summarize(name, budget, stats))
     return cells
 
@@ -286,7 +297,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=False)
     with (
         ProcessPoolExecutor(max_workers=args.workers) as pool,
-        (args.out / "cells.csv").open("x") as file,
+        (args.out / "cells.csv").open("x", newline="") as file,
     ):
         writer = csv.writer(file, lineterminator="\n")
         writer.writerow(CELLS)

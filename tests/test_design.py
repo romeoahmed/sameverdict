@@ -1,7 +1,6 @@
 """Acquisition, conditional joint testing and replay under mixed label costs."""
 
 import json
-from dataclasses import replace
 from fractions import Fraction
 from itertools import combinations, combinations_with_replacement, product
 from math import comb, factorial
@@ -13,7 +12,7 @@ from knowwhen.diff import Diff, Unit, freeze
 from knowwhen.ledger import Ledger
 from knowwhen.replay import verify, verify_design
 from knowwhen.sampling import memberships, orders, rank_hex, read_rank
-from knowwhen.tails import fixed_pass
+from knowwhen.tails import fixed_pass, shifted_pvalue
 
 
 def test_uniform_pooled_rank_and_json_encoding():
@@ -50,9 +49,50 @@ def test_fixed_test_controls_every_small_stratified_null():
             assert count <= alpha * comb(s, i) * comb(r, j)
 
 
+def test_fixed_threshold_matches_every_null_rectangle():
+    """Check the optimized inversion against direct intersection over null splits."""
+    s, r, level = 4, 3, Fraction(1, 4)
+    cut = level / 4
+
+    def tail(size, data, gain):
+        return shifted_pvalue(
+            data.count(1),
+            data.count(-1),
+            sampled=len(data),
+            population=size,
+            null_gain=gain,
+        )
+
+    for i, j in product(range(s), range(r)):
+        for x, y in product(
+            combinations_with_replacement((-1, 0, 1), i),
+            combinations_with_replacement((-1, 0, 1), j),
+        ):
+            tails = (
+                (tail(s, x, d), tail(r, y, -d))
+                for d in range(-min(s, r), min(s, r) + 1)
+            )
+            expected = all(
+                min(a, b) <= cut or (max(a, b) - cut) ** 2 <= level - 2 * cut + cut**2
+                for a, b in tails
+            )
+            assert fixed_pass(s, r, x, y, level) == expected
+
+
 @pytest.mark.parametrize(
     "method",
-    ["scheduled", "terminal", "doubling", "pooled", "fixed", "joint", "directional"],
+    [
+        "scheduled",
+        "terminal",
+        "doubling",
+        "pooled",
+        "fixed",
+        "joint",
+        "directional",
+        "pooled-sign",
+        "rate",
+        "robust",
+    ],
 )
 def test_both_budget_regimes_replay_purchases_and_stops(method):
     """Replay the pooled fallback and both cost strata against trusted unit labels."""
@@ -63,8 +103,8 @@ def test_both_budget_regimes_replay_purchases_and_stops(method):
     truth = {i: (i % 3) for i in range(15)}
     allocations = (
         ("pooled", "information", "single", "proportional", "variance")
-        if (method in {"joint", "directional"})
-        else ("variance",)
+        if method in {"joint", "directional", "rate", "robust"}
+        else (None,)
     )
     for budget, allocation in product((0, 1, 4, 5, 10, 15), allocations):
         args = {
@@ -76,17 +116,9 @@ def test_both_budget_regimes_replay_purchases_and_stops(method):
         result = run(
             diff, Ledger(budget, lambda ids: tuple(truth[i] for i in ids)), **args
         )
-        for fast in (False, True):
-            verify(diff, result, truth=truth, budget=budget, fast=fast, **args)
-        with pytest.raises(ValueError):
-            verify(
-                diff,
-                replace(result, approved=not result.approved),
-                truth=truth,
-                budget=budget,
-                fast=True,
-                **args,
-            )
+        verify(diff, result, truth=truth, budget=budget, **args)
+        assert result.cost <= budget
+        assert (result.reason == "census") == (budget >= diff.census_cost)
 
 
 def test_verify_frozen_pairing_and_predictions():
@@ -105,8 +137,6 @@ def test_verify_frozen_pairing_and_predictions():
 )
 def test_two_fixed_designs_reverse_their_power_order(a, k, fixed, pooled):
     """Compute exact terminal probabilities without reusing either acquisition loop."""
-    from knowwhen.tails import shifted_pvalue
-
     s, r, budget = 12, 2, 10
     level = Fraction(1, 20)
     powers = [Fraction(0), Fraction(0)]
@@ -131,3 +161,19 @@ def test_two_fixed_designs_reverse_their_power_order(a, k, fixed, pooled):
             ):
                 powers[1] += completion * Fraction(ways, comb(s + r, m + n))
     assert powers == [fixed, pooled]
+
+
+def test_pooled_sign_design_rejects_directed_acquisition_even_with_a_census():
+    """An explicit stratum choice cannot accompany a uniform pooled certificate."""
+    diff = freeze({0: 0}, {0: 1}, binary=True)
+    ledger = Ledger(1, lambda _: pytest.fail("validated design after buying a label"))
+    for method in ("terminal", "pooled-sign"):
+        with pytest.raises(ValueError, match="allocation"):
+            run(
+                diff,
+                ledger,
+                seed=0,
+                alpha=Fraction(1, 20),
+                method=method,
+                allocation="variance",
+            )

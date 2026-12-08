@@ -2,15 +2,14 @@
 
 from dataclasses import replace
 from fractions import Fraction
-from itertools import product
 from math import factorial
 
 import pytest
 
-from knowwhen.audit import inspect_prefix, run
+from knowwhen.audit import run
 from knowwhen.diff import Diff, Unit
 from knowwhen.ledger import Ledger
-from knowwhen.prefix import certified_prefixes
+from knowwhen.prefix import certified_prefixes, inspect_prefix
 from knowwhen.replay import verify, verify_certified_prefixes, verify_prefix
 
 
@@ -21,26 +20,6 @@ def _design():
         pairs=(Unit(2, 3, 0, 0), Unit(4, 5, 0, 1), Unit(6, 7, 1, 2)),
         binary=False,
     )
-
-
-@pytest.mark.parametrize("method", ["joint", "scheduled"])
-def test_small_census_and_budgeted_histories(method):
-    """Check varied populations, inspection budgets, and outcome-dependent choices."""
-    diff = _design()
-    for labels, budget in product(product(range(3), repeat=2), (2, 5, 7, 8)):
-        truth = dict(enumerate((*labels, 1, 0, 1, 0, 0, 1)))
-        alpha = Fraction(1, 3)
-        ledger = Ledger(budget, lambda ids, y=truth: tuple(y[i] for i in ids))
-        result = run(diff, ledger, seed=23, alpha=alpha, method=method)
-        verify(
-            diff,
-            result,
-            truth=truth,
-            budget=budget,
-            seed=23,
-            alpha=alpha,
-            method=method,
-        )
 
 
 def test_purchase_and_decision_tampering():
@@ -132,3 +111,33 @@ def test_replay_certified_prefix_family():
     verify_certified_prefixes(diff, result, order, lengths, valid, alpha=level)
     with pytest.raises(ValueError):
         verify_certified_prefixes(diff, result, order, lengths, (2, 8, 10), alpha=level)
+
+
+def test_replay_requires_the_first_crossing_even_for_genuine_source_labels():
+    """Truncating a profitable path or buying its truthful next pair breaks the plan."""
+    diff = Diff((), tuple(Unit(i, 16 + i, 0, 0) for i in range(16)))
+    truth = {i: int(i < 16) for i in range(32)}
+    seed, level = factorial(16) - 1, Fraction(1, 20)
+    result = run(
+        diff,
+        Ledger(16, lambda ids: tuple(truth[i] for i in ids)),
+        seed=seed,
+        alpha=level,
+        method="directional",
+    )
+    assert result.approved and len(result.events) == 5
+    extra = replace(result.events[-1], index=5)
+    for forged in (
+        replace(result, events=(*result.events, extra)),
+        replace(result, events=result.events[:-1], approved=False, reason="budget"),
+    ):
+        with pytest.raises(ValueError):
+            verify(
+                diff,
+                forged,
+                truth=truth,
+                budget=16,
+                seed=seed,
+                alpha=level,
+                method="directional",
+            )

@@ -4,9 +4,7 @@ from fractions import Fraction
 from itertools import combinations
 from math import comb
 
-import pytest
-
-from knowwhen.tails import affordable_looks, shifted_pvalue
+from knowwhen.tails import shifted_pvalue
 
 
 def test_sharp_profile_matches_all_conditional_null_compositions():
@@ -47,13 +45,3 @@ def test_interior_shifted_maximum():
         1, 28
     )
     assert Fraction(comb(7, 6), comb(10, 6)) == Fraction(1, 30)
-
-
-def test_terminal_look_spends_only_affordable_units():
-    """Every frozen schedule includes the last complete affordable unit."""
-    assert affordable_looks(188, 112) == (8, 16, 32, 56)
-    assert affordable_looks(20, 39) == (8, 16, 19)
-    assert affordable_looks(2, 1) == ()
-    assert affordable_looks(8, 18) == (8,)
-    with pytest.raises(ValueError):
-        affordable_looks(5, 2, unit_cost=0)

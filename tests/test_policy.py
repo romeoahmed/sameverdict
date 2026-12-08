@@ -8,10 +8,11 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from knowwhen.audit import inspect_prefix, run
+from knowwhen.audit import run
 from knowwhen.diff import Diff, Unit, freeze
 from knowwhen.isolated import AuditWorker
 from knowwhen.ledger import Ledger
+from knowwhen.prefix import inspect_prefix
 
 
 @given(
@@ -122,8 +123,6 @@ def test_freeze_rejects_invalid_contracts_and_owns_its_input():
     for old, new in [({}, {}), ({0: 0}, {}), ({0: 2}, {0: 2})]:
         with pytest.raises(ValueError):
             freeze(old, new, binary=True)
-    with pytest.raises(ValueError):
-        Diff((Unit(0, 0, 0, 1),), (Unit(0, 1, 0, 1),))
     old = {4: 0}
     diff = freeze(old, {4: 1})
     old[4] = 1

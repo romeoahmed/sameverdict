@@ -3,8 +3,9 @@
 from fractions import Fraction
 from itertools import permutations, product
 
-from experiments.allocation_oracle import power
-from knowwhen.certificates import directional_pass
+from knowwhen.certificates import stratified_pass
+
+from .allocation_oracle import power
 
 
 def test_equal_fraction_rule_integrates_every_order():
@@ -26,7 +27,9 @@ def test_equal_fraction_rule_integrates_every_order():
                     spent += 2
                 else:
                     break
-                if directional_pass(4, 4, left[:i], right[:j], Fraction(1, 20)):
+                if stratified_pass(
+                    4, 4, left[:i], right[:j], Fraction(1, 20), method="directional"
+                ):
                     wins += 1
                     break
         law = ((0, 0, 4), (1, 0, 3))

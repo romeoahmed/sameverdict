@@ -31,3 +31,9 @@ convention = "numpy"
 [[tool.ty.overrides]]
 include = ["experiments/covertype.py"]
 analysis.allowed-unresolved-imports = ["numpy", "sklearn.*"]
+
+[tool.pytest]
+strict = true
+addopts = ["--import-mode=importlib"]
+testpaths = ["tests", "experiments"]
+filterwarnings = ["error"]

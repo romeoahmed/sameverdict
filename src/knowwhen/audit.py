@@ -1,35 +1,50 @@
-"""Execute a frozen whole-policy audit, revealing one affordable unit at a time."""
+"""Decide whether to switch a whole policy using only purchased unit gains."""
 
-from dataclasses import dataclass
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
 from fractions import Fraction
 from math import factorial
+from typing import Literal, get_args
 
-from knowwhen.allocation import select
-from knowwhen.certificates import directional_pass, joint_pass
-from knowwhen.diff import Diff, Unit
+from knowwhen.allocation import COSTS, Allocation, select
+from knowwhen.certificates import (
+    Stratified,
+    is_stratified,
+    pooled_pass,
+    stratified_pass,
+)
+from knowwhen.diff import Diff
 from knowwhen.ledger import Ledger
-from knowwhen.sampling import draw_seed, memberships, orders
+from knowwhen.sampling import memberships, orders
 from knowwhen.tails import fixed_pass, shifted_pvalue
 
-__all__ = ["Event", "PrefixResult", "Result", "draw_seed", "inspect_prefix", "run"]
+type FixedDesign = Literal["terminal", "scheduled", "doubling", "pooled", "fixed"]
+type Method = Stratified | Literal["pooled-sign"] | FixedDesign
+type Reason = Literal["census", "certified", "determined", "budget"]
+type Stratum = Literal["S", "P"]
+type Order = tuple[tuple[Stratum, int], ...]
+type Observe = Callable[[int, int], int]
+type Decision = tuple[bool, Reason]
+
+STRATA: tuple[Stratum, Stratum] = ("S", "P")
 
 
 @dataclass(frozen=True, slots=True)
 class Event:
-    """Purchased labels for one indexed unit in the frozen difference."""
+    """Labels purchased for one indexed difference unit."""
 
-    stratum: str
+    stratum: Stratum
     index: int
     labels: tuple[int, ...]
 
 
 @dataclass(frozen=True, slots=True)
 class Result:
-    """Whole-policy decision and ordered purchases."""
+    """Whole-policy decision and its ordered purchases."""
 
     events: tuple[Event, ...]
     approved: bool
-    reason: str
+    reason: Reason
 
     @property
     def cost(self) -> int:
@@ -37,22 +52,147 @@ class Result:
         return sum(len(event.labels) for event in self.events)
 
 
-def _purchase(unit: Unit, ledger: Ledger, binary: bool) -> tuple[int, ...]:
-    labels = ledger.buy(unit.ids)
-    if binary and any(y > 1 for y in labels):
-        raise ValueError("Purchased label contradicts the declared binary domain.")
-    return labels
+@dataclass(slots=True)
+class _Draws:
+    sizes: tuple[int, int]
+    order: tuple[list[int], list[int]]
+    pooled_order: Iterator[int]
+    remaining: int
+    observe: Observe
+    gains: tuple[list[int], list[int]] = field(default_factory=lambda: ([], []))
+
+    def take(self, h: int) -> None:
+        history = self.gains[h]
+        index = self.order[h][len(history)]
+        history.append(self.observe(h, index))
+        self.remaining -= COSTS[h]
+
+    def next_stratum(self, allocation: Allocation) -> int | None:
+        if allocation == "pooled":
+            return next(self.pooled_order) if self.remaining >= max(COSTS) else None
+        available = [
+            h
+            for h, price in enumerate(COSTS)
+            if price <= self.remaining and len(self.gains[h]) < self.sizes[h]
+        ]
+        return (
+            select(allocation, self.sizes, self.gains, available) if available else None
+        )
 
 
-def _looks(limit, first, method):
+def _looks(limit: int, first: int, method: Method) -> tuple[int, ...]:
     if method in {"terminal", "pooled"}:
         return (limit,) if limit else ()
-    doubled = tuple(
-        first << i for i in range(limit.bit_length()) if first << i <= limit
+    looks = tuple(first << i for i in range(limit.bit_length()) if first << i <= limit)
+    if method == "doubling" or not limit or limit in looks:
+        return looks
+    return (*looks, limit)
+
+
+def _tail(gains: Sequence[int], size: int, offset: int = 0) -> Fraction:
+    return shifted_pvalue(
+        gains.count(1),
+        gains.count(-1),
+        sampled=len(gains),
+        population=size,
+        null_gain=offset,
     )
-    if method == "doubling" or not limit or limit in doubled:
-        return doubled
-    return (*doubled, limit)
+
+
+def _checkpoints(draws: _Draws, method: Method, alpha: Fraction) -> Decision:
+    s, r = draws.sizes
+    single, paired = draws.gains
+    budget = draws.remaining
+    if method == "pooled" or s > budget:
+        # Test whether another whole unit is affordable before reading its stratum.
+        looks = _looks(budget, 16, "pooled" if method == "scheduled" else method)
+        for limit in looks:
+            while budget - draws.remaining + max(COSTS) <= limit:
+                draws.take(next(draws.pooled_order))
+            if _tail(single + paired, s + r) <= alpha / len(looks):
+                return True, "certified"
+    else:
+        for _ in range(s):
+            draws.take(0)
+        gain = sum(single)
+        if gain > r or gain <= -r:
+            return gain > r, "determined"
+        looks = _looks(min(r, draws.remaining // COSTS[1]), 8, method)
+        for look in looks:
+            while len(paired) < look:
+                draws.take(1)
+            if _tail(paired, r, -gain) <= alpha / len(looks):
+                return True, "certified"
+    return False, "budget"
+
+
+def _decide(
+    diff: Diff,
+    budget: int,
+    seed: int,
+    alpha: Fraction,
+    method: Method,
+    allocation: Allocation | None,
+    observe: Observe,
+) -> Decision:
+    sizes = (len(diff.singles), len(diff.pairs))
+    if type(seed) is not int or not 0 <= seed < factorial(sum(sizes)):
+        value = hex(seed) if type(seed) is int else repr(seed)
+        raise ValueError(f"invalid seed {value} for {sum(sizes)} units")
+    if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
+        raise ValueError(f"alpha must be a Fraction in (0, 1), got {alpha!r}")
+    if (
+        not is_stratified(method)
+        and method != "pooled-sign"
+        and method not in get_args(FixedDesign.__value__)
+    ):
+        raise ValueError(f"unknown method {method!r}")
+    if allocation is not None:
+        if allocation not in get_args(Allocation.__value__):
+            raise ValueError(f"unknown allocation {allocation!r}")
+        if not is_stratified(method):
+            raise ValueError(
+                f"{method!r} fixes its sampling design, got allocation={allocation!r}"
+            )
+    if diff.census_cost <= budget:
+        gain = sum(observe(h, i) for h, size in enumerate(sizes) for i in range(size))
+        return gain > 0, "census"
+
+    order, residual = orders(*sizes, seed)
+    draws = _Draws(sizes, order, memberships(*sizes, residual), budget, observe)
+    if method == "fixed":
+        while (h := draws.next_stratum("proportional")) is not None:
+            draws.take(h)
+        approved = fixed_pass(*sizes, *draws.gains, alpha)
+        return approved, "certified" if approved else "budget"
+    if is_stratified(method) or method == "pooled-sign":
+        design = "pooled" if method == "pooled-sign" else allocation or "variance"
+        while (h := draws.next_stratum(design)) is not None:
+            draws.take(h)
+            if method == "pooled-sign":
+                approved = pooled_pass(*sizes, *draws.gains, alpha, binary=diff.binary)
+            else:
+                approved = stratified_pass(
+                    *sizes, *draws.gains, alpha, method=method, binary=diff.binary
+                )
+            if approved:
+                return True, "certified"
+        return False, "budget"
+    return _checkpoints(draws, method, alpha)
+
+
+def _buyer(diff: Diff, ledger: Ledger, events: list[Event]) -> Observe:
+    groups = diff.singles, diff.pairs
+
+    def observe(h: int, index: int) -> int:
+        unit = groups[h][index]
+        labels = ledger.buy(unit.ids)
+        if diff.binary and any(label > 1 for label in labels):
+            raise ValueError(f"purchased labels {labels!r} contradict binary=True")
+        events.append(Event(STRATA[h], index, labels))
+        return unit.gain(labels)
+
+    return observe
 
 
 def run(
@@ -61,153 +201,23 @@ def run(
     *,
     seed: int,
     alpha: Fraction,
-    method: str = "joint",
-    allocation: str = "variance",
+    method: Method = "joint",
+    allocation: Allocation | None = None,
 ) -> Result:
-    """Audit one frozen candidate under a declared certificate and sampling design."""
-    groups = (diff.singles, diff.pairs)
-    s, r = sizes = tuple(map(len, groups))
-    anytime = method in {"joint", "directional"}
-    if (
-        type(seed) is not int
-        or not 0 <= seed < factorial(s + r)
-        or method
-        not in {
-            "joint",
-            "directional",
-            "terminal",
-            "scheduled",
-            "doubling",
-            "pooled",
-            "fixed",
-        }
-        or allocation
-        not in {"single", "proportional", "variance", "information", "pooled"}
-        or (not anytime and allocation != "variance")
-        or not isinstance(alpha, Fraction)
-        or not 0 < alpha < 1
-    ):
-        raise ValueError("Invalid rank, level, allocation or method.")
-    gains: tuple[list[int], list[int]] = ([], [])
-    events: list[Event] = []
+    """Buy whole units until the frozen decision rule stops or exhausts its budget.
 
-    def observe(h, index):
-        unit = groups[h][index]
-        labels = _purchase(unit, ledger, diff.binary)
-        events.append(Event(("S", "P")[h], index, labels))
-        gains[h].append(unit.gain(labels))
-
-    def decided(approved, reason):
-        return Result(tuple(events), approved, reason)
-
-    budget = ledger.remaining
-    if diff.census_cost <= budget:
-        for h, group in enumerate(groups):
-            for i in range(len(group)):
-                observe(h, i)
-        return decided(sum(map(sum, gains)) > 0, "census")
-
-    order, rank = orders(s, r, seed)
-    pooled = memberships(s, r, rank)
-    single, paired = gains
-
-    def next_unit(h):
-        observe(h, order[h][len(gains[h])])
-
-    def tail(z, size, offset=0):
-        return shifted_pvalue(
-            z.count(1), z.count(-1), sampled=len(z), population=size, null_gain=offset
-        )
-
-    if anytime or method == "fixed":
-        design = "proportional" if method == "fixed" else allocation
-        test = directional_pass if method == "directional" else joint_pass
-        while available := [
-            h
-            for h in range(2)
-            if h + 1 <= ledger.remaining and len(gains[h]) < sizes[h]
-        ]:
-            if design == "pooled":
-                if ledger.remaining < 2:
-                    break
-                h = next(pooled)
-            else:
-                h = select(design, sizes, gains, available)
-            next_unit(h)
-            if anytime and test(s, r, single, paired, alpha, binary=diff.binary):
-                return decided(True, "certified")
-        if method == "fixed" and fixed_pass(s, r, single, paired, alpha):
-            return decided(True, "certified")
-    elif method == "pooled" or s > budget:
-        # A new look is decided only from completed cost, before seeing the
-        # next unit's stratum. At budget 1 the experiment makes no purchases.
-        looks = _looks(budget, 16, "pooled" if method == "scheduled" else method)
-        for limit in looks:
-            while budget - ledger.remaining + 2 <= limit:
-                next_unit(next(pooled))
-            if tail(single + paired, s + r) <= alpha / len(looks):
-                return decided(True, "certified")
-    else:
-        for index in order[0]:
-            observe(0, index)
-        c = sum(single)
-        if c > r or c <= -r:
-            return decided(c > r, "determined")
-        looks = _looks(min(r, (budget - s) // 2), 8, method)
-        for look in looks:
-            while len(paired) < look:
-                next_unit(1)
-            if tail(paired, r, -c) <= alpha / len(looks):
-                return decided(True, "certified")
-    return decided(False, "budget")
-
-
-@dataclass(frozen=True, slots=True)
-class PrefixResult:
-    """Positive-gain hybrid prefix, or zero to retain the baseline."""
-
-    length: int
-    gain: int
-    events: tuple[Event, ...]
-    selected_after_observation: bool
-
-
-def inspect_prefix(
-    diff: Diff,
-    ledger: Ledger,
-    order: tuple[tuple[str, int], ...],
-    *,
-    best: bool = False,
-) -> PrefixResult:
-    """Census a predeclared sequence; deploy its whole prefix or best completed prefix.
-
-    Fixed mode requires all specified units to be affordable. Best mode stops at
-    the first unaffordable unit and selects the earliest largest positive gain.
+    Stratified sequential methods default to variance allocation. All other
+    methods determine their own sampling order. A census takes precedence when
+    affordable, including the empty difference.
     """
-    groups = {"S": diff.singles, "P": diff.pairs}
-    if (
-        type(best) is not bool
-        or type(order) is not tuple
-        or any(
-            h not in groups or type(i) is not int or not 0 <= i < len(groups[h])
-            for h, i in order
-        )
-        or len(set(order)) != len(order)
-    ):
-        raise ValueError("Expected distinct frozen unit indices.")
-    if not best and sum(1 if h == "S" else 2 for h, _ in order) > ledger.remaining:
-        raise ValueError("Fixed prefix is unaffordable.")
-    total = highest = chosen = 0
-    events = []
-    for h, i in order:
-        unit = groups[h][i]
-        if len(unit.ids) > ledger.remaining:
-            break
-        labels = _purchase(unit, ledger, diff.binary)
-        events.append(Event(h, i, labels))
-        total += unit.gain(labels)
-        if best and total > highest:
-            highest, chosen = total, len(events)
-    if not best and total > 0:
-        highest, chosen = total, len(events)
-    return PrefixResult(chosen, highest, tuple(events), best)
+    events: list[Event] = []
+    decision = _decide(
+        diff,
+        ledger.remaining,
+        seed,
+        alpha,
+        method,
+        allocation,
+        _buyer(diff, ledger, events),
+    )
+    return Result(tuple(events), *decision)

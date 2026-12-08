@@ -13,9 +13,9 @@ class Ledger:
 
     def __init__(
         self, budget: int, fetch: Callable[[tuple[int, ...]], tuple[int, ...]]
-    ):
+    ) -> None:
         if type(budget) is not int or budget < 0:
-            raise ValueError("Expected a nonnegative integer budget.")
+            raise ValueError(f"budget must be a nonnegative integer, got {budget!r}.")
         self._budget = budget
         self._fetch = fetch
         self._seen: set[int] = set()
@@ -29,21 +29,20 @@ class Ledger:
     def buy(self, ids: tuple[int, ...]) -> tuple[int, ...]:
         """Commit a validated one- or two-label purchase as a unit."""
         with self._lock:
-            if (
-                type(ids) is not tuple
-                or len(ids) not in (1, 2)
-                or any(type(i) is not int or i < 0 for i in ids)
-                or len(set(ids)) != len(ids)
-                or self._seen.intersection(ids)
-                or len(ids) > self.remaining
-            ):
-                raise ValueError("Unaffordable, invalid or repeated purchase.")
+            if not isinstance(ids, tuple) or len(ids) not in (1, 2):
+                raise ValueError(f"Expected one or two frozen IDs, got {ids!r}.")
+            if any(type(i) is not int or i < 0 for i in ids):
+                raise ValueError(f"Invalid sample IDs {ids!r}.")
+            if len(set(ids)) != len(ids) or self._seen.intersection(ids):
+                raise ValueError(f"Purchase repeats an ID in {ids!r}.")
+            if len(ids) > self.remaining:
+                raise ValueError(f"Purchase {ids!r} exceeds balance {self.remaining}.")
             labels = self._fetch(ids)
             if (
-                type(labels) is not tuple
+                not isinstance(labels, tuple)
                 or len(labels) != len(ids)
                 or any(type(y) is not int or y < 0 for y in labels)
             ):
-                raise ValueError("Provider returned invalid labels.")
+                raise ValueError(f"Invalid provider labels {labels!r} for IDs {ids!r}.")
             self._seen.update(ids)
             return labels

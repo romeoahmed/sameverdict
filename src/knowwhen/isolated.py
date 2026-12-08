@@ -4,14 +4,18 @@ from collections.abc import Mapping
 from fractions import Fraction
 from multiprocessing import get_context
 from multiprocessing.connection import Connection
+from types import TracebackType
+from typing import Self
 
-from knowwhen.audit import PrefixResult, Result, inspect_prefix, run
+from knowwhen.allocation import Allocation
+from knowwhen.audit import Method, Order, Result, run
 from knowwhen.diff import Diff
 from knowwhen.ledger import Ledger
+from knowwhen.prefix import PrefixResult, inspect_prefix
 
 
-def _worker(channel: Connection, diff: Diff):
-    def fetch(ids):
+def _worker(channel: Connection, diff: Diff) -> None:
+    def fetch(ids: tuple[int, ...]) -> tuple[int, ...]:
         channel.send(("buy", ids))
         kind, payload = channel.recv()
         if kind != "labels":
@@ -31,7 +35,6 @@ def _worker(channel: Connection, diff: Diff):
                 channel.send(("error", str(error)))
             else:
                 channel.send(("result", result))
-                del result
 
 
 class AuditWorker:
@@ -41,11 +44,11 @@ class AuditWorker:
     both sides of the pipe. Only responses to paid requests contain labels.
     """
 
-    def __init__(self, diff: Diff, truth: Mapping[int, int]):
+    def __init__(self, diff: Diff, truth: Mapping[int, int]) -> None:
         self._diff = diff
         self._truth = truth
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         """Start the auditor with the frozen difference as its only research input."""
         context = get_context("spawn")
         self._channel, client = context.Pipe()
@@ -54,7 +57,12 @@ class AuditWorker:
         client.close()
         return self
 
-    def __exit__(self, exc_type, exc, tb):
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
         """Close the channel and wait for the auditor."""
         try:
             if exc_type:
@@ -65,12 +73,14 @@ class AuditWorker:
             self._channel.close()
             self._process.join()
 
-    def _trial(self, method, budget, design):
+    def _trial[R](
+        self, command: str, budget: int, design: dict[str, object], result_type: type[R]
+    ) -> R:
         authority = Ledger(budget, lambda ids: tuple(self._truth[i] for i in ids))
-        self._channel.send((method, budget, design))
+        self._channel.send((command, budget, design))
         while True:
             kind, payload = self._channel.recv()
-            if kind == "result":
+            if kind == "result" and isinstance(payload, result_type):
                 return payload
             if kind == "error":
                 raise ValueError(payload)
@@ -89,35 +99,19 @@ class AuditWorker:
         *,
         seed: int,
         alpha: Fraction,
-        method: str = "joint",
-        allocation: str = "variance",
+        method: Method = "joint",
+        allocation: Allocation | None = None,
     ) -> Result:
         """Run a whole-policy audit with a new balance and permutation rank."""
         return self._trial(
             "whole",
             budget,
             {"seed": seed, "alpha": alpha, "method": method, "allocation": allocation},
+            Result,
         )
 
-    def prefix(
-        self, budget: int, order: tuple[tuple[str, int], ...], *, best: bool = False
-    ) -> PrefixResult:
+    def prefix(self, budget: int, order: Order, *, best: bool = False) -> PrefixResult:
         """Purchase a frozen prefix in a fresh standalone trial."""
-        return self._trial("prefix", budget, {"order": order, "best": best})
-
-
-def isolated_run(
-    diff: Diff,
-    truth: Mapping[int, int],
-    budget: int,
-    *,
-    seed: int,
-    alpha: Fraction,
-    method: str = "joint",
-    allocation: str = "variance",
-) -> Result:
-    """Start a one-trial auditor with a separate evaluator-owned label source."""
-    with AuditWorker(diff, truth) as worker:
-        return worker.run(
-            budget, seed=seed, alpha=alpha, method=method, allocation=allocation
+        return self._trial(
+            "prefix", budget, {"order": order, "best": best}, PrefixResult
         )

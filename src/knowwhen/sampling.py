@@ -1,5 +1,6 @@
 """Exact permutation ranks with independent stratum orders and pooled interleaving."""
 
+from collections.abc import Iterator
 from math import comb, factorial
 from secrets import randbelow
 
@@ -26,7 +27,7 @@ def read_rank(value: str) -> int:
     return result
 
 
-def orders(s: int, r: int, rank: int):
+def orders(s: int, r: int, rank: int) -> tuple[tuple[list[int], list[int]], int]:
     """Decode the two low-order permutations and the residual membership rank."""
     groups = (list(range(s)), list(range(r)))
     for group in groups:
@@ -36,7 +37,7 @@ def orders(s: int, r: int, rank: int):
     return groups, rank
 
 
-def memberships(s: int, r: int, rank: int):
+def memberships(s: int, r: int, rank: int) -> Iterator[int]:
     """Unrank a uniform subset of singleton positions, in lexicographic order."""
     ways = comb(s + r, s)
     while s + r:

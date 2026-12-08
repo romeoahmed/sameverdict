@@ -1,57 +1,238 @@
-"""Exact, time-uniform evidence for a change on two finite strata."""
+"""Exact finite-urn bets on signs and the frequency of discordance."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from fractions import Fraction
-from functools import lru_cache
+from functools import cache, lru_cache
+from itertools import accumulate
 from math import comb
+from typing import Literal, TypeIs
 
-from knowwhen.directional import directional_pass
+type Stratified = Literal["joint", "directional", "rate", "robust"]
+type _Predictor = Literal["neutral", "symmetric", "guarded"]
 
-__all__ = ["bounded_pass", "directional_pass", "joint_pass"]
+
+_COMPONENTS: dict[Stratified, tuple[_Predictor, ...]] = {
+    "joint": ("symmetric",),
+    "directional": ("neutral",),
+    "rate": ("guarded",),
+    "robust": ("neutral", "guarded"),
+}
 
 
-def _counts(size: int, observations: Sequence[int], binary: bool):
-    """Validate the population and return observed sign counts."""
-    if (
-        type(size) is not int
-        or size < len(observations)
-        or any(type(x) is not int or x not in (-1, 0, 1) for x in observations)
-    ):
-        raise ValueError("Invalid signed sample or population size.")
-    pos, neg = observations.count(1), observations.count(-1)
-    zero = len(observations) - pos - neg
-    if binary and zero:
-        raise ValueError("Binary prediction disagreements cannot yield zero gain.")
-
-    return pos, neg, zero
+def is_stratified(method: str) -> TypeIs[Stratified]:
+    """Whether the certificate accepts a predictable choice of stratum."""
+    return method in _COMPONENTS
 
 
 @lru_cache(maxsize=512)
-def _profile(size: int, pos: int, neg: int, zero: int, binary: bool):
-    profile = {}
-    left = size - pos - neg - zero
-    for gain in range(pos - neg - left, pos - neg + left + 1):
-        low = max(neg, pos - gain)
-        high = (size - gain - zero) // 2
-        if binary:
-            if (size - gain) % 2:
-                continue
-            low = high
+def _predictive(positive: int, negative: int) -> Fraction:
+    """Sign histogram mass under a uniform positive-rate prior on [1/2, 1]."""
+    count = positive + negative
+    partial = sum(comb(count + 1, j) for j in range(positive + 1))
+    return Fraction(partial, (count + 1) * 2**count)
 
-        def mass(k: int, d: int = gain) -> int:
-            return comb(k, neg) * comb(k + d, pos) * comb(size - 2 * k - d, zero)
 
-        while low < high:
-            mid = (low + high) // 2
-            if mass(mid) < mass(mid + 1):
-                low = mid + 1
+@dataclass(frozen=True, slots=True)
+class _Sample:
+    size: int
+    positive: int
+    negative: int
+    zeros: int
+    min_nonzero: int
+
+    @property
+    def signs(self) -> int:
+        return self.positive + self.negative
+
+    @property
+    def max_nonzero(self) -> int:
+        return self.size - self.zeros
+
+    @property
+    def min_gain(self) -> int:
+        return 2 * self.positive - self.max_nonzero
+
+    @property
+    def max_gain(self) -> int:
+        return self.max_nonzero - 2 * self.negative
+
+    @classmethod
+    def observe(cls, size: int, gains: Sequence[int], binary: bool) -> _Sample:
+        positive, negative = gains.count(1), gains.count(-1)
+        zeros = len(gains) - positive - negative
+        if size < len(gains) or zeros != gains.count(0):
+            raise ValueError(f"Invalid signed sample for population size {size}.")
+        if binary and zeros:
+            raise ValueError("Binary prediction disagreements cannot yield zero gain.")
+        return cls(
+            size, positive, negative, zeros, size if binary else positive + negative
+        )
+
+    def predictive(self, predictor: _Predictor, binary: bool) -> Fraction:
+        if predictor == "symmetric":
+            categories = 2 if binary else 3
+            return Fraction(
+                1, comb(self.signs + self.zeros + categories - 1, categories - 1)
+            )
+        one_sided = _predictive(self.positive, self.negative)
+        if predictor == "neutral":
+            return one_sided
+        guarded = (3 * one_sided + Fraction(1, self.signs + 1)) / 4
+        return guarded if binary else guarded / (self.signs + self.zeros + 1)
+
+    def envelope(self, cap: int, rate: bool, *, witness: bool = False) -> Fraction:
+        """Largest histogram mass at gain <= cap, or a feasible lower bound."""
+        low = max(self.min_nonzero, 2 * self.positive - cap)
+        high = self.max_nonzero
+        if low > high:
+            return Fraction(0)
+        signs = self.signs
+        sample_size = signs + self.zeros
+        if not rate and (signs == 0 or low == signs):
+            return Fraction(1)
+        totals: Sequence[int] | set[int] = range(low, high + 1)
+        if witness:
+            fit = self.size * signs // max(1, sample_size)
+            totals = {low, high, (low + high) // 2, max(low, min(high, fit))}
+        # For fixed T the upper mode is floor(a(T+1)/h), clipped to the null.
+        best = Fraction(0)
+        constant = comb(self.size, sample_size) if rate else 1
+        for total in totals:
+            pos = min(
+                self.positive * (total + 1) // max(1, signs),
+                (total + cap) // 2,
+                total - self.negative,
+            )
+            ways = comb(pos, self.positive) * comb(total - pos, self.negative)
+            if rate:
+                ways *= comb(self.size - total, self.zeros)
+                denominator = constant
             else:
-                high = mid
-        profile[gain] = mass(low)
-    return profile
+                denominator = comb(total, signs)
+            if ways * best.denominator > denominator * best.numerator:
+                best = Fraction(ways, denominator)
+        return best
+
+    def full_profile(self) -> list[int]:
+        """Maximum full-histogram numerator for each exact gain in increasing order."""
+        result = []
+        for gain in range(self.min_gain, self.max_gain + 1):
+            low = max(
+                self.negative, self.positive - gain, (self.min_nonzero - gain + 1) // 2
+            )
+            high = (self.max_nonzero - gain) // 2
+            if low > high:  # A fixed binary total rules out the opposite parity.
+                result.append(0)
+                continue
+            # At fixed gain the mass is log-concave in the population negative count.
+            while low < high:
+                mid = (low + high) // 2
+                pos = mid + gain
+                zeros = self.size - mid - pos
+                rise = (
+                    (mid + 1)
+                    * (pos + 1)
+                    * (zeros - self.zeros)
+                    * (zeros - self.zeros - 1)
+                )
+                fall = (
+                    (mid + 1 - self.negative)
+                    * (pos + 1 - self.positive)
+                    * zeros
+                    * (zeros - 1)
+                )
+                if rise > fall:
+                    low = mid + 1
+                else:
+                    high = mid
+            result.append(
+                comb(low, self.negative)
+                * comb(low + gain, self.positive)
+                * comb(self.size - 2 * low - gain, self.zeros)
+            )
+        return result
 
 
-def joint_pass(
+def _joint_max(first: _Sample, second: _Sample, rate: bool, quick: bool) -> Fraction:
+    """Maximum product of compatible null masses over all gain splits."""
+    low, high = first.min_gain, min(first.max_gain, -second.min_gain)
+    if quick:
+        split = (low, high, max(low, min(high, 0)), (low + high) // 2)
+        return max(
+            first.envelope(d, rate, witness=True)
+            * second.envelope(-d, rate, witness=True)
+            for d in split
+        )
+
+    if rate:
+        first_profile = first.full_profile()
+        second_prefix = list(accumulate(second.full_profile(), max))
+        maximum = max(
+            first_profile[d - low]
+            * second_prefix[min(-d, second.max_gain) - second.min_gain]
+            for d in range(low, high + 1)
+        )
+        denominator = comb(first.size, first.signs + first.zeros) * comb(
+            second.size, second.signs + second.zeros
+        )
+        return Fraction(maximum, denominator)
+
+    @cache
+    def left(cap: int) -> Fraction:
+        return first.envelope(cap, rate)
+
+    @cache
+    def right(cap: int) -> Fraction:
+        return second.envelope(cap, rate)
+
+    best = Fraction(0)
+    intervals = [(low, high)]
+    while intervals:
+        lo, hi = intervals.pop()
+        if left(hi) * right(-lo) <= best:
+            continue
+        mid = (lo + hi) // 2
+        best = max(best, left(mid) * right(-mid))
+        if lo < mid:
+            intervals.append((lo, mid - 1))
+        if mid < hi:
+            intervals.append((mid + 1, hi))
+    return best
+
+
+def stratified_pass(
+    s: int,
+    r: int,
+    single: Sequence[int],
+    paired: Sequence[int],
+    alpha: Fraction,
+    *,
+    method: Stratified,
+    binary: bool = False,
+) -> bool:
+    """Test joint nonpositive gain on two within-stratum uniform streams."""
+    components = _COMPONENTS[method]
+    first = _Sample.observe(s, single, binary)
+    second = _Sample.observe(r, paired, False)
+    if first.min_gain + second.min_gain > 0:
+        return True
+    predictors = [
+        first.predictive(predictor, binary) * second.predictive(predictor, False)
+        for predictor in components
+    ]
+    for quick in (True, False):
+        # A feasible urn in each component bounds its infimal capital from above.
+        capital = sum(
+            predicted / _joint_max(first, second, predictor != "neutral", quick)
+            for predictor, predicted in zip(components, predictors, strict=True)
+        )
+        if alpha * capital < len(components):
+            return False
+    return True
+
+
+def pooled_pass(
     s: int,
     r: int,
     single: Sequence[int],
@@ -60,111 +241,18 @@ def joint_pass(
     *,
     binary: bool = False,
 ) -> bool:
-    """Test nonpositive total gain at any predictable allocation and stopping time."""
-    if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
-        raise ValueError("Alpha must lie strictly between zero and one.")
-    a = _counts(s, single, binary)
-    b = _counts(r, paired, False)
-    return _symmetric(s, r, a, b, alpha, binary)
-
-
-@lru_cache(maxsize=32768)
-def _symmetric(s, r, a, b, alpha, binary):
-    m, n = sum(a), sum(b)
-    categories = 2 if binary else 3
-    numer = alpha * comb(s, m) * comb(r, n)
-    scale = comb(m + categories - 1, categories - 1) * comb(n + 2, 2)
-
-    def witness(size, counts, cap, two):
-        plus, minus, zero = counts
-        lo = max(plus + minus, 2 * plus - cap, size if two else 0)
-        hi = size - zero
-        if lo > hi:
-            return 0
-        empirical = size * (plus + minus) // max(1, sum(counts))
-        total = max(lo, min(hi, empirical))
-        p = min(
-            total - minus,
-            plus * (total + 1) // max(1, plus + minus),
-            (total + cap) // 2,
-        )
-        return comb(p, plus) * comb(total - p, minus) * comb(size - total, zero)
-
-    a_est = s * (a[0] - a[1]) // max(1, m)
-    b_est = r * (b[0] - b[1]) // max(1, n)
-    for d in (0, a_est, -b_est, (a_est - b_est) // 2):
-        if witness(s, a, d, binary) * witness(r, b, -d, False) * scale > numer:
-            return False
-    first = _profile(s, *a, binary)
-    second = iter(_profile(r, *b, False).items())
-    item = next(second, None)
-    best = maximum = 0
-    for gain in reversed(first):
-        while item is not None and item[0] <= -gain:
-            best = max(best, item[1])
-            item = next(second, None)
-        maximum = max(maximum, first[gain] * best)
-    return numer >= scale * maximum
-
-
-def _upper_capital(
-    size: int, observed: Sequence[Fraction], total: Fraction, adaptive: bool
-):
-    """One-sided betting capital for a stratum with total at most total."""
-    if total < -size:
-        return None
-    capital = Fraction(1)
-    seen = Fraction(0)
-    score, variation = Fraction(1), Fraction(4)
-    for t, value in enumerate(observed):
-        mean = min(Fraction(1), (total - seen) / (size - t))
-        residual = value - mean
-        bet = (
-            min(Fraction(1, 2), max(Fraction(0), score / variation))
-            if adaptive
-            else Fraction(1, 4)
-        )
-        capital *= 1 + bet * residual
-        score += residual
-        variation += residual**2
-        seen += value
-        if seen - (size - t - 1) > total:
-            return None
-    return capital
-
-
-def bounded_pass(
-    s: int,
-    r: int,
-    single: Sequence[Fraction],
-    paired: Sequence[Fraction],
-    alpha: Fraction,
-    *,
-    boxes: int = 8,
-    adaptive: bool = False,
-) -> bool:
-    """Certify bounded rational gains using a finite cover of the composite null."""
-    if (
-        not isinstance(alpha, Fraction)
-        or not 0 < alpha < 1
-        or type(boxes) is not int
-        or boxes < 1
-    ):
-        raise ValueError("Invalid alpha or number of intervals.")
-    for size, observed in ((s, single), (r, paired)):
-        if (
-            type(size) is not int
-            or size < len(observed)
-            or any(type(z) not in (int, Fraction) or not -1 <= z <= 1 for z in observed)
-        ):
-            raise ValueError("Invalid bounded sample or population size.")
-    if len(single) == s and len(paired) == r:
-        return sum(single) + sum(paired) > 0
-    for j in range(boxes):
-        low = Fraction(s * (2 * j - boxes), boxes)
-        high = Fraction(s * (2 * (j + 1) - boxes), boxes)
-        e1 = _upper_capital(s, single, high, adaptive)
-        e2 = _upper_capital(r, paired, -low, adaptive)
-        if e1 is not None and e2 is not None and alpha * e1 * e2 < 1:
-            return False
-    return True
+    """Test a uniform permutation, excluding urns inconsistent with purchased units."""
+    first = _Sample.observe(s, single, binary)
+    second = _Sample.observe(r, paired, False)
+    pooled = _Sample(
+        s + r,
+        first.positive + second.positive,
+        first.negative + second.negative,
+        first.zeros + second.zeros,
+        first.min_nonzero + second.min_nonzero,
+    )
+    cutoff = alpha * pooled.predictive("neutral", False)
+    return (
+        pooled.envelope(0, False, witness=True) <= cutoff
+        and pooled.envelope(0, False) <= cutoff
+    )

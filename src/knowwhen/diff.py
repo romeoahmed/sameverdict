@@ -27,7 +27,7 @@ class Unit:
     def gain(self, labels: tuple[int, ...]) -> int:
         """Return old errors minus new errors on the purchased endpoints."""
         if len(labels) != len(self.ids):
-            raise ValueError("Incomplete unit.")
+            raise ValueError(f"Expected {len(self.ids)} labels for IDs {self.ids}.")
         return int(self.old_prediction != labels[0]) - int(
             self.new_prediction != labels[-1]
         )
@@ -35,31 +35,11 @@ class Unit:
 
 @dataclass(frozen=True, slots=True)
 class Diff:
-    """Disjoint cost-one and cost-two units in their frozen deployment order."""
+    """Disjoint cost-one and cost-two units constructed by `freeze`."""
 
     singles: tuple[Unit, ...]
     pairs: tuple[Unit, ...]
     binary: bool = False
-
-    def __post_init__(self):
-        """Validate disjoint, class-compatible frozen units."""
-        seen = set()
-        if type(self.binary) is not bool:
-            raise ValueError("Expected a boolean class-domain flag.")
-        for cost, units in enumerate((self.singles, self.pairs), 1):
-            if type(units) is not tuple:
-                raise ValueError("Freeze unit order as a tuple.")
-            for unit in units:
-                predictions = (unit.old_prediction, unit.new_prediction)
-                if (
-                    len(unit.ids) != cost
-                    or seen.intersection(unit.ids)
-                    or not all(_natural(x) for x in (*unit.ids, *predictions))
-                    or (self.binary and max(predictions) > 1)
-                    or (cost == 1 and predictions[0] == predictions[1])
-                ):
-                    raise ValueError("Invalid or overlapping difference unit.")
-                seen.update(unit.ids)
 
     @property
     def census_cost(self) -> int:
@@ -75,14 +55,20 @@ def freeze(
     Each map's insertion order is part of the proposal. Reordering exclusive IDs
     changes matching and prefix policies, while preserving the full error delta.
     """
+    if type(binary) is not bool:
+        raise ValueError(f"binary must be a boolean, got {binary!r}.")
     if not old or len(old) != len(new):
-        raise ValueError("Policies must accept the same positive count.")
-    for policy in (old, new):
-        if any(
-            not _natural(i) or not _natural(v) or (binary and v > 1)
-            for i, v in policy.items()
-        ):
-            raise ValueError("Invalid sample ID or predicted class.")
+        raise ValueError(
+            f"Expected equal positive accepted counts, got {len(old)} and {len(new)}."
+        )
+    for name, policy in (("old", old), ("new", new)):
+        for sample_id, prediction in policy.items():
+            if not _natural(sample_id):
+                raise ValueError(f"{name} has invalid sample ID {sample_id!r}.")
+            if not _natural(prediction) or (binary and prediction > 1):
+                raise ValueError(
+                    f"{name}[{sample_id}] has invalid predicted class {prediction!r}."
+                )
     singles = tuple(
         Unit(i, i, v, new[i]) for i, v in old.items() if i in new and v != new[i]
     )

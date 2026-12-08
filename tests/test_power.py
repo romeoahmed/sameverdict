@@ -1,10 +1,11 @@
 """Exact crossing probabilities and attainable power at a fixed horizon."""
 
 from fractions import Fraction as F
-from functools import cache
+from functools import cache, partial
+from itertools import product
 from math import comb
 
-from knowwhen.certificates import directional_pass, joint_pass
+from knowwhen.certificates import stratified_pass
 from knowwhen.tails import shifted_pvalue
 
 
@@ -51,13 +52,36 @@ def test_exact_power_and_expected_cost():
         assert (
             tuple(
                 _power(counts, cap, test)[0]
-                for test in (joint_pass, directional_pass, None)
+                for test in (
+                    partial(stratified_pass, method="joint"),
+                    partial(stratified_pass, method="directional"),
+                    None,
+                )
             )
             == expected
         )
     assert tuple(
-        _power((16, 0, 0), 8, test)[1] for test in (joint_pass, directional_pass, None)
+        _power((16, 0, 0), 8, test)[1]
+        for test in (
+            partial(stratified_pass, method="joint"),
+            partial(stratified_pass, method="directional"),
+            None,
+        )
     ) == (7, 5, 8)
+
+
+def test_early_only_paths_make_up_the_moderate_power_gap():
+    """Identify every extra rejection on the same eight purchases."""
+    for word in product((-1, 1), repeat=8):
+        crosses = any(
+            stratified_pass(0, 16, (), word[:look], F(1, 20), method="directional")
+            for look in range(1, 9)
+        )
+        terminal = shifted_pvalue(
+            word.count(1), word.count(-1), population=16, sampled=8
+        ) <= F(1, 20)
+        assert terminal == (word.count(1) >= 7)
+        assert crosses == (word[:5] == (1,) * 5 or terminal)
 
 
 def test_frontier_with_required_early_decisions():

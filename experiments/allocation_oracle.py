@@ -2,14 +2,15 @@
 
 from fractions import Fraction
 from functools import cache
+from typing import Literal
 
-from knowwhen.allocation import select
-from knowwhen.certificates import directional_pass
+from knowwhen.allocation import COSTS, Allocation, select
+from knowwhen.certificates import stratified_pass
 
 SIGNS = (-1, 0, 1)
 
 
-def power(population, budget: int, rule: str) -> Fraction:
+def power(population, budget: int, rule: Allocation | Literal["oracle"]) -> Fraction:
     """Integrate all histories; the oracle chooses the most powerful next stratum."""
     sizes = tuple(map(sum, population))
 
@@ -19,13 +20,18 @@ def power(population, budget: int, rule: str) -> Fraction:
             [z for z, n in zip(SIGNS, hist, strict=True) for _ in range(n)]
             for hist in counts
         )
-        if directional_pass(
-            sizes[0], sizes[1], observed[0], observed[1], Fraction(1, 20)
+        if stratified_pass(
+            sizes[0],
+            sizes[1],
+            observed[0],
+            observed[1],
+            Fraction(1, 20),
+            method="directional",
         ):
             return Fraction(1)
         m = tuple(map(sum, counts))
         balance = budget - m[0] - 2 * m[1]
-        affordable = [h for h in (0, 1) if balance > h and m[h] < sizes[h]]
+        affordable = [h for h in (0, 1) if balance >= COSTS[h] and m[h] < sizes[h]]
         if not affordable:
             return Fraction(0)
         choices = (

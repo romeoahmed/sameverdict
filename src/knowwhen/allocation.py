@@ -1,38 +1,48 @@
-"""Predictable, cost-aware acquisition rules for two finite strata."""
+"""Predictable purchases from two finite strata with different label prices."""
 
+from collections.abc import Sequence
 from fractions import Fraction
+from typing import Literal
+
+type Allocation = Literal["single", "proportional", "variance", "information", "pooled"]
+type Histories = Sequence[Sequence[int]]
+COSTS = (1, 2)
 
 
-def priority(size: int, gains: list[int], cost: int) -> Fraction:
-    """Estimate variance reduction per next label with two pseudo-observations."""
+def priority(size: int, gains: Sequence[int], cost: int) -> Fraction:
+    """Estimate variance reduction per label with two pseudo-observations."""
     m = len(gains)
     numerator = (sum(z * z for z in gains) + 2) * (m + 2) - sum(gains) ** 2
     return Fraction(size**2 * numerator, cost * (m + 1) * (m + 2) ** 3)
 
 
-def information(sizes, gains):
+def _variance(sizes: Sequence[int], gains: Histories) -> list[Fraction]:
+    return [
+        priority(n, z, cost) for n, z, cost in zip(sizes, gains, COSTS, strict=True)
+    ]
+
+
+def information(sizes: Sequence[int], gains: Histories) -> list[Fraction]:
     """Score a one-step log-growth bound at a constrained quadratic null fit."""
     remaining = [n - len(z) for n, z in zip(sizes, gains, strict=True)]
-    totals = [sum(z) for z in gains]
-    # A weakly favorable prior supplies finite variance on constant streams.
-    mean = [Fraction(g + 1, len(z) + 3) for g, z in zip(totals, gains, strict=True)]
-    var = [
+    # Two positive and one negative pseudo-observation regularize the alternative.
+    mean = [Fraction(sum(z) + 1, len(z) + 3) for z in gains]
+    variance = [
         Fraction(sum(v * v for v in z) + 3, len(z) + 3) - p * p
         for z, p in zip(gains, mean, strict=True)
     ]
-    excess = sum(totals) + sum(n * p for n, p in zip(remaining, mean, strict=True))
+    excess = sum(map(sum, gains)) + sum(
+        n * p for n, p in zip(remaining, mean, strict=True)
+    )
     if excess <= 0:
-        return [
-            priority(n, z, i + 1)
-            for i, (n, z) in enumerate(zip(sizes, gains, strict=True))
-        ]
+        return _variance(sizes, gains)
     slopes = [
-        n * v / (len(z) + 1) for n, v, z in zip(remaining, var, gains, strict=True)
+        n * v / (len(z) + 1) for n, v, z in zip(remaining, variance, gains, strict=True)
     ]
-    active = {i for i in range(2) if remaining[i]}
+    active = {i for i, n in enumerate(remaining) if n}
     displacement = [Fraction(0), Fraction(0)]
     while active:
-        scale = excess / sum(remaining[i] * slopes[i] for i in active)
+        scale = excess / sum((remaining[i] * slopes[i] for i in active), Fraction())
         clipped = {i for i in active if scale * slopes[i] > 1 + mean[i]}
         for i in active:
             displacement[i] = min(1 + mean[i], scale * slopes[i])
@@ -41,24 +51,28 @@ def information(sizes, gains):
         excess -= sum(remaining[i] * displacement[i] for i in clipped)
         active -= clipped
     values = []
-    for i, (d, v) in enumerate(zip(displacement, var, strict=True)):
+    for d, v, cost in zip(displacement, variance, COSTS, strict=True):
         second = v + d * d
         bet = min(Fraction(1, 4), d / (2 * second))
-        values.append((bet * d - bet * bet * second) / (i + 1))
+        values.append((bet * d - bet * bet * second) / cost)
     return values
 
 
-def select(allocation, sizes, gains, available):
-    """Return the next affordable stratum using only earlier purchases."""
+def select(
+    allocation: Allocation,
+    sizes: Sequence[int],
+    gains: Histories,
+    available: Sequence[int],
+) -> int:
+    """Choose an affordable stratum from purchases already made."""
+    if allocation == "pooled":
+        raise ValueError("Pooled sampling requires a uniform permutation.")
     if len(available) == 1 or allocation == "single":
         return available[0]
     if allocation == "proportional":
         scores = [Fraction(n, len(z) + 1) for n, z in zip(sizes, gains, strict=True)]
     elif allocation == "variance":
-        scores = [
-            priority(n, z, i + 1)
-            for i, (n, z) in enumerate(zip(sizes, gains, strict=True))
-        ]
+        scores = _variance(sizes, gains)
     else:
         scores = information(sizes, gains)
     return max(available, key=scores.__getitem__)

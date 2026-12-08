@@ -1,5 +1,6 @@
 """Exact conditional sign tests for uniform draws from a finite population."""
 
+from collections.abc import Callable, Sequence
 from fractions import Fraction
 from math import comb
 
@@ -47,29 +48,14 @@ def shifted_pvalue(
     return max(_upper_tail(t, (t + null_gain) // 2, h, positive) for t in candidates)
 
 
-def affordable_looks(
-    population: int, budget: int, *, unit_cost: int = 2
-) -> tuple[int, ...]:
-    """Schedule doubling looks from eight units and the final affordable look."""
-    if population < 0 or budget < 0 or unit_cost < 1:
-        raise ValueError("Sizes must be nonnegative and unit cost positive.")
-    limit = min(population, budget // unit_cost)
-    looks = []
-    look = 8
-    while look < limit:
-        looks.append(look)
-        look *= 2
-    if limit:
-        looks.append(limit)
-    return tuple(looks)
-
-
-def fixed_pass(s: int, r: int, singles, pairs, alpha: Fraction) -> bool:
+def fixed_pass(
+    s: int, r: int, singles: Sequence[int], pairs: Sequence[int], alpha: Fraction
+) -> bool:
     """Test a fixed allocation by intersecting all compatible null gain splits."""
     if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
         raise ValueError("Expected an exact level in (0,1).")
 
-    def p(size, z, bound):
+    def p(size: int, z: Sequence[int], bound: int) -> Fraction:
         return shifted_pvalue(
             z.count(1), z.count(-1), sampled=len(z), population=size, null_gain=bound
         )
@@ -82,7 +68,7 @@ def fixed_pass(s: int, r: int, singles, pairs, alpha: Fraction) -> bool:
 
     # p_S(d) increases with d, p_P(-d) decreases. The intersection on
     # which both exceed t is an integer interval, possibly empty.
-    def first(low, high, condition):
+    def first(low: int, high: int, condition: Callable[[int], bool]) -> int:
         while low < high:
             mid = (low + high) // 2
             if condition(mid):
