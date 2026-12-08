@@ -27,27 +27,24 @@ Both policies accept two IDs. The prediction changes on ID 10 and ID 30
 replaces ID 20, so three purchased labels settle the decision.
 
 ```python
-from fractions import Fraction
-
 from knowwhen import Ledger, draw_seed, freeze, run, verify
 
 diff = freeze({10: 0, 20: 1}, {10: 1, 30: 0}, binary=True)
 labels = {10: 1, 20: 0, 30: 0}  # owned by the evaluator
 ledger = Ledger(3, lambda ids: tuple(labels[i] for i in ids))
 rank = draw_seed(diff)
-level = Fraction(1, 20)
-result = run(diff, ledger, seed=rank, alpha=level)
-verify(diff, result, truth=labels, budget=3, seed=rank, alpha=level)
+result = run(diff, ledger, seed=rank)
+verify(diff, result, truth=labels, budget=3, seed=rank)
 assert result.approved and result.cost == 3 and result.reason == "census"
 ```
 
-The default is `terminal`. Fixed designs take no allocation argument.
+The default is one terminal look at level 1/20 (`Fraction`). Fixed designs take no allocation argument.
 Stratified anytime tests default to variance allocation. For reproducible
 research the package also exposes the `scheduled` and `doubling` schedules,
 the always-pooled endpoint (`pooled`), and three stratified predictors
 (`joint`, `rate`, `robust`). Save the ordered maps, class domain, design,
-rank (`rank_hex` and `read_rank`) and purchase transcript. For a separate evaluator use
-`knowwhen.isolated.AuditWorker`. The audit depends only on the Python 3.15
+rank (`rank_hex` and `read_rank`) and purchase transcript. For a label provider in a separate process, use the public
+`AuditWorker` with either type of frozen difference. The audit depends only on the Python 3.15
 standard library. The geographic refit uses the optional experiments group.
 
 ## When acceptance counts differ
@@ -66,13 +63,24 @@ old = dict.fromkeys(range(5), 0)
 change = freeze_chow(old, {4: 0}, reject_cost=Fraction(1, 8))
 truth = {0: 1, 1: 0, 2: 0, 3: 0}
 rank = draw_seed(change)
-level = Fraction(1, 20)
-audit = run_chow(
-    change, Ledger(4, lambda ids: tuple(truth[i] for i in ids)), seed=rank, alpha=level
-)
-verify_chow(change, audit, truth=truth, budget=4, seed=rank, alpha=level)
+audit = run_chow(change, Ledger(4, lambda ids: tuple(truth[i] for i in ids)), seed=rank)
+verify_chow(change, audit, truth=truth, budget=4, seed=rank)
 assert audit.approved and audit.cost == 4
 ```
+
+For a fixed budget, the Chow terminal audit uses the exact binary upper tail
+when possible and the frozen widths of individual rows otherwise. Choose
+`run_chow(..., method="anytime")` to check after each purchase. It uses a
+finite-urn likelihood ratio for two-point gains and a bounded portfolio for
+other gains. It stops when improvement is certified or when even the best
+remaining labels cannot make the switch worthwhile. A sign already forced
+by the policies costs zero. A fully funded audit can decide the sign exactly.
+
+Use `verify_chow_design` with the signed policy maps and loss to check the
+frozen input, then `verify_chow` to check purchases and the decision. For
+a reproducible schedule, `derive_rank(master, domain, limit)` derives a
+pseudorandom rank from one 64-character hex key. The protocol specifies the
+domains and their coupling across methods.
 
 For equal-coverage matching, pass `match_by=(old_scores, new_scores)` to
 `freeze` to pair exclusive IDs by their estimated error ranks. Compute the
@@ -89,7 +97,7 @@ data the exploratory pooled sign test approved 44 of the 72 improvements.
 Pooling allows a single test of total gain whenever the next purchase is
 drawn uniformly from all remaining units.
 
-- [Prospective multi-dataset protocol, awaiting review](docs/protocol-v0.3.md)
+- [Prospective multi-dataset protocol, awaiting final signature](docs/protocol-v0.3.md)
 - [Study results and reproduction](docs/studies.md)
 - [Frozen protocol and eligibility rules](docs/protocol.md)
 - [Statistical guarantees and proofs](docs/theory.md)

@@ -1,11 +1,10 @@
 # Prospective validation of budgeted policy changes
 
-**Draft for review.** The proposed experiments have no target results.
-Only source documentation and benchmark definitions were consulted. Approval
-of the design and a signed protocol and code revision precede data acquisition.
-A second, outcome-blind checkpoint freezes the actual batches, policies and
-draws. The results at `v0.2.0` and the synthetic examples used to design the
-methods are development evidence.
+**Final text for signature.** Acquisition and feature screening start after
+the study owner signs the reviewed protocol and code revision. No target
+data from either study were acquired during method development. A second,
+outcome-blind seal records the batches, policies, matching and draw schedule
+before any target outcome is decoded.
 
 ## Questions and populations
 
@@ -19,15 +18,13 @@ methods are development evidence.
    lower mean loss, including under asymmetric error costs? Compare a
    sequential bet and a single endpoint on exactly the same offered labels.
 
-| Target population | Distinction from the forest study | Proposed split |
+| Target population | Distinction from the forest study | Source and target split |
 | --- | --- | --- |
-| US Census 2018 one-year ACS person PUMS, income above $50,000 | Binary decisions, cross-state shift and unequal costs for the two errors | Train in CA and TX. FL, NY, OH and WA each supply target batches. |
+| US Census 2018 one-year ACS person PUMS working cohort, predicting income above $50,000 | Binary decisions, cross-state shift and unequal costs for the two errors | Train in CA and TX. FL, NY, OH and WA each supply target batches. |
 | UCI Gas Sensor Array Drift, dataset 224 | Six classes and 128 sensor features. Ten acquisition periods span 36 months on one sensor array. | Train on batches 1–5. Keep each of batches 6–10 as a separate target period. |
 
-These two studies fit a single CPU pipeline. FMoW-WILDS would add an image
-encoder and roughly 54 GB of compressed imagery. The sensor benchmark tests
-high-dimensional multiclass temporal drift within the existing budget. Its
-five target periods all concern the same apparatus. [UCI dataset](https://archive.ics.uci.edu/dataset/224/gas+sensor+array+drift+dataset) · [Source study](https://doi.org/10.1016/j.snb.2012.01.074) · [FMoW version and size](https://github.com/p-lambda/wilds/blob/main/wilds/datasets/fmow_dataset.py)
+The five sensor periods concern a single apparatus. Both studies use the
+same CPU model pipeline. [UCI dataset](https://archive.ics.uci.edu/dataset/224/gas+sensor+array+drift+dataset) · [Sensor study](https://doi.org/10.1016/j.snb.2012.01.074)
 
 ### Construct the feature-only cohorts
 
@@ -96,7 +93,15 @@ candidate. Retain and unconditional switch give zero-query controls.
 | --- | --- |
 | LR at 80% vs forest at 80%, 0–1 errors | Shared-ID and exchange audit from `v0.2.0`. On ID matching, compare `pooled-sign`, `directional` with pooled allocation, and the forced pooled single endpoint (`pooled`), using identical offered units. Report the default `terminal` separately. Include `rate` with its original 3/4 sign weight and pooled allocation for prospective replication. Set `binary=True` on income only. |
 | Same equal-coverage policies, matching comparison | Pair by ascending ID, by a single uniformly randomized bijection frozen per batch, or by matching ranks of outgoing and incoming predicted error probabilities, breaking ties by ID. Apply `pooled-sign` and the pooled endpoint to each. Also use individual uniform purchases with centering constant 1/2 and the two bounded tests below. Report realized paired error covariance after reveal. |
-| LR at 65% vs forest at 85% | Buy individual IDs uniformly from shared disagreements, outgoing and incoming IDs. At rejection cost 1/4, compare the one-dimensional bounded mixture at every purchase with the fixed bounded endpoint. First use 0–1 classification loss on both datasets. On income also use loss 1 for a missed positive and 1/3 for a false positive. Correct decisions cost zero. |
+| LR at 65% vs forest at 85% | Buy individual IDs uniformly from shared disagreements, outgoing and incoming IDs. At rejection cost 1/4, compare the single-price `anytime` and `terminal` audits under the losses below. |
+| Forest at 65% vs the **same forest** at 85% | Apply both audits to the same threshold change in each direction. The top-65% set nests inside the top-85% set, with identical predictions on shared accepts. Under 0–1 loss all changed rows have width one, so each nonempty case exercises the exact two-point methods. |
+
+Use 0–1 loss on both datasets. For both unequal-coverage comparisons on
+income, also charge one for a missed positive, one third for a false
+positive and zero for a correct classification. Reuse exactly the same
+classes and acceptance maps ranked by maximum class probability. Seal each
+design's shifted support. Under asymmetric loss a single threshold change
+can contain both width-one and width-one-third rows.
 
 For the equal-coverage comparisons, the sign of the reduction in accepted
 errors equals the sign of the change in total loss at any common rejection
@@ -105,23 +110,32 @@ total loss, divided by the **entire batch size** for the reported mean.
 Show both coverages and their accepted error rates. Define a strict
 improvement as positive total gain. Ties retain the incumbent.
 
-For individual purchases subtract each ID’s minimum feasible gain and shift
-the null total by the same known sum. Round this upper cap down to the
-common rational gain lattice. Use this cap and support in both tests. The anytime mixture puts equal initial capital on four fixed fractions
-(1/4, 1/2, 3/4, 1) of the safe stake. The fixed bounded endpoint uses the
-convex tail bound, or the hypergeometric tail when all shifted gains are known
-to lie at the two endpoints. The implementation to be sealed uses exact rational arithmetic.
-The anytime audit may stop at its first crossing. The
-endpoint tests once after the affordable draws. If all differences fit,
-conduct their census. Report the exact fixed-count three-stratum endpoint
-as a small-population diagnostic wherever there are at most 24 changed IDs,
-0–1 loss, and a supplementary budget of eight below census. Give each
-nonempty stratum one draw then allocate remaining draws one at a time to the
-largest ratio `size / (current count + 1)` among unexhausted
-strata, breaking ties in S, O, I order. Sample independently without
-replacement in each stratum. Report the count of qualifying cases, including
-zero. The large-batch bounded terminal comparison remains available on every
-primary cell.
+For individual purchases shift each row by its smallest attainable gain
+and round the shifted null cap down to the common gain lattice. At equal
+coverage every centering price $c\in(0,1)$ cancels. The outgoing shifted
+gain is $e_0-\min e_0$, the incoming shifted gain is $\max e_1-e_1$,
+and the two groups have equal size, so their total null cap is independent
+of $c$ as well.
+
+The two methods share the frozen permutation. At a single fixed look,
+`terminal` uses the exact hypergeometric tail for a global two-point
+support and the row-width majorization bound otherwise. Under `anytime`,
+two-point rows use the one-sided finite-urn Laplace likelihood ratio.
+Other supports use five equally funded stakes, 1/16, 1/8, 1/4, 1/2 and 3/4,
+with the current remaining mean bound. The anytime audit checks the exact range
+of the final total after each purchase. The terminal audit checks it at its
+single look, preventing approval of a known tie or loss. A forced decision can cost zero. With census funding
+the terminal design buys every remaining difference; the anytime design
+may end that census early on an exact sign. Otherwise a sequential approval
+requires a forced positive gain or capital at least 20. Record actual labels
+including exact retentions. [Definitions and proofs](policy-loss.md)
+
+For the supplementary fixed three-stratum diagnostic, require 0–1 loss and
+$8<N\le24$ changed IDs. Use **exactly $B_{\rm diag}=8$ labels**. Give
+each nonempty stratum one draw. Allocate each remaining draw to the
+unexhausted stratum maximizing `size / (current count + 1)`, with ties in
+S, O, I order. Draw within each stratum without replacement. Report the
+number of eligible cases even when zero.
 
 The primary equal-coverage analysis requires shared disagreements and at
 least one exchange, with the difference census above budget. The primary
@@ -133,10 +147,10 @@ observed approval enters eligibility.
 ## Label isolation and reproducibility
 
 1. **Methods seal.** Sign the reviewed protocol, implementations and lockfile.
-   Test training and screening on synthetic archives with deliberately
-   unreadable target label fields. Run independent null enumeration and
-   wheel checks. No new target data are needed for this checkpoint.
-2. **Feature-only screen.** After approval, an evaluator acquires the named
+   Run independent null enumeration and wheel checks.
+2. **Feature-only screen.** After approval, test the training and screening
+   pipeline on synthetic archives with deliberately unreadable target labels.
+   Once that test passes, an evaluator acquires the named
    releases, hashes each original compressed archive and each consumed member
    with SHA-256 and records the canonical source URL, release and retrieval
    date. Raw outcome columns or tokens remain in evaluator custody. Its
@@ -147,17 +161,14 @@ observed approval enters eligibility.
 3. **Design seal.** Sign the trace of all source and target ID selections,
    model settings and predictions, cohort exclusions, score ties, accepted
    maps, matches, gain supports, method settings and screens by budget.
-   Include file hashes with archived canonical serialization. Freeze one
-   random matching independently of audit draws and share its inverse for
-   the reverse switch. Draw **512 independent uniform permutation ranks with
-   replacement** per design size and batch using exact rejection sampling
-   (for example `secrets.randbelow(N!)`), save hexadecimal ranks. Within a
-   batch reuse a rank list at equal population size across methods, budgets
-   and directions. Across different populations this couples repetition
-   indices only. For fixed independent strata, freeze independent uniform
-   within-stratum permutations per repetition. All draw randomness is
-   independent of labels. Each stopping decision can depend only on the
-   completed purchases. The evaluator releases only charged label requests.
+   Include hashes of the canonical maps, all row widths and the two-point
+   support flag. Once the batches, policies and candidate grid are fixed, draw
+   a single study-wide master key
+   with `secrets.token_hex(32)`. Record its 64 lowercase ASCII hex characters
+   (32 bytes of entropy), the signed code and the domain schema below. Generate
+   it once. Derive the matching once
+   per batch and candidate pair; use its inverse for the reverse switch.
+   Only releases against the evaluator's ledger enter the audit worker.
 4. **Reveal and verify.** Evaluator keeps purchases, decisions and budgets
    for all 512 ranks. It separately decodes eligible target truth to compute
    realized loss and verify every transcript against the signed design.
@@ -166,6 +177,40 @@ observed approval enters eligibility.
    without substituting targets or modifying policies. Keep raw income
    records and individual predictions local. Publish reproducible hashes,
    code and aggregate results.
+
+### Draw schedule
+
+Use `derive_rank(master, domain, factorial(N))` and the package permutation
+decoder. Domains are UTF-8 compact JSON arrays without spaces. Represent a
+batch by the dataset string, target state or integer sensor period, and a
+zero-based block number. Use the following arrays, with integer sizes and
+repetitions $j=0,\ldots,511$.
+
+| Purpose | Domain array |
+| --- | --- |
+| Audit on $N$ units | `["draw",dataset,target,block,N,j]` |
+| Random matching of $r$ exchanges in the equal-coverage design | `["match",dataset,target,block,"LR80-RF80",r]` |
+| Supplementary stratum of size $n_h$ | `["stratum",dataset,target,block,direction,h,n_h,j]`, with `direction` the two policy names in old/new order as a JSON array (e.g. `["LR65","RF85"]`), and `h` one of `"S","O","I"`. |
+
+In the matching domain permute the ascending incoming IDs against ascending
+outgoing IDs in the LR-to-forest direction. In the draw domain use the paired
+decoder for paired designs and the single-urn decoder for Chow. Equal sizes
+share the rank across methods, budgets and directions; different sizes share
+only the repetition index. Store the master and domains instead of rank lists.
+
+The byte prefix is ASCII `knowwhen.rank.v1` followed by NUL, the decoded
+32-byte key, the domain length in eight bytes, the domain bytes,
+the limit encoding length in eight bytes, and the unsigned limit in that many bytes.
+Integers use big-endian order. Let $k$ be the bit length of the positive
+limit and $d=\lceil k/8\rceil$. Append the ASCII decimal retry number
+starting at `0` to the prefix, take $d$ bytes of SHAKE256, keep the low
+$k$ bits and accept the first integer below the limit. This rejection step
+is uniform for independent uniform XOF blocks. The actual schedule is a
+deterministic pseudorandom expansion. A 256-bit seed has at most
+$2^{256}$ schedules; it cannot supply information-theoretically independent
+uniform ranks on arbitrary factorial spaces. The finite-batch proofs assume
+uniform sampling, and the Monte Carlo intervals below use the ideal
+independent-draw model. [SHAKE specification](https://csrc.nist.gov/pubs/fips/202/final) · [Reference implementation](../src/knowwhen/sampling.py)
 
 ## Estimands and reporting
 
@@ -185,7 +230,13 @@ tradeoff report the same two contrasts against `pooled`. A positive approval
 difference on both datasets replicates the observed direction descriptively.
 Report zeros, sign reversals and uncertainty either way.
 
-For an individual cell, report two-sided 95% Clopper–Pearson intervals for
+For the unequal-coverage comparison, show the threshold-only and cross-model
+switches side by side within dataset, domain, loss, budget and direction
+of coverage change. Report their gain, support type, approval and cost.
+The comparison measures switching decisions on two distinct candidate pairs;
+it does not identify a model effect at fixed membership.
+
+Under that randomization model, for an individual cell report two-sided 95% Clopper–Pearson intervals for
 approval over ranks. With 512 independent ranks the largest marginal Monte
 Carlo standard error is 2.21 percentage points. For a paired difference,
 form one contrast per repetition, also averaging cells within repetition for
@@ -200,14 +251,10 @@ per prespecified candidate. Each method is evaluated as a separate
 deployment decision. Complete every registered cell, including zero approvals and
 adverse shifts. No stopping or method selection uses interim results.
 
-### Decisions for protocol review
+### Signature gate
 
-1. Confirm the income cohort, source states and four target states, and the
-   five held-out sensor periods for the second dataset.
-2. Confirm the 65% and 85% unequal coverages, rejection price of 1/4 and
-   asymmetric income loss.
-3. Confirm budgets of 32, 64 and 128, the 512 ranks and the primary
-   uniform-draw comparisons.
-
-Version any amendments before acquisition. Record any changes after target
-reveal as exploratory.
+The cohorts, four directional unequal-coverage candidates per dataset and
+loss, budgets, rank count and primary contrasts above are settled. The
+outstanding action is the study owner's signature on the methods and
+protocol. The design seal follows feature screening. Version any amendments
+before acquisition and identify any analyses introduced after outcome reveal.
