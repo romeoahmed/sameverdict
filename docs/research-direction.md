@@ -356,9 +356,9 @@ affected splits. Both unrestricted audits spent 64 labels and could not afford
 the next look.
 
 On MAGIC split 9310, all five policies accepted 2,268 of 2,836 predictions.
-The counts below use each model's own predictions and accepted IDs. The two
-audit rows show the proposed set before the decision and the deployed set
-afterward. Costs count purchased labels beyond Train.
+Each error count uses the corresponding model's predictions and accepted IDs.
+For the exchange policies, the first error column evaluates the proposal and
+the second evaluates the set deployed after audit. Label costs exclude Train.
 
 | Policy | Errors before audit | Final errors | History labels | Validation labels | Audit labels | Total labels |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -368,12 +368,13 @@ afterward. Costs count purchased labels beyond Train.
 | History refit | 349 | 349 | 112 | 32 | 0 | 144 |
 | Full-packet refit | 349 | 349 | 112 | 32 | 0 | 144 |
 
-Both refits were charged for the shared packet. Only the full-packet refit
-used the 32 Validation labels for training. Each refit replaced two of the
-baseline's accepted IDs and still made 349 errors. The unrestricted proposal removed
-72 wrong predictions and admitted 68, giving it four fewer errors than either
-refit before audit. Each audit had 48 labels left after sampling 32 pairs.
-In the unrestricted exchange of 188 pairs, eight sampled pairs favored the
+Both refits paid for the shared packet. Only the full-packet refit trained on
+the 32 Validation labels. Each refit replaced two of the baseline's accepted
+IDs and still made 349 accepted errors. The unrestricted proposal removed
+72 wrong predictions and admitted 68, a net reduction of four before audit.
+
+Each audit had 48 labels left after sampling 32 pairs. In the unrestricted
+exchange of 188 pairs, eight sampled pairs favored the
 exchange and five favored the baseline ($p=0.283$, above the threshold of
 $0.05/12$). Reaching the next look at 64 pairs required 64 more labels, so
 the audit retained the baseline. The capped arm could spend its remaining

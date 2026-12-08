@@ -101,30 +101,27 @@ To verify all 20 cases and regenerate the per-split table:
 uv run python scripts/budget_comparison_study.py --exchange-size --verify-only --root runs/exchange-size --report runs/exchange-verified.md
 ```
 
-Each case stores one ordered proposal. The cap retains the last 56 outgoing
-and first 56 incoming IDs, or all IDs when fewer pairs are available. The
-`capped/` subdirectory holds that arm's purchases and stopping decision.
+For each dataset, count rows with a nonzero unrestricted exchange. Average the
+`Difference` column and each arm's `Audit labels` over all five rows, including
+zero-exchange splits.
 
-To recount C's saved MAGIC 9310 case from the study at `1221635`, extract
-the evidence from `d9af30b` into a fresh directory. The calculation joins
-source labels to the Deployment IDs in `predictions.npz`, applies each
-`decision.json` to the IDs from `plan.json`, and counts the labels in each
-`queries.json`. Each refit uses its own probability array and acceptance mask.
+The following commands extract the archived MAGIC 9310 case into a new
+directory and verify both audits and both refits against the source data.
 
 ```sh
-mkdir -p runs/recorded-magic-9310
-git archive --format=tar --output=runs/recorded-magic-9310/case.tar d9af30b:runs/magic_9310_256_50
-tar -xf runs/recorded-magic-9310/case.tar -C runs/recorded-magic-9310
-uv run python scripts/recount_exchange.py runs/recorded-magic-9310
+case_dir=runs/recorded-magic-9310
+mkdir -p runs &&
+  mkdir "$case_dir" &&
+  git archive --format=tar --output="$case_dir/case.tar" d9af30b:runs/magic_9310_256_50 &&
+  tar -xf "$case_dir/case.tar" -C "$case_dir" &&
+  uv run knowwhen audit "$case_dir"
 ```
 
-Run the same calculation on the 20 generated cases to print the per-split
-counts and the four dataset means, including splits with zero purchases at
-audit. Compare these outputs with the published results after the recount.
-
-```sh
-uv run python scripts/recount_exchange.py runs/exchange-size
-```
+Read the verified error counts in `summary.json`. In `plan.json`, the lengths
+of `history_ids` and `validation_ids` give the shared packet cost. The capped
+proposal takes the last 56 outgoing IDs and the first 56 incoming IDs, or all
+pairs for smaller exchanges. `decision.json` and `capped/decision.json` give
+each arm's audit cost and stopping reason.
 
 [Design](budget-protocol.md#exchange-size-at-a-fixed-audit-budget) · [Results](research-direction.md#12-can-the-audit-afford-the-proposed-exchange)
 
