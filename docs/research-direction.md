@@ -355,22 +355,42 @@ all 56 pairs allowed the capped arm to remove six and four errors on the two
 affected splits. Both unrestricted audits spent 64 labels and could not afford
 the next look.
 
-On MAGIC split 9310, each arm had 48 labels left after sampling 32 pairs.
+On MAGIC split 9310, all five policies accepted 2,268 of 2,836 predictions.
+The counts below use each model's own predictions and accepted IDs. The two
+audit rows show the proposed set before the decision and the deployed set
+afterward. Costs count purchased labels beyond Train.
+
+| Policy | Errors before audit | Final errors | History labels | Validation labels | Audit labels | Total labels |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Standalone baseline | 349 | 349 | 0 | 0 | 0 | 0 |
+| Unrestricted exchange | 345 | 349 | 112 | 32 | 64 | 208 |
+| 56-pair cap | 343 | 343 | 112 | 32 | 112 | 256 |
+| History refit | 349 | 349 | 112 | 32 | 0 | 144 |
+| Full-packet refit | 349 | 349 | 112 | 32 | 0 | 144 |
+
+Both refits were charged for the shared packet. Only the full-packet refit
+used the 32 Validation labels for training. Each refit replaced two of the
+baseline's accepted IDs and still made 349 errors. The unrestricted proposal removed
+72 wrong predictions and admitted 68, giving it four fewer errors than either
+refit before audit. Each audit had 48 labels left after sampling 32 pairs.
 In the unrestricted exchange of 188 pairs, eight sampled pairs favored the
 exchange and five favored the baseline ($p=0.283$, above the threshold of
 $0.05/12$). Reaching the next look at 64 pairs required 64 more labels, so
 the audit retained the baseline. The capped arm could spend its remaining
 48 labels on all 24 unexamined pairs. Across the 56 pairs, 17 corrected an
-error and 11 introduced one. Adopting the exchange reduced errors from 349
-to 343 among the 2,268 accepted predictions. Both refits made 349 errors
-at the same accepted count.
+error and 11 introduced one. The cap therefore delivered six fewer accepted
+errors than either refit at the cost of 112 additional labels.
 
 Local noise shows the cost of truncation. The unrestricted proposal would have
-removed more errors on all five batches. On two it passed the audit early and
-removed 18 more errors than the capped arm. On the other three, only the capped
-arm passed, removing 16, 17 and 15 errors. Each arm used one audit order per split. The observed differences therefore
-include variation from the sampled pairs.
-[Design](budget-protocol.md#exchange-size-at-a-fixed-audit-budget) · [Per-split reproduction](reproducibility.md#exchange-size-comparison)
+removed more errors on all five batches. On splits 9320 and 9330 both arms
+passed early after 32 pairs (64 labels). The unrestricted arm could then apply
+all 128 or 129 proposed pairs. It finished with 79 versus 97 errors on 9320
+and 80 versus 98 on 9330. On the other three, only the capped arm passed,
+removing 16, 17 and 15 errors. These 20 exploratory comparisons use overlapping
+splits and one audit order per arm and split. Their means describe sensitivity
+to the split and purchases. The 22 earlier development conditions are reported
+separately.
+[Development results](results/budget.md) · [Design](budget-protocol.md#exchange-size-at-a-fixed-audit-budget) · [Per-split reproduction](reproducibility.md#exchange-size-comparison)
 
 ## Sources
 
