@@ -11,6 +11,18 @@ auditor checks all of them and makes an exact decision. Otherwise it can
 sample from the two strata and test their combined gain after each purchase.
 The package uses Python 3.15 and the standard library.
 
+## Study findings
+
+With ten gains and six losses among sixteen exchanges, a one-sided test that
+bets only on discordant signs raises exact eight-draw power from 1.05% to
+9.27%. On the geographic holdout, the strongest observed yield came from a
+single terminal test. It approved 50 of 72 improving candidate–budget–rank
+trials. The directional test with variance allocation approved 25. Both
+declined all 72 harmful trials. The four batches cover two wilderness areas.
+
+- [Controlled mechanism and power study](docs/controlled.md)
+- [Geographic holdout, screening and decisions](docs/covertype.md)
+
 ## Run a census
 
 From the repository root run `uv sync --locked`, then `uv run python`:
