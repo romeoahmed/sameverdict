@@ -5,9 +5,12 @@ user's language. Preserve unrelated working-tree changes.
 
 ## Research contract
 
-Study two strategies frozen on one finite batch, with equal positive accepted
-counts. Freeze predictions, matching, prefix order, and candidate eligibility
-before buying deployment labels. Report errors among accepted predictions and
+Study two strategies frozen on one finite batch. For the v0.2 equal-coverage
+audit require equal positive accepted counts. For the v0.3 unpaired audit,
+freeze the rejection price and common classification loss at any coverage.
+Normalize reject-option loss over the entire batch. Freeze predictions,
+matching, prefix order and candidate eligibility before buying deployment
+labels. Report errors among accepted predictions and
 actual label costs. Explicitly identify any hybrid selected using purchased
 labels. Keep a fixed-batch guarantee separate from future-batch generalization.
 

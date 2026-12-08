@@ -1,6 +1,6 @@
 [project]
 name = "knowwhen"
-version = "0.2.0"
+version = "0.3.0.dev0"
 description = "Certified finite-batch policy updates under label budgets"
 readme = "README.md"
 authors = [{ name = "Romeo Ahmed", email = "ahmedorqwn@gmail.com" }]

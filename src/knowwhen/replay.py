@@ -6,7 +6,7 @@ from fractions import Fraction
 from knowwhen.allocation import Allocation
 from knowwhen.audit import Method, Result, decide
 from knowwhen.certificates import Stratified
-from knowwhen.diff import Diff
+from knowwhen.diff import Diff, Difficulty, exclusive_ids
 from knowwhen.ledger import STRATA, Event
 from knowwhen.prefix import Order, PrefixResult, certified_prefixes, prefix_decision
 
@@ -143,6 +143,7 @@ def verify_design(
     new: Mapping[int, int],
     *,
     binary: bool = False,
+    match_by: Difficulty | None = None,
 ) -> None:
     """Verify ordered difference units against the two independent policy maps."""
     if not old or len(old) != len(new) or diff.binary is not binary:
@@ -158,8 +159,9 @@ def verify_design(
         ):
             raise ValueError("invalid source policy")
     shared = [i for i in old if i in new and old[i] != new[i]]
-    removed = [i for i in old if i not in new]
-    added = [i for i in new if i not in old]
+    old_scores, new_scores = (None, None) if match_by is None else match_by
+    removed = exclusive_ids(old, new, old_scores)
+    added = exclusive_ids(new, old, new_scores)
     for units, ids in (
         (diff.singles, list(zip(shared, shared, strict=True))),
         (diff.pairs, list(zip(removed, added, strict=True))),

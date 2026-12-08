@@ -50,6 +50,35 @@ rank (`rank_hex` and `read_rank`) and purchase transcript. For a separate evalua
 `knowwhen.isolated.AuditWorker`. The audit depends only on the Python 3.15
 standard library. The geographic refit uses the optional experiments group.
 
+## When acceptance counts differ
+
+Give a rejection its deployment cost. Each changed row then costs one label
+to compare, even if only one policy accepts it. The v0.3 development API
+also accepts a frozen matrix of bounded classification losses. This example
+removes four accepted rows, saves one error and pays for four new rejections.
+
+```python
+from fractions import Fraction
+
+from knowwhen import Ledger, draw_seed, freeze_chow, run_chow, verify_chow
+
+old = dict.fromkeys(range(5), 0)
+change = freeze_chow(old, {4: 0}, reject_cost=Fraction(1, 8))
+truth = {0: 1, 1: 0, 2: 0, 3: 0}
+rank = draw_seed(change)
+level = Fraction(1, 20)
+audit = run_chow(
+    change, Ledger(4, lambda ids: tuple(truth[i] for i in ids)), seed=rank, alpha=level
+)
+verify_chow(change, audit, truth=truth, budget=4, seed=rank, alpha=level)
+assert audit.approved and audit.cost == 4
+```
+
+For equal-coverage matching, pass `match_by=(old_scores, new_scores)` to
+`freeze` to pair exclusive IDs by their estimated error ranks. Compute the
+scores without target labels. Their observed advantage can reverse with
+the error margins. [Matching, unequal coverage and bounded gains](docs/policy-loss.md)
+
 ## Research record
 
 In the frozen geographic study the terminal test approved 50 of 72 improving
@@ -60,6 +89,7 @@ data the exploratory pooled sign test approved 44 of the 72 improvements.
 Pooling allows a single test of total gain whenever the next purchase is
 drawn uniformly from all remaining units.
 
+- [Prospective multi-dataset protocol, awaiting review](docs/protocol-v0.3.md)
 - [Study results and reproduction](docs/studies.md)
 - [Frozen protocol and eligibility rules](docs/protocol.md)
 - [Statistical guarantees and proofs](docs/theory.md)

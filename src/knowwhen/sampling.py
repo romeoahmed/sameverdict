@@ -1,15 +1,13 @@
 """Exact permutation ranks with independent stratum orders and pooled interleaving."""
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sized
 from math import comb, factorial
 from secrets import randbelow
 
-from knowwhen.diff import Diff
 
-
-def draw_seed(diff: Diff) -> int:
+def draw_seed(diff: Sized) -> int:
     """Draw the rank of a uniform pooled permutation, including its stratum orders."""
-    return randbelow(factorial(len(diff.singles) + len(diff.pairs)))
+    return randbelow(factorial(len(diff)))
 
 
 def rank_hex(rank: int) -> str:
@@ -27,14 +25,29 @@ def read_rank(value: str) -> int:
     return result
 
 
+def _unrank(size: int, rank: int) -> tuple[list[int], int]:
+    indices = list(range(size))
+    for j in range(size - 1, 0, -1):
+        rank, k = divmod(rank, j + 1)
+        indices[j], indices[k] = indices[k], indices[j]
+    return indices, rank
+
+
+def permutation(size: int, rank: int) -> list[int]:
+    """Decode a rank in [0, size!) into a single uniform purchase order."""
+    if type(rank) is not int or rank < 0 or size < 0:
+        raise ValueError("Expected a nonnegative size and integer rank.")
+    order, remainder = _unrank(size, rank)
+    if remainder:
+        raise ValueError(f"Rank exceeds the permutation space of {size} units.")
+    return order
+
+
 def orders(s: int, r: int, rank: int) -> tuple[tuple[list[int], list[int]], int]:
     """Decode the two low-order permutations and the residual membership rank."""
-    groups = (list(range(s)), list(range(r)))
-    for group in groups:
-        for j in range(len(group) - 1, 0, -1):
-            rank, k = divmod(rank, j + 1)
-            group[j], group[k] = group[k], group[j]
-    return groups, rank
+    single, rank = _unrank(s, rank)
+    paired, rank = _unrank(r, rank)
+    return (single, paired), rank
 
 
 def memberships(s: int, r: int, rank: int) -> Iterator[int]:
