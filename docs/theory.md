@@ -1,447 +1,352 @@
-# Certifying finite-batch policy updates
+# Auditing a policy change on one finite batch
 
-## Target, information and cost
+## What a label buys
 
-Freeze one finite batch, its unknown labels, two deterministic prediction maps
-and acceptance sets of the same size $q>0$. Use zero-one loss $e_a(x)$ under
-policy $a$. Common accepted IDs with identical predictions cancel. Let $S$
-contain the other jointly accepted IDs, and $P$ any frozen matching of the
-equally many old-only and new-only IDs. Then
+Two frozen policies each accept $q>0$ IDs. Let $R_i$ be the fraction of
+accepted predictions that are wrong. Shared accepted IDs with the same
+prediction cancel. A shared ID with different predictions contributes one
+unit to $S$. Pair each outgoing ID with an incoming ID in a frozen order to
+form $P$. Write $s=|S|$, $r=|P|$ and $Z=$ old error minus new error for a
+whole unit. The identity
+
+$$q(R_0-R_1)=\sum_{S}Z+\sum_{P}Z=D_S+D_P$$
+
+holds for every labeling and every such matching. Each $Z$ is $-1,0,+1$.
+A binary singleton has no zero outcome. An exchange requires two labels.
+A census costs $s+2r$ and gives the exact decision, including retention at
+a tie. Matching matters for the power of a sample and for partial updates.
+
+The guarantee concerns one candidate and this batch. Freeze the maps, class
+domain, matching, budget, allocation and test before purchases. Draw a rank
+uniformly below $(s+r)!$. Its two low-order factorial ranks give independent
+uniform within-stratum permutations. Its remaining rank chooses one of the
+$\binom{s+r}{s}$ interleavings uniformly. Together they encode a uniform
+pooled permutation. The allocation may see past purchases and unit prices.
+Keep future draws hidden. A saved hexadecimal rank reproduces the draw.
+
+## Which information to use
+
+| Choice | Where the evidence comes from | What it gives up |
+| --- | --- | --- |
+| One terminal look | A sharp conditional upper tail, using the entire level at the planned endpoint | Savings from a favorable early sequence |
+| Uniform pooled sign process | One predictive law for the signs in the combined urn, checked after every purchase | Freedom to choose the next stratum and much of the information in price or zero frequency |
+| Stratified sign process | Separate sign bets and support restrictions, with a joint null allowing gains in one layer to offset losses in the other | Evidence against implausible discordance frequencies |
+| Stratified full histogram | Predict signs and the appearance of zeros jointly. The symmetric and rate-aware tests use the same null likelihood | Capital spent learning the discordance frequency |
+| Equal mixture of neutral and rate-aware capital | At least half the larger component capital at each look | A component which just crosses on its own may fail in the mixture |
+
+**A discrete endpoint can leave level unused.** At level $1/20$, after 8
+of 16 exchanges with no observed zeros, the ordinary upper tail is $283/4290$
+at six positives and $1/198$ at seven. The endpoint requires at least seven.
+The one-sided sign process crosses if the first five are positive or at least
+seven of the eight are positive. It keeps every endpoint success. With ten
+positives in the population, histories that start with five positives and end
+with only five or six contribute another $1/143+15/572=19/572$ probability.
+At the balanced null, those extra histories also spend $14/1287$ probability.
+Equal nominal level therefore permits different power on this alternative.
+
+| Population $(+,-,0)$ | Exchanges affordable | Symmetric anytime | Directional anytime | Terminal |
+| --- | ---: | ---: | ---: | ---: |
+| $(8,8,0)$ | 8 | $1/1430$ | $41/2574$ | $1/198$ |
+| $(10,6,0)$ | 8 | $3/286$ | $53/572$ | $17/286$ |
+| $(6,1,9)$ | 10 | $1277/11440$ | $3/22$ | $213/572$ |
+
+On the moderate example, changing only the old sign prior gives $15/572$.
+Changing only the zero bet gives $3/44$. With all 16 positive, approvals need
+7, 5 and 8 exchanges respectively. A rule is free to wait until the endpoint.
+The real constraint comes from a requirement to approve *particular* early
+paths. [Exact power and frontier](../tests/test_power.py)
+
+**Why stratification can reverse the result.** In one urn with $T>0$
+discordances and $K$ positives, $D\le0$ requires $K/T\le1/2$ for every
+$T$. In two strata the null is $2K_S-T_S+2K_P-T_P\le0$. The *numbers* of
+discordances matter. A test that bets only on signs can allow the unsampled
+part of one layer to be almost entirely discordant and the other almost
+entirely zero. The observed zero counts constrain support but carry no
+likelihood penalty for how rarely they would arise. A favorable-only sign
+predictor can also lose on a negative stratum of a beneficial change.
+The guarded sign prior retains a fixed share of two-sided predictive mass.
+
+**Deployment choice.** A whole-policy certificate concerns the full sum.
+Buying every unit in a predeclared prefix gives the exact gain of that prefix.
+Selecting the earliest best *completed* prefix, including length zero, gives
+a label-selected hybrid with known gain on this batch. Selecting among
+partially observed prefixes requires simultaneous inference, as proved below.
+These actions preserve $q$ because every exchange is indivisible.
+
+## Proofs
+
+### Uniform pooled draws with observable prices
+
+Fix the entire population of marked units $(c_u,Z_u)$, with prices one or two.
+Let $C_t$ be the cost of the first $t$ units in its uniform permutation, and
+$\mathcal G_t$ the purchased history including their prices. With exhaustion
+at $N=s+r$, for $t<N$ the event $\{\tau\le t\}$ is exactly $\{B-C_t<2\}$.
+This covers $B<2$ before the first purchase. Given the observed IDs the next
+unit is uniform on the remainder. Even when only prices and gains are
+observed, each compatible set of remaining IDs has the same remaining sign
+counts. If the original count of category $j$ is $n_j$, its next probability
+is $(n_j-a_j)/(N-t)$, with $a_j$ observed. Prices and gains may be perfectly
+correlated across units.
+
+A gain-only test supermartingale thus satisfies the same one-step inequality
+in the price-enlarged filtration. More generally, take any gain-only
+e-process valid at all gain stopping times under each pooled null. Independently
+permute the marked identities within each sign and attach the next identity
+from that list whenever the sign occurs. The independent lists and uniform
+sign word generate exactly the marked permutation. Conditional on the lists,
+every marked stopping rule becomes a gain stopping rule. Integrating the
+stopped-expectation bound proves the lifting claim. A predictable choice to
+sample a particular stratum changes the sampling law and requires the
+stratified construction below.
+
+### A single pooled sign test
+
+Write $(a,b,z)$ for observed positive, negative and zero counts and $h=a+b$.
+Given a discordant purchase in urn $(T,K)$, its positive probability is
+$(K-a)/(T-h)$ when $T>h$. Replace that conditional law with the posterior
+predictive from a uniform prior on $[1/2,1]$, leaving the zero probability
+unchanged. A zero has factor one. Summing the predictive probabilities on the
+true null's support bounds the expected next likelihood-ratio factor by one.
+Ordered sign likelihoods can be multiplied by $\binom{h}{a}$ on both sides.
+The resulting alternative and null histogram masses are
 
 $$
-q(R_0-R_1)=D_S+D_P
-=\sum_{x\in S}[e_0(x)-e_1(x)]
-+\sum_{(o,i)\in P}[e_0(o)-e_1(i)].
+Q_+=2\binom{h}{a}\int_{1/2}^1 p^a(1-p)^b\,dp
+=\frac{\sum_{j=0}^{a}\binom{h+1}{j}}{(h+1)2^h},
+\qquad L_0(T,K)=\frac{\binom{K}{a}\binom{T-K}{b}}{\binom{T}{h}} .
 $$
 
-Each term is $-1,0,+1$. A binary prediction disagreement excludes zero;
-in multiclass classification both predictions can be wrong. Each ID belongs to
-at most one unit. Thus a census costs $s+2r$ labels, for $s=|S|,r=|P|$.
-The executor takes a census whenever affordable and approves exactly for a
-positive total, including retention when the difference is empty.
-Pairing affects partial policies and sampling power. The complete sum is
-invariant to matching. A cross-model exchange deploys the candidate class on
-the incoming ID; a shared change deploys it on that same accepted ID.
+The integral identity follows by differentiating the binomial partial sum
+with respect to its cutoff. For the pooled test, maximize $L_0$ over
+$a\le K\le T-b$, $2K\le T$, $h\le T\le N-z$. At fixed $T$ and $h>0$ the
+ratio of adjacent masses reaches its upper mode at
+$\lfloor a(T+1)/h\rfloor$, clipped to the permitted range. Scan compatible
+$T$ with integer comparisons. Approve if the maximum is at most $\alpha Q_+$.
 
-The error guarantee is over the audit randomization conditional on frozen
-inputs and fixed outcomes. The auditor sees only past purchases, the
-unlabeled plan and balance. The sampling device privately holds two uniform
-permutations. Uniformly drawing one integer below $(s+r)!$ supplies independent
-uniform Fisher–Yates digits in both strata and an independent uniform rank
-among the possible stratum interleavings. The within-stratum digits occupy
-the low-order part of the rank. This representation also supplies a uniform
-pooled permutation for a terminal two-price design. A saved
-rank replays that draw. Searching ranks for a favorable audit, exposing
-future indices to the allocation rule, or changing the plan after purchases
-changes the design. No assumption on independent labels or absence of
-covariate shift is needed on this batch. A later batch has its own risk.
+For binary singletons, $T\ge s+h_P$, where $h_P$ is the number of *observed*
+nonzero exchanges. Restricting to these compatible urns pathwise always
+retains the true null. For $s=10,r=1$, three positive singletons and one
+positive exchange rule out $T=10$. The largest null mass falls from $1/42$
+to $1/66$ at $T=11$, crossing the $31/1600$ cutoff. A zero-free sample alone
+does not justify declaring the class domain binary. [Enumeration](../tests/test_predictors.py)
 
-## What a two-price terminal budget actually does
+### Stratified likelihoods and the price of a neutral zero
 
-Pool the frozen units in a single uniform permutation. At each step draw
-the next unit only if the remaining budget is at least two. At termination
-use the ordinary **nonrandomized one-sided** signed hypergeometric p-value
-once. Against $D\le0$, this particular terminal test controls type I error,
-even though its sample size $M$ and observed stratum mix are dependent.
-Conditioning on $M=m$ as though the sample were simple random is invalid.
-The following direct ordering argument supplies the missing justification.
+Within each stratum sample uniformly without replacement. For a fixed
+null composition, predict the next category before seeing it. The ratio of
+predictive to null probability has conditional mean at most one. Multiply
+the factors in the stratum chosen using the observed past. The joint capital
+is a nonnegative test supermartingale for every simple joint null. Taking its
+infimum over $D_S+D_P\le0$ gives a process bounded by the true null's
+supermartingale. Ville's inequality controls the probability of *any*
+crossing at $1/\alpha$. This also holds under uniform pooled interleaving,
+by conditioning on the independent membership order. The infimum need not
+itself be a supermartingale. No level is split between strata.
 
-Fix any null population. Write $T$ for the total number of nonzero gains
-and $K$ for its positive count. Condition on the positions and identities
-of every zero in the pooled permutation and on the within-sign orders of
-the positive and negative identities (hence their costs). By uniform
-permutation symmetry the remaining sequence of signs is uniformly drawn
-from the $T$ signs with $K$ positives. This is a proof device only. The
-audit need not know these latent classes.
+The symmetric Dirichlet predictor gives every observed histogram mass
+$1/\binom{m+k-1}{k-1}$ for $m$ draws and $k$ categories. On a binary path
+its two-category ordered mass is $(m+2)/2$ times the ternary mass. Restricting
+the null support can only strengthen this improvement. The neutral test
+instead uses $Q_+/L_0$ separately in each stratum. In its joint optimization
+a cap $D_S\le d$ gives a monotone likelihood envelope $M_S(d)$, and the
+other cap gives $M_P(-d)$. For $l\le d\le u$ the joint maximum is bounded
+above by $M_S(u)M_P(-l)$. Split or prune intervals until the supremum is
+determined. An actual feasible high-likelihood urn can end a failed look early.
 
-If the budget exceeds the full census cost by at least one, every order
-finishes the census. For a smaller positive budget, every terminal path
-has cost $B-1$ or $B$, even if it ends in a census. Zero budget gives no
-observations. Consider two attainable terminal count pairs $(a,b)$ and
-$(a',b')$ in this conditional experiment. They cannot satisfy *both*
-$a'>a$ and $b'>b$. The larger pair would include one more item in each
-of the two fixed within-sign orders, costing at least two extra labels.
-It must include every previously counted zero: its number of discordant
-draws is strictly larger, and the positions of zeros have been fixed.
-Thus its cost would exceed the smaller terminal cost by at least two.
-
-Order terminal count pairs by increasing $a$ and decreasing $b$. The
-preceding exclusion makes this a total order (ties in either coordinate
-are harmless). For a nonempty set of rejecting paths, its least count
-pair $(a_*,b_*)$ belongs to a rejecting path, with terminal size $m_*$
-and $h_*=a_*+b_*$. This point is fixed **in the conditional experiment
-over all possible paths**. For that path, the true composition is one of
-the nulls in the computed envelope, giving
+The rate-aware predictor uses independent priors for discordance and its
+conditional sign. Take $v\sim\mathrm{Beta}(1,1)$ for discordance and
+$p\sim(3/4)\mathrm U[1/2,1]+(1/4)\mathrm U[0,1]$ for the positive fraction.
+For $m=h+z$, its complete histogram masses are
 
 $$
-\Pr\{\mathrm{HG}(T,K,h_*)\ge a_*\}
-\le p(a_*,b_*;m_*,N)\le\alpha.
+Q_r=\frac{3Q_++1/(h+1)}{4(m+1)},\qquad
+L_r=\frac{\binom K a\binom{T-K} b\binom{N-T}z}{\binom N m}.
 $$
 
-On every rejecting path, at least $a_*$ positives arrive before the
-$(b_*+1)$st negative. Equivalently, the first $h_*$ discordant signs
-contain at least $a_*$ positives (extend the order after stopping if
-needed). Its conditional probability is the left side above. Averaging
-over the conditioning proves the bound. At a nontrivial level $a_*=0$
-cannot reject under a true null. The same argument applies to the
-nonrandomized shifted upper-tail envelope under its stated integer null.
+The uniform beta-binomial histogram mass for $h$ of $m$ is $1/(m+1)$.
+Omit that factor for binary singletons, whose discordance is deterministic.
+Learning both rates can still cost two factors when $h$ grows with $m$.
+The old ternary Dirichlet assigns mass $(h+1)/\binom{m+2}{2}$ to the
+discordance count. Which prior pays less depends on the observed density.
+The guarded sign mass is at least $1/[4(h+1)]$ and at least $3Q_+/4$.
+On $h$ negative signs the half prior assigns $2^{-h}/(h+1)$ to the
+observed histogram, a factor $2^{-h}$ below the full uniform sign prior. The mixture weights were chosen in the exploratory analysis.
 
-The two-price terminal rule and single inspection matter. The proof
-does not authorize stopping at earlier favorable p-values or accepting
-the next item selectively after seeing its price. Deciding at time $t$
-by reading the price of item $t+1$ need not be a stopping time in the
-observed-prefix filtration. It neither justifies an optional-stopping
-argument nor, by itself, proves that a particular procedure inflates
-size. A simultaneous time-uniform bound for a fixed target, if already
-proved for the pooled design, still bounds its crossing at any displayed
-index by set inclusion. Conditioning on future prices changes the law
-and requires its own argument. For example, let the next of two uniformly
-ordered units be cheap with gain $+1$ or expensive with gain $-1$. The
-one-step capital starting at one and ending at two or zero is fair. With
-one label left, retrospectively reporting the post-draw capital only on
-the cheap outcome, and the initial capital otherwise, has expectation
-$3/2$. This directly exhibits the failure of the stopped-expectation argument.
+For either full-histogram predictor, at fixed gain $d$ let $k$ be the negative
+count and $w=N-2k-d$ the zero count. The null numerator is
+$\binom{k}{b}\binom{k+d}{a}\binom{w}{z}$. Its adjacent ratio on positive
+support is
 
-For a counterexample with a different fixed-look test, take one cheap negative
-and three expensive units with signs $+,+,-$, and budget five. At a fixed
-$m$ use the exact randomized upper tail $P(X>a)+U P(X=a)$ with independent
-uniform $U$ and $X$ hypergeometric for two positives among four units.
-It is uniform at each fixed size on this balanced null. Two expensive positives
-first have probability $1/6$ and conditional rejection probability $3/10$
-at level $1/20$. The cheap unit among the first two with both other observations
-positive among the first three has probability $1/6$ and rejects with
-probability $1/10$. Other paths do not reject. Terminal size is thus
-$1/15>1/20$. This does not contradict the nonrandomized terminal result;
-a randomized boundary can reject without its ordinary upper tail being below
-the threshold. [Randomized counterexample](../tests/test_certificates.py) ·
-[Enumeration of ordinary terminal tails](../tests/test_pooled.py)
+$$
+\frac{k+1}{k+1-b}\frac{k+d+1}{k+d+1-a}
+\frac{(w-z)(w-z-1)}{w(w-1)} .
+$$
 
-## Joint certificate for a frozen change
+Each factor is nonincreasing with $k$. Binary-search the mode with integer
+cross-products, enforcing binary parity where applicable. Scan singleton
+gains against cumulative exchange maxima up to $-d$. The two profiles need
+$O((s+r+1)\log(2+\max(s,r)))$ integer comparisons and mass evaluations
+per look, with additional bit costs. Ordered-path tests enumerate complete
+urns independently of these reductions.
 
-Generate independent uniform random permutations **within** strata. Select an
-affordable stratum using the observed history, then reveal its next unit.
-Suppose its population vector $v$ gives counts of the possible gain categories,
-and $n$ gives the observed counts. Under this simple null the next gain has
-probabilities $p_j=(v_j-n_j)/(N-m)$. Use the predictive alternative
-$u_j=(1+n_j)/(k+m)$ for $k$ possible categories. Multiply by $u_j/p_j$ for
-the observed category in the selected stratum. Conditional on the history and
-the chosen stratum the expected factor is
-$\sum_{j:p_j>0}u_j\le 1$. Paths inconsistent with a null can discard it.
-The product across strata thus starts at one and is a nonnegative test
-supermartingale under that particular null. Predictable interleaving changes
-neither this conditional calculation nor the cost accounting.
+Let $E_j=\inf_\theta M^j_t(\theta)$ be the neutral or rate-aware capital.
+The equal mixture $(E_0+E_r)/2$ is dominated under each true null by the
+corresponding half-mixture of test supermartingales. It retains optional
+stopping and gives at least $\max(E_0,E_r)/2$ at each look. That guarantee
+is on capital. Approval at a fixed threshold can still be missed. Mixing
+*before* minimizing also works and is pointwise at least as large, since
+$\inf(f+g)\ge\inf f+\inf g$. It requires minimizing a sum of ratios at a
+shared nuisance composition. The implementation mixes after minimization
+to keep two exact, separable searches.
 
-Let $E_t$ be the **infimum** of these products over null population pairs
-with total gain at most zero, taking an empty infimum as infinity. For every
-true null, $E_t$ is pointwise bounded by its corresponding supermartingale.
-Ville's inequality then gives $P(\exists t:E_t\ge 1/\alpha)\le\alpha$,
-including every budget-feasible stopping time. This domination establishes an
-e-process; it does not require the infimum itself to be a supermartingale.
-There is no division of alpha between strata. Binary shared disagreements use
-$k=2$ and include only feasible two-category populations. There is a pointwise tightening for the specific
-predictive law used here. On a singleton path of length $m_S$ without zeros,
-the two-category **ordered** predictive likelihood is $(m_S+2)/2$ times the
-three-category likelihood. Restricting the null to zero-free singleton
-populations can only decrease the maximized ordered null likelihood. Thus the
-binary evidence is at least $(m_S+2)/2$ times the ternary evidence on the
-same path (with an impossible null certified directly). With identical draws
-and looks it passes no later when the ternary version passes. This relies on
-the binary domain having been fixed before observing any labels. Model-comparison audits implement a
-stratified union-of-intersections construction already studied in sequential
-inference. The particular integer profile below follows from the specified
-predictive probabilities. [Spertus, Sridhar and Stark, abstract, v5](https://arxiv.org/abs/2409.06680v5)
+### Sharp conditional tails and scheduled looks
 
-### Exact profile
+After a singleton census with known gain $c$, the pair null is $D_P\le d=-c$.
+For a target of at least $\delta$ fewer errors set $d=\delta-1-c$. At a
+fixed look of $m$ among $n$ pairs, condition on $h=a+b$ nonzeros. At fixed
+discordance total $t$ and positive count $k$, $a\sim\mathrm{HG}(t,k,h)$.
+Maximize the upper tail over $t$ from $\max(h,-d)$ to $n-m+h$ and
+$k=\min(t,\lfloor(t+d)/2\rfloor)$ by monotonicity in successes. At every true
+null this envelope dominates the true conditional p-value. The empty null
+has p-value zero.
 
-For each stratum the likelihood ratio on the ordered draws equals the ratio
-on their histogram by exchangeability. Its numerator on histograms is
-$1/\binom{m+k-1}{k-1}$ (multiply the predictive probabilities, then multiply
-by the multinomial coefficient). Its denominator is
-$\prod_j\binom{v_j}{n_j}/\binom Nm$. Maximize the product of denominators
-subject to the joint null, with all observations feasible. At a fixed gain
-$d$, write $(v_-,v_+,v_0)=(h,h+d,N-2h-d)$. The feasible interval is
-$\max(n_-,n_+-d)\le h\le\lfloor (N-d-n_0)/2\rfloor$. Each binomial
-factor as a function of its upper argument is log-concave on positive
-support: $\binom{u+1}{a}/\binom ua=(u+1)/(u+1-a)$ decreases in $u$.
-Its log-concavity persists on an arithmetic progression and under reversal.
-The product is log-concave in $h$. Compare adjacent integer masses in a
-binary search to find a maximum, including plateaus. For binary observations
-the only allowed $h$ makes $v_0=0$ and has the required parity.
-
-Profile every feasible integer gain once per stratum. Scan $d_S$ downwards,
-maintaining the maximum paired profile over $d_P\le-d_S$ as this set grows.
-This gives exactly the joint maximum in linear time *after* profiling, with no
-endpoint assumption on the outer gain. A single look costs
-$O((s+r+1)\log(2+\max(s,r)))$ combinatorial mass evaluations and $O(s+r+1)$
-profile entries. Large-integer bit costs and repeated looks are additional.
-The implementation uses exact integer binomials and rational thresholds;
-large-cohort throughput remains an empirical question.
-
-## General bounded losses
-
-For asymmetric losses with gains normalized to $[-1,1]$, freeze the loss,
-normalization and policies before any queries. Equal loss on an observation
-may cancel exactly; a prediction agreement alone cancels only when it entails
-equal loss. The signed-category likelihood applies specifically to signed unit
-gains. For general rational gains, consider a stratum of size $N$ with null
-total at most $T$. After $t<N$ draws with sum $h$, the remaining conditional
-mean is at most $b=\min(1,(T-h)/(N-t))$. A compatible null has $b\ge-1$.
-The nonnegative factor $1+(Z-b)/4$ has conditional expectation at most one.
-Discard an upper bound when $h-(N-t)>T$, since its population is impossible.
-
-For joint inference, cover $[-s,s]$ by finitely many preselected closed
-intervals $[l,u]$. On each interval use the product of the two betting
-capitals for upper bounds $D_S\le u$ and $D_P\le-l$. Every true null lies
-in one of these rectangles. Their minimum therefore obeys the same crossing
-bound. Checking only grid **points** would miss intermediate nulls. Wider
-rectangles can reduce power. At a census take the exact sum. The code uses
-equal-width rectangles. The optional predictable stake and its constraints
-are described with the [directional test](theory-directional.md). This gives an explicit finite computation even for continuous
-null parameter ranges. The bounded finite-population confidence-sequence
-literature supplies alternative betting and concentration constructions.
-[Waudby-Smith and Ramdas, NeurIPS 2020](https://proceedings.neurips.cc/paper/2020/hash/e96c7de8f6390b1e6c71556e4e0a4959-Abstract.html)
-
-
-## A sharp fixed-look test after a stratum census
-
-Suppose the singletons have been fully labeled with observed gain $c$.
-For a strict improvement the pair null is $D_P\le d=-c$. To certify at
-least $\delta$ integer errors avoided, use $d=\delta-1-c$. Condition on
-the initial census and the remaining frozen design. Among $m$ uniform
-pair draws from $n$ pairs, let $a,b$ be the observed positive and negative
-counts, $h=a+b$. Fix the unknown pair-population discordance $t$ and positive
-count $k$. Given $h$, the positive count has the hypergeometric law
-$\mathrm{HG}(t,k,h)$. Feasible discordance totals range from $h$ to
-$n-m+h$, and the composite null imposes $2k-t\le d$.
-
-For any fixed $t$, upgrading one failure to a success can only increase
-the upper tail. Thus use $k=\min(t,\lfloor(t+d)/2\rfloor)$ and omit totals
-with $k<0$. The maximum of the resulting tails is the *sharp envelope of
-these conditional upper tails*. At the true null composition it dominates
-a superuniform p-value, conditionally on every attainable $h$. This does
-not assert optimality over all tests. An empty feasible null gives zero.
-A census gives exactly zero or one.
-
-**At most two tail evaluations suffice, but the v1 endpoint does not
-generalize.** With $n=10,m=h=a=6,d=4$, the boundary totals $6,8,10$
-have tails $0,1/28,1/30$. The interior total 8 maximizes the null tail.
-Using only 10 would give conditional size $1/28>1/30$ at level $1/30$
-when $t=8,k=6$ and $h=6$.
-
-Here is the reduction used by the implementation. Write $F(t)$ for the
-tail at the maximizing $k$. Set $l=\max(h,-d)$, $u=n-m+h$.
-Handle the empty domain first. For $a=0$ or $h\le d$ the sharp envelope
-is one. Otherwise the cap $k\le t$ is inactive. On the parity class with
-$t+d$ odd, the population has one more failure than at the preceding
-total, or one fewer success than at the following total. Coupling by random
-priorities shows that either feasible neighbor dominates. If the only
-feasible total has this parity, use it directly.
-
-On the remaining parity class let $k=(t+d)/2$, $L=t-k$. Passing from
-$t$ to $t+2$ adds one success and one failure. Adding a success increases
-the tail only when an old sample with $a-1$ successes has a failure
-replaced, with probability $(h-a+1)/(t+1)$ given its count. Adding a
-failure next decreases it only when the intermediate sample with $a$
-successes has a success replaced, with probability $a/(t+2)$. Taking
-their difference and canceling binomial coefficients gives
+At most two tails need evaluation. When $a=0$ or $h\le d$ a nonempty
+envelope is one. Otherwise $k\le t$ is inactive. When $t+d$ is odd, either
+adjacent even-parity choice dominates if feasible, by adding a success or
+removing a failure. Evaluate an isolated odd total directly. On the other
+parity let $F(t)$ be the maximizing tail and $L=t-k$. From $t$ to $t+2$,
+first add one success, then one failure. Only an old sample with $a-1$
+successes can cross up on the first insertion, with probability
+$(h-a+1)/(t+1)$. Only an intermediate sample with $a$ successes can cross
+down on the second insertion, with probability $a/(t+2)$. Subtracting and
+cancelling the binomial masses gives
 
 $$
 F(t+2)-F(t)=
-\frac{\binom{k}{a-1}\binom{L}{h-a}}
- {2(t+1)(t+2)\binom{t}{h}}
-\big[(t+2)(2a-h-1-2d)+d(h+1)\big].
+\frac{\binom{k}{a-1}\binom{L}{h-a}}{2(t+1)(t+2)\binom{t}{h}}
+[(t+2)(2a-h-1-2d)+d(h+1)] .
 $$
 
-Binomial coefficients outside support are zero. This identity consequently
-covers plateaus at the support boundaries. If the affine bracket has
-nonnegative slope, its sign can only change from negative to positive, so
-one of the two feasible parity endpoints maximizes the tail. If its slope
-is negative, take the first parity-compatible total with nonpositive
-bracket, clipped to the endpoints. When the bracket is zero both adjacent
-totals tie. All rounding, sums of counts and final comparisons can be done
-with integers or rational numbers. The number of tails is bounded; summing
-one tail still costs up to $O(h)$ integer mass terms. At $d=0,a>b$ the
-bracket is nonnegative and the largest even feasible total recovers the
-original endpoint result, including its possible ties.
+Off-support masses are zero. For nonnegative slope of the bracket the
+maximum is at an endpoint. For negative slope take the first feasible
+parity point with nonpositive bracket, clipped to the endpoints. At $d=0$,
+$a>b$, the largest even feasible total suffices when present. At
+$n=10,m=h=a=6,d=4$, totals 6, 8 and 10 give $0,1/28,1/30$. The interior
+maximum matters for validity. [Exhaustive tail checks](../tests/test_tails.py)
 
-For homogeneous unit cost $w$, freeze the distinct doubling looks
-$8,16,\ldots$ below $M=\min(n,\lfloor B/w\rfloor)$, then include $M$
-itself if positive. With $J$ looks, testing each at $\alpha/J$ controls
-the probability of any false adoption by the union bound; a census can
-instead decide by its known total directly. An empty schedule makes no
-statistical decision. This correction is across *times* in the fixed-look
-baseline, separate from the composite-null construction across strata.
+**Why the ordinary pooled terminal tail works.** With prices one and two,
+a non-census endpoint spends $B-1$ or $B$. Condition on the positions and
+identities of every zero, and on the within-sign identity orders. The
+remaining $T$ signs form a uniform sign sequence. No two attainable terminal
+pairs $(a,b)$ can have *both* coordinates strictly larger in the second
+pair. It would have purchased at least two more labels from the fixed sign
+lists and included all zeros encountered before the earlier pair, exceeding
+the one-label range. Order terminal pairs by increasing $a$ and decreasing
+$b$. Among rejecting paths let $(a_*,b_*)$ be the least pair in this order.
+Every rejecting path has reached $a_*$ positives before the $(b_*+1)$st
+negative. Its probability is bounded by the probability of at least $a_*$
+positives in the first $a_*+b_*$ discordances. That hypergeometric tail for
+the true urn is at most the computed envelope on the path attaining the
+least pair, hence at most $\alpha$. Average over the conditioning. This
+argument covers the single nonrandomized endpoint. It does not condition on
+the random completed sample size as if it were a uniform fixed-size sample.
 
+For one cheap negative and three expensive signs $(+,+,-)$ at $B=5$,
+randomizing the tail at its boundary gives size $1/15$ at level $1/20$.
+In two disjoint events of probability $1/6$ each, rejection probabilities
+are $3/10$ and $1/10$. All other paths retain. Likewise, peeking at the next
+price can invalidate stopped expectations. With one cheap positive and one
+expensive negative, a fair one-draw capital pays two or zero. Reporting
+two only on a cheap first draw and the initial one otherwise has expectation
+$3/2$. [Terminal enumeration](../tests/test_pooled.py) · [Randomized boundary](../tests/test_certificates.py)
 
-## Allocation under heterogeneous prices
+For $J$ prespecified scheduled looks, use $\alpha/J$ at each. Pair doubling
+starts at eight after a singleton census. Pooled doubling starts at label
+budget 16, with the no-peeking rule at every checkpoint. The scheduled
+method includes the last affordable pair count when $s\le B$, and uses a
+single pooled endpoint when $s>B$. Actual designs and tied endpoints
+are specified in the [frozen protocol](protocol.md).
 
-For fixed stratum sample counts $m_h>0$, simple random sampling within each
-stratum gives an unbiased total estimator $\sum_h N_h\bar Z_h$. Let
-$V_h$ be the finite-population variance with denominator $N_h-1$
-(zero for singletons). Independence of permutations gives variance
+**Fixed independent stratum purchases.** For prespecified proportional counts
+let $p_S(d),p_P(-d)$ be the marginal shifted tails. Under each null rectangle
+these are independent superuniform p-values. Put $t=\alpha/4$ and
+$u=t+\sqrt{\alpha-2t+t^2}$. Reject if $\min p_h\le t$ or $\max p_h\le u$.
+The lower rejection set has area $2t-t^2+(u-t)^2=\alpha$ for independent
+uniforms, an upper bound for superuniforms by quantile coupling. Require
+rejection for every split $|d|\le\min(s,r)$, covering every joint null.
+If either stratum is censused, use its exact offset at the full level.
+The interval where both p-values exceed $t$ is found by monotonicity and
+binary search. Check its two endpoints against $u$ by squaring exactly.
+For $s=12,r=2,B=10$ the fixed and pooled powers are $1/15,5/143$ with
+eight singleton and zero pair positives, and $0,21/572$ with six and two,
+respectively. All units here have nonzero sign. [Exact comparison](../tests/test_design.py)
 
-$$
-\sum_h N_h^2 V_h(1/m_h-1/N_h).
-$$
+### Power, allocation and partial actions
 
-At a continuous interior optimum under $\sum_h c_hm_h=B$,
-differentiation yields $m_h\propto N_h\sqrt{V_h/c_h}$, with exhausted strata
-capped and the balance reallocated. For one more observation at fixed counts,
-the variance decrease per label is $N_h^2V_h/[c_h m_h(m_h+1)]$.
-This is an oracle criterion for estimating a total. It neither proves minimum
-expected cost of a test nor preserves unbiasedness of a stopped sample mean.
+For the 16-pair example, compare the simple zero-free null with eight
+positives to the alternative with ten at horizon eight. The likelihood
+ratio increases with terminal positive count $a$. Randomizing at six
+positives after rejecting larger counts yields maximum power $699/2912$
+at size $1/20$ for these two simple populations. Requiring adoption after
+$k$ initial positives spends null probability $\binom8k/\binom{16}k$.
+At each terminal $a$ subtract the already-rejected fraction
+$\binom ak/\binom8k$ and spend the rest on the largest likelihood ratios.
+The maxima at $k=5,4$ are $7353/32032,5757/32032$. At $k=3$ the required
+null event already costs $1/10$. These are upper bounds for any procedure
+also valid for the full composite null.
 
-The implemented predictable allocation uses one artificial positive and one
-negative sign in estimating the variance (these never enter the evidence).
-For $m$ purchases with sign sum $g$ and squared-sign sum $a$, it estimates
-variance by $(a+2)/(m+2)-(g/(m+2))^2$. Rank the affordable, nonexhausted
-strata by $N_h^2$ times this variance divided by $c_h(m+1)(m+2)$, choosing
-the singletons at ties. The regularization also defines the first draw.
-For a specified alternative and point null the expected log likelihood-ratio
-increment is instead a conditional KL divergence: summing
-$p(z)\log[p(z)/p_0(z)]$ over the next outcomes and dividing by $c_h$
-gives an oracle **one-step** information criterion. A composite null can
-change its least favorable composition after each purchase. Neither local
-criterion gives universal optimal power. The scheduled comparator spends on the singleton census first when affordable.
-Otherwise it uses the pooled two-price terminal design proved above.
+For stratum size $N_h$, price $c_h$, finite-population variance $V_h$ and
+fixed count $m_h>0$, the unbiased total estimate has variance
+$\sum_h N_h^2V_h(1/m_h-1/N_h)$. Its one-draw variance reduction per label
+is $N_h^2V_h/[c_hm_h(m_h+1)]$. The variance allocator regularizes with
+one positive and one negative sign and ranks strata using denominators
+$c_h(m_h+1)(m_h+2)$. These observations never enter the evidence.
 
-## Decisions, looks and prefix selection
+The information allocator estimates the remaining mean $\mu_h$ and variance
+$v_h$ with two positive and one negative pseudo-observation. Let $R_h=N_h-m_h$,
+$g_h$ be observed gain, $G=\sum_h(g_h+R_h\mu_h)$. Use variance allocation
+when $G\le0$. Otherwise project the estimated means onto a feasible null by
+minimizing $\sum_h(m_h+1)d_h^2/(2v_h)$ subject to $\sum_hR_hd_h=G$ and
+$0\le d_h\le1+\mu_h$. The interior solution scales as $R_h v_h/(m_h+1)$.
+Clip saturated coordinates and redistribute. An impossible null saturates
+all remaining coordinates. Set $\gamma=\min(1/4,d_h/[2(v_h+d_h^2)])$.
+The score $[\gamma d_h-\gamma^2(v_h+d_h^2)]/c_h$ bounds expected one-step
+log growth under the estimated alternative against that fitted mean.
+This follows from $\log(1+x)\ge x-x^2$ on $[-1/2,1/2]$.
 
-1. **Whole switch.** Freeze the complete challenger and adopt only with evidence
-   against $D_S+D_P\le0$, or after an improving census. A scheduled test and
-   a time-uniform test can target the same action.
-2. **One fixed prefix.** Freeze both the unit order and a prefix before buying
-   labels. Purchase every unit in that prefix and deploy its specified changes
-   exactly when their sum is positive. This is a deterministic decision after
-   the census with zero probability of adopting a nonimproving prefix.
-3. **Best completed prefix.** After complete purchases in a frozen order, the
-   sum for every completed prefix is known exactly. Include the zero prefix,
-   and take the earliest maximum. The returned hybrid was chosen using
-   deployment labels; its exact gain applies only to those changes on this
-   batch. Shared predictions and entire exchange pairs are the atomic changes,
-   so acceptance count is preserved even for a hybrid.
-4. **Selection among partially observed prefixes.** Freeze a family of $J$
-   prefixes before acquiring labels. Reuse the observations from the whole
-   policy's randomized audit. In each stratum the relative order on a fixed
-   subset is a uniform permutation independent of the membership pattern and
-   the relative order of its complement. Condition on those ancillary orders
-   and patterns, leaving the within-prefix permutations random. Predictable
-   interleaving and termination therefore preserve the prefix e-process bound.
-   Test each prefix at $\alpha/J$; the union bound controls **any** false
-   certification across the family, even when prefixes overlap. Every fully
-   observed prefix can be decided exactly. The caller may choose among the
-   certified prefixes. If the full switch is also eligible, include it in
-   that family or allocate it a share of the total error budget. The projected
-   sign test depends only on counts. Deterministically revealing a preferred
-   prefix and treating its initial segment as a random sample would change its
-   null distribution.
+For a known alternative histogram and a fixed certificate, the actual
+finite-horizon optimum follows Bellman's recursion. At state $x$, assign
+value one after approval, zero on exhausted nonapproval. Otherwise maximize
+$\sum_z (N_{hz}-n_{hz})V(x+e_{hz})/(N_h-m_h)$ over affordable strata.
+Backward induction optimizes over predictable allocations for *that*
+alternative. At $s=r=8$, budget 10, strata with seven and five positives,
+the information rule attains the oracle power $15/112$ when the cheaper
+stratum is stronger. Reversing the strata gives $3/224$ against the oracle's
+$25/224$. Pseudocounts, projection and ties affect purchases only.
+[Finite-horizon calculation](../experiments/allocation_oracle.py)
 
-The scheduled comparator decides immediately after the singleton census if
-$[c-r,c+r]$ already fixes the sign decision. Otherwise it includes the last
-affordable look. It spends its
-level only across predeclared times; the joint method pays for flexibility
-through its predictive likelihood and composite-null profile. A time-uniform
-claim alone gives no ranking of power. For a concrete comparison take 16
-pairs, no singletons, 16 labels and $\alpha=1/20$. The schedule has one look
-at eight pairs. If all gains are positive the joint test first passes after
-seven pairs, saving two labels with the same decision. With ten positive and
-six negative pairs, enumeration of the first eight signs gives approval
-probabilities $3/286$ (joint) and $17/286$ (scheduled). A method can save
-labels on a strong alternative yet lose fixed-budget power on a weaker one.
-With mixed prices, the two procedures can additionally spend on different
-strata. Report that design effect separately from the effect of checking
-more often. [Exact enumeration](../tests/test_power.py)
+For a family of $J$ frozen prefixes, project the randomized purchases onto
+each prefix. Within a stratum its relative member order is uniform and
+independent of the membership pattern and complement order. Conditioning on
+the latter permits the same predictable allocation and optional stopping
+argument for that prefix. A level $\alpha/J$ for each incomplete member
+controls any false adoption across the family. Every completed member
+has a known sum. An additional eligible full switch must also be covered.
+A deterministic prefix census alone supplies no random sample of the unseen
+suffix. [Familywise checks](../tests/test_prefix.py)
 
-## Prior work and scope
+**Bounded losses.** For frozen rational gains in $[-1,1]$, a stratum null
+with total at most $T$ bounds the next mean by $b=\min(1,(T-g)/(N-m))$.
+A compatible null has $b\ge-1$. The factor $1+\lambda(Z-b)$ is nonnegative
+with conditional expectation at most one for predictable $0\le\lambda\le1/2$.
+Use $1/4$ or the clipped ratio $(1+\sum_{i<t}x_i)/(4+\sum_{i<t}x_i^2)$
+of past residuals $x_i=Z_i-b_i$. Cover $[-s,s]$ by finitely many intervals
+$[l,u]$, combine capitals for upper totals $(u,-l)$ and take the minimum.
+An incompatible rectangle drops out by support. At a census decide exactly.
+This standalone calculation is available in [bounded.py](../src/knowwhen/bounded.py).
 
-Waudby-Smith and Ramdas give time-uniform inference under sampling without
-replacement, including prior-to-posterior ratios and bounded means.
-Spertus and Stark use products of stratum test supermartingales and a
-union of intersection nulls in stratified audits. These are direct precedents
-for the joint construction. Learn then Test frames selection among candidates
-as multiple testing in a different risk-control setting. The derivations here
-specialize finite-population inference to frozen policy differences, unequal
-label prices and explicit deployment actions. The shifted-tail reduction is
-proved here; no priority claim follows from this source check.
-[Finite-population confidence sequences](https://proceedings.neurips.cc/paper/2020/hash/e96c7de8f6390b1e6c71556e4e0a4959-Abstract.html) ·
-[Stratified union-intersection tests](https://link.springer.com/chapter/10.1007/978-3-031-15911-4_7) ·
-[Learn then Test](https://arxiv.org/abs/2110.01052)
-
-
-## Choosing the next purchase for power
-
-The [directional sign test](theory-directional.md) gives the new betting law,
-its finite-population reference and exact limits on eight-pair power. The
-[design comparison](theory-design.md) specifies the information allocation,
-pooled terminal baseline and fixed-stratum test. Both allocations can be
-benchmarked against an exact finite-horizon power ceiling.
-
-Fix an alternative histogram in each stratum, budget and certificate. At an
-observed histogram state $x$, set $V(x)=1$ if the certificate has crossed and
-$V(x)=0$ if it has not crossed and no purchase is affordable. At other states,
-
-$$
-V(x)=\max_{h:c_h\le B_{\rm left},n_h<N_h}
-\sum_z \frac{N_{hz}-n_{hz}}{N_h-n_h}V(x+e_{hz}).
-$$
-
-The optimal continuation can be chosen separately for each observed successor.
-Backward induction therefore proves optimality among all predictable stratum
-allocations for **this** certificate, horizon and alternative. Randomizing
-between choices cannot improve their maximum. For a specified rule, replace
-the maximum with its chosen stratum to obtain exact power. The value function
-uses the true composition to design an oracle and gives an attainable upper
-bound for that alternative. A deployment allocator has no access to this
-composition. Storage grows with the product of the feasible histogram-state
-counts. These small calculations motivate the field comparison.
-
-Both strata below have eight units. The first two rows use seven positives
-and one negative in S, five positives and three negatives in P. The last two
-interchange these compositions. There are no zeros and the declared domain
-permits zero. The level is 1/20. Entries are exact approval probabilities for
-the directional test, integrating over every possible draw.
-
-| Stronger stratum | Budget | S first | Proportional | Variance | Information | Oracle |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| S | 10 | 0 | 25/224 | 5/56 | 15/112 | 15/112 |
-| S | 14 | 5/7 | 67/224 | 19/56 | 75/224 | 5/7 |
-| P | 10 | 0 | 25/224 | 5/112 | 3/224 | 25/224 |
-| P | 14 | 0 | 13/32 | 23/112 | 23/64 | 25/56 |
-
-At budget ten the information rule attains the oracle on the shared-led
-alternative. Interchanging the two compositions leaves it with 3/224 against
-an available 25/224. At budget fourteen census proximity changes the optimal
-continuation. A one-step expected-growth criterion and a terminal crossing
-objective can prefer different purchases even on the same observed history.
-The executable also includes zero-rich cases.
-[Exact allocation calculation](../experiments/allocation_oracle.py)
-
-## Exploratory extensions
-
-### A pooled sign process can stop on the price history
-
-Freeze the complete finite population of marked units $(c_u,Z_u)$. Draw one uniform permutation independently of their values. Let $N=s+r$ and let $C_t$ be the price of its first $t$ units. The auditor chooses whether to buy before seeing the next unit. For $0\le t<N$, $\{\tau\le t\}=\{B-C_t<2\}$, with $\tau$ truncated at exhaustion. This includes $\tau=0$ when $B<2$. Conditional on any purchased history, the next unit is uniform over the remaining units. For a fixed null urn with original sign counts $n_j$, its next-sign probability is $(n_j-a_j)/(N-t)$, where $a_j$ counts signs already seen. This formula also holds if the history includes prices or purchased IDs. It does not require sign and price to be independent in the population. A seed used to implement a uniform draw must be drawn independently of the batch and treated as unrevealed future randomness for this filtration.
-
-Consequently a sign likelihood-ratio test supermartingale retains its one-step bound in the marked filtration. There is also a lifting argument for an arbitrary gain-only e-process valid at every gain stopping time. Independently of the random sign word, permute each sign's fixed list of marks. Attach the next unused mark of that sign at each draw. This generates the correct uniform marked permutation. Conditional on the independent lists, every marked stopping time is a gain stopping time. Integrating the original expectation bound proves validity for the larger filtration under each fixed marked null. This statement concerns a marginal gain process on a **uniform pooled** permutation. Applying it after a variance-based or sign-dependent choice of stratum changes the sampling law. A fixed-horizon p-value still needs its own endpoint proof.
-
-For $T$ nonzero units, $K$ positives and observed counts $(a,b,z)$, set $h=a+b$. The neutral sign process has histogram numerator $Q_+=2\binom{h}{a}\int_{1/2}^1p^a(1-p)^b dp$ and denominator $L_s=\binom{K}{a}\binom{T-K}{b}/\binom{T}{h}$. Search over the single cap $2K\le T$. The admissible interval is normally $h\le T\le N-z$. Binary singletons sharpen the lower end to $s+h_P$, because every one of the $s$ singletons and each observed nonzero pair must be discordant. This is a pathwise compatibility restriction: the true marked urn remains at every time. It does not involve fitting a new null to the sample. At $s=10,r=1$, after three positive singles and one positive exchange, the null maximum falls from $1/42$ at $T=10$ to $1/66$ at $T=11$. The level-$1/20$ cutoff is $31/1600$, so the sharper support changes the decision. This version bypasses two independent sign priors and an unknown cross-stratum gain split. Pooling can also discard useful heterogeneity.
-
-### What a neutral zero bet permits
-
-In one urn the null sign fraction is bounded by $1/2$ for every discordant total $T>0$. Conditioning on signs removes direct evidence about $T$ even here: zeros still restrict support, finite-population depletion matters, and a predictor using their rate can win. Across strata the bound $2K_S-T_S+2K_P-T_P\le0$ couples *absolute* discordant counts. Observing many zeros in one stratum only enforces $T\le N-z$ in a neutral sign bet. An urn with almost all remaining units discordant can therefore counterbalance the other stratum without paying for the implausible frequency of zeros. Its observed signs still carry their full conditional likelihood.
-
-For one nonbinary stratum put independent priors $v\sim\mathrm{Beta}(1,1)$ on the discordance rate and $p\sim(3/4)\mathrm U[1/2,1]+(1/4)\mathrm U[0,1]$ on its conditional positive rate. At $m=h+z$ purchases the numerator and denominator for the histogram are
-$$Q_r=\frac{3Q_++1/(h+1)}{4(m+1)},\qquad
-L_r=\frac{\binom{K}{a}\binom{T-K}{b}\binom{N-T}{z}}{\binom{N}{m}}.$$
-Indeed the uniform beta-binomial histogram masses are $1/(m+1)$ for discordance and $1/(h+1)$ for signs. For binary singles the indicator is deterministic, so omit $1/(m+1)$ and fix $T=N$. The indicator penalty alone is linear; learning both rates still costs two factors when $h$ grows with $m$. For example the old symmetric ternary Dirichlet indicator has mass $(h+1)/\binom{m+2}{2}$, so changing its prior to uniform gains at sparse $h$ and can lose for dense $h$. The guarded sign numerator is at least $1/[4(h+1)]$ over **every** sign histogram and at least $3Q_+/4$. A purely favorable prior can instead be exponentially small on an unfavorable layer. The rational weights are an exploratory choice.
-
-For each simple joint null multiply the per-stratum ordered-path predictive likelihood ratios. On the true-null support each next-step expected factor is at most one. Predictable stratum choice and optional stopping therefore retain finite-sample validity. For the full model all three outcomes pay or earn evidence, and no supported but implausible zero frequency gets a free pass. For each component $j$ write $E_j=\inf_\theta L^j_t(\theta)$ for the infimal capital, with an impossible simple null assigned infinite capital. The robust method uses $(E_{\mathrm{neutral}}+E_{\mathrm{rate}})/2$. Under any true null its entire path is dominated by the half-mixture of the corresponding two nonnegative test supermartingales. It thus controls crossings at the full level. It is at least $E_j/2$ for either component at each time. This is a factor-two *capital* guarantee, not a factor-two power guarantee. Mixing before the infimum also works and weakly dominates the chosen mixture because the infimum is superadditive. It would require minimizing a sum of two ratios at the same nuisance composition. Mixing after the infimum reuses two exact separate optimizations. Per-stratum guarding and mixing whole tests are distinct operations.
-
-For the neutral denominator at fixed $T$, the upper sign mode is $\lfloor a(T+1)/h\rfloor$ for $h>0$, clipped to the allowed range of $K$. Scan $T$ in the cap. For a gain split $d$, both the maximum under $D_S\le d$ and that under $D_P\le-d$ are monotone in their own caps. For $l\le d\le u$, their product is bounded by the product of the envelope at $u$ on $S$ and at $-l$ on $P$. These bounds prune intervals without approximation, and a single feasible witness can preclude crossing at a look.
-
-The full joint denominator is identical for symmetric and rate-aware predictors. At exact gain $d$, write the negative population count as $k$, and its zero count as $w=N-2k-d$. Maximize $\binom{k}{b}\binom{k+d}{a}\binom{w}{z}$ on the compatible integer interval. Its adjacent ratio is
-$$\frac{k+1}{k+1-b}\frac{k+d+1}{k+d+1-a}
-\frac{(w-z)(w-z-1)}{w(w-1)}.$$
-Each factor is nonincreasing as $k$ increases on the positive support. Binary search locates a mode by cross-multiplication. Scan exact singleton gains against cumulative maxima for exchange gains $\le-d$. All thresholds include equality; the global search uses integers or rational numbers. Independent tests integrate the sign predictor by polynomial expansion, enumerate all compatible complete urns, and multiply next-draw probabilities one purchase at a time. They test attainable threshold equalities and optional crossings with opposing signs and prices.
-
-**One matched diagnostic.** On the second registered rank of A4-1 MLP to HG at $B=128$ the frozen variance allocation ended at $(+,-,0)=(34,6,28)$ for $S$ and $(7,4,19)$ for $P$, with $(s,r)=(178,118)$. Enumerating complete joint nulls, the neutral maximizer had $(T,K)=(40,34),(98,35)$, yielding gains $+28,-28$. It assigned zero gain to all remaining singletons and just one of the remaining 88 exchanges. The full-histogram maximizer had $(101,65),(57,14)$, yielding $+29,-29$. Holding every purchase fixed, the neutral and full rate likelihoods with the pure positive sign prior gave capitals $0.18333$ and $708.73929$. With guarded signs those same capitals were $0.14519$ and $561.26880$. On rank three both full and neutral guarded capitals were below $0.07$. These endpoint diagnostics explain a mechanism on a revealed batch; operational approvals use the first crossing.
+Waudby-Smith and Ramdas develop finite-population confidence sequences.
+Spertus, Sridhar and Stark study sequential stratified tests using products
+and unions of intersection hypotheses. The price-stopped designs, integer
+reductions and numerical comparisons above specialize these ideas to frozen
+policy differences. [Finite-population confidence sequences](https://proceedings.neurips.cc/paper/2020/hash/e96c7de8f6390b1e6c71556e4e0a4959-Abstract.html) · [Sequential stratified inference](https://arxiv.org/abs/2409.06680v5)

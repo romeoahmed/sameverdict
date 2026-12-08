@@ -15,7 +15,10 @@ Expose only purchased labels to the audit. Commit a whole unit or none, charge
 both endpoints of a pair, and choose the next stratum from the observed history.
 Keep the error guarantee, acquisition design and target inseparable. Prove any
 change to the null, sampling or stopping rule before using it for adoption.
-Use an independently computed reference and exact small-population enumeration.
+Verify likelihoods, tails and crossing decisions by definition on small
+populations in the tests. Runtime replay may share the tested sampling and
+decision rules. It checks the transcript against the frozen maps, source
+labels, budget and first eligible stop.
 
 Preserve negative results, null configurations and unaffordable cases. Freeze a
 new experimental protocol before viewing outcomes. Record post-outcome design
