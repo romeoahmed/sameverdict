@@ -91,6 +91,15 @@ each possible next sign by its remaining count. [Exact tests](../tests/test_powe
 | $(10,6,0)$ | 8 | $3/286$ | $53/572$ | $17/286$ |
 | $(6,1,9)$ | 10 | $1277/11440$ | $3/22$ | $213/572$ |
 
+The symmetric ternary Dirichlet prior factorizes into independent
+$\mathrm{Beta}(2,1)$ discordance frequency and $\mathrm{Beta}(1,1)$
+positive-sign frequency. The histogram mass for $h$ discordances among $m$
+draws is $(h+1)/\binom{m+2}{2}$. After the protocol freeze and before reviewing field outcomes, we
+computed two one-factor ablations on the historical moderate fixture. Restricting just the sign prior yields $15/572$ power;
+keeping the uniform sign prior and making just the zero bet neutral yields
+$3/44$. Both changes together yield $53/572$. Even a sample containing no
+zeros costs the old model evidence for predicting the discordance frequency.
+
 With all 16 gains positive the three procedures require exactly 7, 5 and 8
 pairs. On the moderate alternative the directional test wins at the common
 nominal level and spends more of its allowed error probability on the displayed

@@ -91,3 +91,37 @@ def test_frontier_with_required_early_decisions():
         F(5757, 32032),
         None,
     ]
+
+
+def test_direction_and_zero_bets_separately():
+    """Independently factor the old numerator and change one predictive law."""
+
+    def variant(keep_zero_model):
+        def passed(_s, n, _singles, pairs, alpha):
+            a, b, z = pairs.count(1), pairs.count(-1), pairs.count(0)
+            h = a + b
+            m = h + z
+            if keep_zero_model:
+                # Positive half for the sign, original beta(2,1) for discordance.
+                q = F(sum(comb(h + 1, j) for j in range(a + 1)), 2**h * comb(m + 2, 2))
+            else:
+                # Original uniform sign prior with a neutral bet on discordance.
+                q = F(1, h + 1)
+            for t in range(h, n - z + 1):
+                for k in range(a, min(t // 2, t - b) + 1):
+                    ways = comb(k, a) * comb(t - k, b)
+                    likelihood = (
+                        F(ways * comb(n - t, z), comb(n, m))
+                        if keep_zero_model
+                        else F(ways, comb(t, h))
+                    )
+                    if likelihood > alpha * q:
+                        return False
+            return True
+
+        return passed
+
+    assert [_power((10, 6, 0), 8, variant(keep))[0] for keep in (True, False)] == [
+        F(15, 572),
+        F(3, 44),
+    ]
