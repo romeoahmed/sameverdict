@@ -1,4 +1,4 @@
-# Finite-batch policy audit study
+# Frozen equal-coverage study protocol
 
 This protocol fixes the population, purchase design, tests, comparisons and
 outcomes before the first field screen or measurement of controlled-study

@@ -1,4 +1,4 @@
-# Auditing a policy change on one finite batch
+# Equal-coverage audits on one finite batch
 
 ## What a label buys
 
@@ -345,15 +345,8 @@ has a known sum. An additional eligible full switch must also be covered.
 A deterministic prefix census alone supplies no random sample of the unseen
 suffix. [Familywise checks](../tests/test_prefix.py)
 
-**Bounded losses.** For frozen rational gains in $[-1,1]$, a stratum null
-with total at most $T$ bounds the next mean by $b=\min(1,(T-g)/(N-m))$.
-A compatible null has $b\ge-1$. The factor $1+\lambda(Z-b)$ is nonnegative
-with conditional expectation at most one for predictable $0\le\lambda\le1/2$.
-Use $1/4$ or the clipped ratio $(1+\sum_{i<t}x_i)/(4+\sum_{i<t}x_i^2)$
-of past residuals $x_i=Z_i-b_i$. Cover $[-s,s]$ by finitely many intervals
-$[l,u]$, combine capitals for upper totals $(u,-l)$ and take the minimum.
-An incompatible rectangle drops out by support. At a census decide exactly.
-This standalone calculation is available in [bounded.py](../src/knowwhen/bounded.py).
+For unequal coverage and general bounded losses, see the
+[one-label audit and its proofs](policy-loss.md).
 
 Waudby-Smith and Ramdas develop finite-population confidence sequences.
 Spertus, Sridhar and Stark study sequential stratified tests using products

@@ -1,4 +1,4 @@
-# Results on frozen batches
+# Equal-coverage results on frozen batches
 
 Two experiments asked when a label budget supports a safe switch at unchanged
 coverage. One controls the distribution of gains in each stratum. The other
@@ -47,8 +47,8 @@ change 84, 81, 91 and 94 times. Both sparse changes correct nine errors.
 Thus the stratum carrying the improvement matters even at fixed total gain.
 
 On the two opposing populations at budget 16, exact null error for the pooled
-endpoint was $1859443/39856141$ and $3971/165722$, respectively. The three
-frozen stratified tests (symmetric, directional and fixed) had zero error
+endpoint was $1859443/39856141$ and $3971/165722$, respectively. The frozen
+symmetric, directional and fixed-stratum designs had zero error
 on both. Full censuses always gave the true decision. At budget 55 on the
 moderate population the proportional directional whole switch gave 5.62
 mean corrections, the fixed and label-selected completed prefixes each
@@ -296,7 +296,7 @@ uv run --locked python -m experiments.explore \
 cmp runs/exploratory/cells.csv docs/results/exploratory.csv
 ```
 
-A fresh source refit on the study machine reproduced the pre-reveal screen,
+At the original reproduction checkpoint, a source refit reproduced the pre-reveal screen,
 maps and ranks. All 43,776 frozen controlled outcomes, 1,600 geographic
 decisions and 1,440 geographic purchase transcripts matched their original
 files byte for byte. A separate leakage check made the outcome field

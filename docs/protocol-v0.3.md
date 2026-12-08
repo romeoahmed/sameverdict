@@ -1,10 +1,9 @@
 # Prospective validation of budgeted policy changes
 
-**Final text for signature.** Acquisition and feature screening start after
-the study owner signs the reviewed protocol and code revision. No target
-data from either study were acquired during method development. A second,
-outcome-blind seal records the batches, policies, matching and draw schedule
-before any target outcome is decoded.
+**Awaiting the study owner's signature.** Step 2 starts only after the owner
+signs this protocol and the code revision. No target data from either study
+were acquired during development. A separate design seal fixes the batches,
+policies, matching and draw schedule before target outcomes are decoded.
 
 ## Questions and populations
 
@@ -20,7 +19,7 @@ before any target outcome is decoded.
 
 | Target population | Distinction from the forest study | Source and target split |
 | --- | --- | --- |
-| US Census 2018 one-year ACS person PUMS working cohort, predicting income above $50,000 | Binary decisions, cross-state shift and unequal costs for the two errors | Train in CA and TX. FL, NY, OH and WA each supply target batches. |
+| US Census 2018 one-year ACS person PUMS working cohort, predicting income above USD 50,000 | Binary decisions, cross-state shift and unequal costs for the two errors | Train in CA and TX. FL, NY, OH and WA each supply target batches. |
 | UCI Gas Sensor Array Drift, dataset 224 | Six classes and 128 sensor features. Ten acquisition periods span 36 months on one sensor array. | Train on batches 1–5. Keep each of batches 6–10 as a separate target period. |
 
 The five sensor periods concern a single apparatus. Both studies use the
@@ -30,7 +29,7 @@ same CPU model pipeline. [UCI dataset](https://archive.ics.uci.edu/dataset/224/g
 
 - **Income.** Use the official 2018 state person archives. Keep age over 16,
   usual hours worked per week above zero and person weight at least one.
-  The standard Folktables income cohort also filters on income above $100.
+  The standard Folktables income cohort also filters on income above USD 100.
   Omit that outcome-dependent filter in every domain. This defines a new
   working-person cohort. The evaluator alone derives the binary outcome
   from raw `PINCP > 50000`. Treat the fixed batch as unweighted individuals.
@@ -110,9 +109,12 @@ total loss, divided by the **entire batch size** for the reported mean.
 Show both coverages and their accepted error rates. Define a strict
 improvement as positive total gain. Ties retain the incumbent.
 
-For individual purchases shift each row by its smallest attainable gain
-and round the shifted null cap down to the common gain lattice. At equal
-coverage every centering price $c\in(0,1)$ cancels. The outgoing shifted
+For individual purchases, subtract each changed row's minimum attainable
+gain. The null cap is the negative sum of these minima. A row with
+constant gain contributes its full gain here and stays out of the paid pool.
+Let $N$ count only positive-width rows. If $N=0$, approve exactly when the
+cap is negative, with zero labels. Otherwise round the cap down to the
+common gain lattice. At equal coverage every centering price $c\in(0,1)$ cancels. The outgoing shifted
 gain is $e_0-\min e_0$, the incoming shifted gain is $\max e_1-e_1$,
 and the two groups have equal size, so their total null cap is independent
 of $c$ as well.
@@ -131,7 +133,7 @@ requires a forced positive gain or capital at least 20. Record actual labels
 including exact retentions. [Definitions and proofs](policy-loss.md)
 
 For the supplementary fixed three-stratum diagnostic, require 0–1 loss and
-$8<N\le24$ changed IDs. Use **exactly $B_{\rm diag}=8$ labels**. Give
+$8<N\le24$ informative IDs. Use **exactly $B_{\rm diag}=8$ labels**. Give
 each nonempty stratum one draw. Allocate each remaining draw to the
 unexhausted stratum maximizing `size / (current count + 1)`, with ties in
 S, O, I order. Draw within each stratum without replacement. Report the
@@ -139,9 +141,8 @@ number of eligible cases even when zero.
 
 The primary equal-coverage analysis requires shared disagreements and at
 least one exchange, with the difference census above budget. The primary
-unequal-coverage analysis requires different accepted counts and above-budget
-census. Keep one-stratum, affordable, identical, short and ineligible cases
-in the screen and any feasible secondary analyses. No sign, gain size or
+unequal-coverage analysis requires different accepted counts and $N>B$.
+Keep one-stratum, affordable, identical, short and ineligible cases in the screen and any feasible secondary analyses. No sign, gain size or
 observed approval enters eligibility.
 
 ## Label isolation and reproducibility
@@ -158,17 +159,15 @@ observed approval enters eligibility.
    source labels only for the prescribed training IDs. Neither models nor
    matching can access target labels, their missingness or class frequencies.
    A repeat run must match the manifest before revealing any target outcome.
-3. **Design seal.** Sign the trace of all source and target ID selections,
-   model settings and predictions, cohort exclusions, score ties, accepted
-   maps, matches, gain supports, method settings and screens by budget.
-   Include hashes of the canonical maps, all row widths and the two-point
-   support flag. Once the batches, policies and candidate grid are fixed, draw
-   a single study-wide master key
-   with `secrets.token_hex(32)`. Record its 64 lowercase ASCII hex characters
-   (32 bytes of entropy), the signed code and the domain schema below. Generate
-   it once. Derive the matching once
-   per batch and candidate pair; use its inverse for the reverse switch.
-   Only releases against the evaluator's ledger enter the audit worker.
+3. **Design seal.** Fix the batches, policy maps and candidate grid. Generate
+   one study-wide master key with `secrets.token_hex(32)`. Derive each random
+   matching once per batch and candidate pair and invert it for the reverse
+   switch. Sign the ID selections, model settings, predictions, exclusions,
+   score ties, map digests, matches, gain supports, method settings and
+   eligibility at each budget. Include the informative ID list, widths, shifted cap,
+   two-point flag, master key (64 lowercase hex characters, 32 bytes of
+   entropy), code revision and domain schema below. The audit worker receives
+   labels only through the evaluator's ledger.
 4. **Reveal and verify.** Evaluator keeps purchases, decisions and budgets
    for all 512 ranks. It separately decodes eligible target truth to compute
    realized loss and verify every transcript against the signed design.
