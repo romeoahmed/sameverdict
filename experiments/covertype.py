@@ -10,10 +10,38 @@ from fractions import Fraction
 from hashlib import file_digest, sha256
 from math import factorial
 from pathlib import Path
+from typing import TypedDict
 
 from knowwhen.diff import Diff, freeze
 from knowwhen.replay import verify, verify_design
 from knowwhen.sampling import draw_seed, rank_hex, read_rank
+
+type Plans = dict[str, dict[str, list[tuple[int, int]]]]
+
+
+class Comparison(TypedDict):
+    """One policy switch and budget on a geographic batch."""
+
+    batch: str
+    update: str
+    budget: int
+    role: str
+    old_errors: int
+    new_errors: int
+    delta: int
+
+
+class Decision(Comparison):
+    """One method decision on that comparison."""
+
+    method: str
+    rep: int
+    adopt: int
+    labels: int
+    net: int
+    missed: int
+    reason: str
+
 
 ARCHIVE_SHA256 = "614360d0257557dd1792834a85a1cdebfadc3c4f30b011d56afee7ffb5b15771"
 BUDGETS = (64, 128, 256, 512)
@@ -50,7 +78,7 @@ def write_rows(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
         writer.writerows(rows)
 
 
-def _policies(archive):
+def _policies(archive: Path) -> tuple[Plans, int]:
     try:
         import numpy as np
         from sklearn.ensemble import HistGradientBoostingClassifier
@@ -132,7 +160,7 @@ def _policies(archive):
 
 
 def policy_changes(
-    plans,
+    plans: Plans,
 ) -> Iterator[tuple[str, str, dict[int, int], dict[int, int], Diff]]:
     """Yield every registered directional comparison in batch order."""
     for batch, maps in plans.items():
@@ -148,7 +176,7 @@ def screening_role(s: int, r: int, budget: int) -> str:
     return "mixed-census" if s + 2 * r <= budget else "primary"
 
 
-def _sealed_ranks(plans, digest: str, sealed: Path) -> dict[str, list[str]]:
+def _sealed_ranks(plans: Plans, digest: str, sealed: Path) -> dict[str, list[str]]:
     manifest = json.loads(sealed.read_text())
     if manifest["plan_sha256"] != digest:
         raise ValueError("Accepted maps differ from the frozen screen.")
@@ -204,7 +232,9 @@ def accepted_errors(policy: Mapping[int, int], truth: Mapping[int, int]) -> int:
     return sum(y != truth[i] for i, y in policy.items())
 
 
-def _decision(base, method, rep, approved, cost, reason):
+def _decision(
+    base: Comparison, method: str, rep: int, approved: bool, cost: int, reason: str
+) -> Decision:
     gain = base["delta"]
     return {
         **base,
@@ -218,7 +248,9 @@ def _decision(base, method, rep, approved, cost, reason):
     }
 
 
-def field_inputs(archive: Path, plan: Path, sealed: Path):
+def field_inputs(
+    archive: Path, plan: Path, sealed: Path
+) -> tuple[Plans, dict[str, list[str]], dict[int, int]]:
     """Authenticate the archive, accepted maps and rank bounds before reveal."""
     frozen = (plan / "maps.json").read_bytes()
     plans = json.loads(frozen)
@@ -230,7 +262,7 @@ def field_inputs(archive: Path, plan: Path, sealed: Path):
     return plans, ranks, _labels(archive, authorized)
 
 
-def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
+def evaluate(archive: Path, plan: Path, sealed: Path, out: Path) -> None:
     """Evaluate every registered cell with isolated purchases and replay."""
     from knowwhen.isolated import AuditWorker
 
@@ -255,7 +287,7 @@ def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
             ranks = all_ranks[f"{batch}/{update}"]
             with AuditWorker(diff, truth) as worker:
                 for budget in BUDGETS:
-                    base = {
+                    base: Comparison = {
                         "batch": batch,
                         "update": update,
                         "budget": budget,
@@ -316,7 +348,9 @@ def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
     write_rows(out / "summary.csv", summary(rows, stratum_sizes))
 
 
-def summary(rows, stratum_sizes):
+def summary(
+    rows: Sequence[Decision], stratum_sizes: Mapping[tuple[str, str], int]
+) -> list[dict[str, int | str]]:
     """Pool realized trials by sign, budget and acquisition regime."""
     totals = defaultdict(lambda: [0] * 5)
     for row in rows:
@@ -356,7 +390,7 @@ def check_archive(archive: Path) -> None:
             raise ValueError("Unexpected Covertype archive checksum.")
 
 
-def main(args: Sequence[str] | None = None):
+def main(args: Sequence[str] | None = None) -> None:
     """Run one stage in a fresh output directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="stage", required=True)

@@ -3,6 +3,7 @@
 import argparse
 import csv
 from collections import defaultdict
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from fractions import Fraction
 from functools import cache
@@ -14,18 +15,22 @@ from random import Random
 
 from knowwhen.audit import run
 from knowwhen.certificates import is_stratified, pooled_pass, stratified_pass
-from knowwhen.diff import freeze
-from knowwhen.ledger import Ledger
-from knowwhen.prefix import certified_prefixes, inspect_prefix
+from knowwhen.diff import Diff, freeze
+from knowwhen.ledger import STRATA, Ledger
+from knowwhen.prefix import Order, certified_prefixes, inspect_prefix
 from knowwhen.replay import verify, verify_certified_prefixes, verify_prefix
 from knowwhen.sampling import rank_hex
 from knowwhen.tails import shifted_pvalue
+
+type Composition = tuple[tuple[int, int], tuple[int, int]]
+type Counts = dict[tuple[str, str, str], list[int]]
+type Row = tuple[str | int, ...]
 
 SIZE = 24
 ALPHA = Fraction(1, 20)
 BUDGETS = (16, 36, 55, 72)
 LENGTHS = (12, 24, 48)
-ORDER = tuple((h, i) for i in range(SIZE) for h in ("S", "P"))
+ORDER: Order = tuple((h, i) for i in range(SIZE) for h in STRATA)
 # Each pair gives the counts of positive and negative observations.
 POPULATIONS = {
     "opposing_shared": ((24, 0), (0, 24)),
@@ -50,7 +55,7 @@ CELLS = (
 )
 
 
-def fixture(composition):
+def fixture(composition: Composition) -> tuple[Diff, dict[int, int], list[int]]:
     """Realize signed populations with multiclass labels and two accepted-ID maps."""
     old, new, truth = {}, {}, {}
     for h, (plus, minus) in zip(("S", "P"), composition, strict=True):
@@ -85,7 +90,7 @@ def fixture(composition):
     return diff, truth, prefix_gains
 
 
-def designs(budget):
+def designs(budget: int) -> list[tuple[str, str]]:
     """Cross the specified tests and allocators, retaining each unique cell once."""
     stream = "pooled" if budget < SIZE else "single"
     return list(
@@ -106,7 +111,9 @@ def designs(budget):
     )
 
 
-def opposing_error(budget, method, allocation, shared_gain):
+def opposing_error(
+    budget: int, method: str, allocation: str, shared_gain: int
+) -> Fraction:
     """Integrate over pooled membership paths on either deterministic opposing null."""
     if budget != 16 or (
         allocation != "pooled"
@@ -144,10 +151,17 @@ def opposing_error(budget, method, allocation, shared_gain):
     return visit(0, 0)
 
 
-def run_budget(raw, ranks, diff, truth, budget, prefix_gains):
+def run_budget(
+    write: Callable[[Row], object],
+    ranks: Sequence[int],
+    diff: Diff,
+    truth: dict[int, int],
+    budget: int,
+    prefix_gains: list[int],
+) -> Counts:
     """Compare each frozen design on the same list of ranks."""
 
-    def ledger():
+    def ledger() -> Ledger:
         return Ledger(budget, lambda ids: tuple(truth[i] for i in ids))
 
     stats = defaultdict(lambda: [0] * 5)
@@ -160,7 +174,7 @@ def run_budget(raw, ranks, diff, truth, budget, prefix_gains):
         values[2] += bool(length and prefix_gains[length] <= 0)
         values[3] += cost
         values[4] += prefix_gains[length]
-        raw.writerow((budget, *key, rank_hex(rank), length, cost, prefix_gains[length]))
+        write((budget, *key, rank_hex(rank), length, cost, prefix_gains[length]))
 
     affordable = sum(
         c <= budget for c in accumulate(1 if h == "S" else 2 for h, _ in ORDER)
@@ -227,7 +241,7 @@ def run_budget(raw, ranks, diff, truth, budget, prefix_gains):
     return stats
 
 
-def summarize(name, budget, stats):
+def summarize(name: str, budget: int, stats: Counts) -> Iterator[Row]:
     """Supplement observed counts with exact null probabilities."""
     composition = POPULATIONS[name]
     gain = sum(plus - minus for plus, minus in composition)
@@ -261,7 +275,7 @@ def controlled_ranks() -> list[int]:
     return [rng.randrange(factorial(2 * SIZE)) for _ in range(128)]
 
 
-def run_population(task):
+def run_population(task: tuple[str, Path]) -> list[Row]:
     """Simulate purchases against each registered label budget."""
     name, out = task
     composition = POPULATIONS[name]
@@ -283,12 +297,12 @@ def run_population(task):
             )
         )
         for budget in BUDGETS:
-            stats = run_budget(raw, ranks, diff, truth, budget, prefix_gains)
+            stats = run_budget(raw.writerow, ranks, diff, truth, budget, prefix_gains)
             cells.extend(summarize(name, budget, stats))
     return cells
 
 
-def main():
+def main() -> None:
     """Write raw rank outcomes and all aggregate cells to a fresh directory."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path)

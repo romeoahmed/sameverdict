@@ -3,11 +3,12 @@
 import argparse
 import csv
 from collections import Counter
+from collections.abc import Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import NamedTuple
 
-from knowwhen import Ledger, run
+from knowwhen import Diff, Ledger, run
 from knowwhen.sampling import read_rank
 
 from . import controlled
@@ -32,6 +33,9 @@ DESIGNS = (
 )
 
 
+type Case = tuple[str, str, str, Sequence[int], Diff, dict[int, int], list[int], int]
+
+
 class Decision(NamedTuple):
     """One matched rank in the post-outcome comparison."""
 
@@ -48,7 +52,7 @@ class Decision(NamedTuple):
     labels: int
     corrections: int
 
-    def cell(self):
+    def cell(self) -> tuple[str, str, str, str, str, str]:
         """Group field decisions by gain sign and budget regime."""
         if self.study == "controlled":
             population, budget = self.batch, str(self.budget)
@@ -57,7 +61,7 @@ class Decision(NamedTuple):
         return self.study, population, budget, self.regime, self.method, self.allocation
 
 
-def cases(archive, plan, ranks):
+def cases(archive: Path, plan: Path, ranks: Path) -> Iterator[Case]:
     """Reuse all six controlled populations and all primary geographic cells."""
     for population, composition in controlled.POPULATIONS.items():
         diff, truth, gains = controlled.fixture(composition)
@@ -84,7 +88,7 @@ def cases(archive, plan, ranks):
             yield "covertype", batch, update, budgets, diff, truth, seeds, gain
 
 
-def compare(task):
+def compare(task: Case) -> list[Decision]:
     """Apply every design to identical ranks and fresh label balances."""
     study, batch, update, budgets, diff, truth, ranks, gain = task
     rows = []
@@ -122,7 +126,7 @@ def compare(task):
     return rows
 
 
-def main():
+def main() -> None:
     """Write individual decisions locally and aggregate all tested cells."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--plan", type=Path, required=True)

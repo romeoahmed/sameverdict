@@ -1,23 +1,29 @@
 """Enumerate label-budget power under alternative frozen exchange matchings."""
 
 from collections import Counter
-from fractions import Fraction as F
+from collections.abc import Callable, Sequence
+from fractions import Fraction
 from itertools import combinations, product
 from math import comb, floor, perm, prod
 
-from experiments.stake_study import first_decision
+from knowwhen.bounded import BoundedAudit
 from knowwhen.certificates import pooled_pass
 from knowwhen.endpoint import bounded_pvalue, stratified_pvalue
 from knowwhen.tails import shifted_pvalue
 
-LEVEL = F(1, 20)
+LEVEL = Fraction(1, 20)
 
 
-def order_power(population, horizon, approves):
+type Sample = tuple[int, ...]
+
+
+def order_power(
+    population: Sample, horizon: int, approves: Callable[[Sample], bool]
+) -> Fraction:
     """Count ordered draws of distinct IDs, grouping equal-gain prefixes."""
     counts = Counter(population)
 
-    def branches(path):
+    def branches(path: Sample) -> int:
         if len(path) == horizon:
             return int(approves(path))
         rejects = 0
@@ -28,10 +34,14 @@ def order_power(population, horizon, approves):
                 counts[value] += 1
         return rejects
 
-    return F(branches(()), perm(len(population), horizon))
+    return Fraction(branches(()), perm(len(population), horizon))
 
 
-def subset_power(populations, draws, passes):
+def subset_power(
+    populations: Sequence[Sample],
+    draws: Sequence[int],
+    passes: Callable[[tuple[Sample, ...]], bool],
+) -> Fraction:
     """Weight each fixed independent stratum sample by its subset multiplicity."""
     groups = [
         Counter(tuple(sorted(sample)) for sample in combinations(population, m))
@@ -43,10 +53,10 @@ def subset_power(populations, draws, passes):
         if passes(tuple(sample for sample, _ in draw))
     )
     denominator = prod(comb(len(p), m) for p, m in zip(populations, draws, strict=True))
-    return F(rejects, denominator)
+    return Fraction(rejects, denominator)
 
 
-def matching_comparison(r, outgoing, incoming):
+def matching_comparison(r: int, outgoing: int, incoming: int) -> None:
     """Hold both error margins fixed and vary only the number wrong on both ends."""
     budget = 2 * r - 2
     for both in range(max(0, outgoing + incoming - r), min(outgoing, incoming) + 1):
@@ -69,7 +79,7 @@ def matching_comparison(r, outgoing, incoming):
                 pooled_pass(0, r, (), path[:m], LEVEL) for m in range(1, len(path) + 1)
             )
 
-        covariance = (both - F(outgoing * incoming, r)) / (r - 1)
+        covariance = (both - Fraction(outgoing * incoming, r)) / (r - 1)
         print(
             "paired",
             r,
@@ -91,15 +101,19 @@ def matching_comparison(r, outgoing, incoming):
             bounded_pvalue((1,) * (2 * r), rows[0], null_total=r, binary=True) <= LEVEL
         )
 
-    def mixture(path):
-        approved, _ = first_decision((1,) * (2 * r), r, ((z, 1) for z in path), "old")
-        return approved
+    def laplace(path: Sample) -> bool:
+        audit = BoundedAudit((1,) * (2 * r), Fraction(r), LEVEL, binary=True)
+        for value in path:
+            decision = audit.observe(value, 1)
+            if decision is not None:
+                return decision
+        return False
 
     print(
         "unpaired pooled",
         r,
         subset_power((pooled,), (budget,), terminal),
-        order_power(pooled, budget, mixture),
+        order_power(pooled, budget, laplace),
     )
     for m in (r - 2, r - 1, r):
         counts = (m, budget - m)
@@ -113,12 +127,12 @@ def matching_comparison(r, outgoing, incoming):
         print("unpaired fixed", r, counts, power)
 
 
-def unequal_coverage():
+def unequal_coverage() -> None:
     """Compare three-stratum Chow designs with five outgoing and two incoming IDs."""
     groups = ((2, 2, 0), (1, 1, 1, 0, 0), (1, 0))
     sizes = tuple(map(len, groups))
     supports = ((0, 1, 2), (0, 1), (0, 1))
-    reject_cost = F(1, 4)
+    reject_cost = Fraction(1, 4)
     cap = sizes[0] + reject_cost * sizes[1] + (1 - reject_cost) * sizes[2]
     pooled = sum(groups, ())
     for draws in ((2, 3, 2), (3, 3, 1), (2, 4, 2), (3, 4, 1)):
@@ -133,7 +147,11 @@ def unequal_coverage():
             (pooled,),
             (sum(draws),),
             lambda rows: (
-                bounded_pvalue((2,) * len(pooled), rows[0], null_total=floor(cap))
+                bounded_pvalue(
+                    (2,) * sizes[0] + (1,) * (sizes[1] + sizes[2]),
+                    rows[0],
+                    null_total=floor(cap),
+                )
                 <= LEVEL
             ),
         )

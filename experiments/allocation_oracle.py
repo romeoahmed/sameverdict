@@ -9,12 +9,14 @@ from knowwhen.certificates import stratified_pass
 SIGNS = (-1, 0, 1)
 
 
-def power(population, budget: int, rule: str) -> Fraction:
+def power(
+    population: tuple[tuple[int, ...], tuple[int, ...]], budget: int, rule: str
+) -> Fraction:
     """Integrate all histories; the oracle chooses the most powerful next stratum."""
-    sizes = tuple(map(sum, population))
+    sizes = sum(population[0]), sum(population[1])
 
     @cache
-    def value(counts):
+    def value(counts: tuple[tuple[int, ...], ...]) -> Fraction:
         observed = tuple(
             [z for z, n in zip(SIGNS, hist, strict=True) for _ in range(n)]
             for hist in counts
@@ -36,7 +38,9 @@ def power(population, budget: int, rule: str) -> Fraction:
         choices = (
             affordable
             if rule == "oracle"
-            else [select(Allocation(rule), sizes, observed, affordable)]
+            else [
+                select(Allocation(rule), sizes, (observed[0], observed[1]), affordable)
+            ]
         )
         continuation = []
         for h in choices:
