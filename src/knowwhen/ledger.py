@@ -6,6 +6,7 @@ from threading import Lock
 from typing import Literal
 
 from knowwhen.diff import Diff
+from knowwhen.validation import is_natural
 
 type Stratum = Literal["S", "P"]
 type Observe = Callable[[int, int], int]
@@ -32,7 +33,7 @@ class Ledger:
     def __init__(
         self, budget: int, fetch: Callable[[tuple[int, ...]], tuple[int, ...]]
     ) -> None:
-        if type(budget) is not int or budget < 0:
+        if not is_natural(budget):
             raise ValueError(f"budget must be a nonnegative integer, got {budget!r}.")
         self._budget = budget
         self._fetch = fetch
@@ -49,7 +50,7 @@ class Ledger:
         with self._lock:
             if not isinstance(ids, tuple) or len(ids) not in (1, 2):
                 raise ValueError(f"Expected one or two frozen IDs, got {ids!r}.")
-            if any(type(i) is not int or i < 0 for i in ids):
+            if any(not is_natural(i) for i in ids):
                 raise ValueError(f"Invalid sample IDs {ids!r}.")
             if len(set(ids)) != len(ids) or self._seen.intersection(ids):
                 raise ValueError(f"Purchase repeats an ID in {ids!r}.")
@@ -59,7 +60,7 @@ class Ledger:
             if (
                 not isinstance(labels, tuple)
                 or len(labels) != len(ids)
-                or any(type(y) is not int or y < 0 for y in labels)
+                or any(not is_natural(y) for y in labels)
             ):
                 raise ValueError(f"Invalid provider labels {labels!r} for IDs {ids!r}.")
             self._seen.update(ids)

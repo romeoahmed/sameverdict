@@ -2,7 +2,6 @@
 
 from fractions import Fraction
 from functools import cache
-from typing import Literal
 
 from knowwhen.allocation import COSTS, Allocation, select
 from knowwhen.certificates import stratified_pass
@@ -10,7 +9,7 @@ from knowwhen.certificates import stratified_pass
 SIGNS = (-1, 0, 1)
 
 
-def power(population, budget: int, rule: Allocation | Literal["oracle"]) -> Fraction:
+def power(population, budget: int, rule: str) -> Fraction:
     """Integrate all histories; the oracle chooses the most powerful next stratum."""
     sizes = tuple(map(sum, population))
 
@@ -37,7 +36,7 @@ def power(population, budget: int, rule: Allocation | Literal["oracle"]) -> Frac
         choices = (
             affordable
             if rule == "oracle"
-            else [select(rule, sizes, observed, affordable)]
+            else [select(Allocation(rule), sizes, observed, affordable)]
         )
         continuation = []
         for h in choices:

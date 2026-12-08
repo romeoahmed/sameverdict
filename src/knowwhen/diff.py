@@ -4,11 +4,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from math import isfinite
 
+from knowwhen.validation import is_natural, validate_bool
+
 type Difficulty = tuple[Mapping[int, float], Mapping[int, float]]
-
-
-def _natural(x: object) -> bool:
-    return type(x) is int and x >= 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,9 +55,11 @@ class Diff:
 def validate_policy(policy: Mapping[int, int], name: str, classes: int | None) -> None:
     """Check accepted row IDs and the declared prediction alphabet."""
     for sample_id, prediction in policy.items():
-        if not _natural(sample_id):
+        if not is_natural(sample_id):
             raise ValueError(f"{name} has invalid sample ID {sample_id!r}.")
-        if not _natural(prediction) or (classes is not None and prediction >= classes):
+        if not is_natural(prediction) or (
+            classes is not None and prediction >= classes
+        ):
             raise ValueError(
                 f"{name}[{sample_id}] has invalid predicted class {prediction!r}."
             )
@@ -93,8 +93,7 @@ def freeze(
     ties. Only exclusive IDs are reordered. With no scores, map insertion
     order defines the matching as in the frozen equal-coverage study.
     """
-    if type(binary) is not bool:
-        raise ValueError(f"binary must be a boolean, got {binary!r}.")
+    validate_bool(binary, "binary")
     if not old or len(old) != len(new):
         raise ValueError(
             f"Expected equal positive accepted counts, got {len(old)} and {len(new)}."

@@ -4,25 +4,21 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from math import factorial
-from typing import Literal, get_args
+from typing import Literal, assert_never
 
 from knowwhen.allocation import COSTS, Allocation, select
 from knowwhen.certificates import (
+    Method,
     is_stratified,
     pooled_pass,
     stratified_pass,
-    validate_level,
 )
 from knowwhen.diff import Diff
 from knowwhen.ledger import Event, Ledger, Observe, purchase_stream
 from knowwhen.sampling import memberships, orders
 from knowwhen.tails import fixed_pass, shifted_pvalue
+from knowwhen.validation import DEFAULT_ALPHA, is_natural, validate_level
 
-type RecommendedMethod = Literal["terminal", "pooled-sign", "directional", "fixed"]
-type ComparisonMethod = Literal[
-    "scheduled", "doubling", "pooled", "joint", "rate", "robust"
-]
-type Method = RecommendedMethod | ComparisonMethod
 type Reason = Literal["census", "certified", "determined", "budget"]
 type Decision = tuple[bool, Reason]
 
@@ -57,7 +53,7 @@ class _Draws:
         self.remaining -= COSTS[h]
 
     def next_stratum(self, allocation: Allocation) -> int | None:
-        if allocation == "pooled":
+        if allocation is Allocation.POOLED:
             return next(self.pooled_order) if self.remaining >= max(COSTS) else None
         available = [
             h
@@ -70,10 +66,10 @@ class _Draws:
 
 
 def _looks(limit: int, first: int, method: Method) -> tuple[int, ...]:
-    if method in {"terminal", "pooled"}:
+    if method in (Method.TERMINAL, Method.POOLED):
         return (limit,) if limit else ()
     looks = tuple(first << i for i in range(limit.bit_length()) if first << i <= limit)
-    if method == "doubling" or not limit or limit in looks:
+    if method is Method.DOUBLING or not limit or limit in looks:
         return looks
     return (*looks, limit)
 
@@ -92,9 +88,11 @@ def _checkpoints(draws: _Draws, method: Method, alpha: Fraction) -> Decision:
     s, r = draws.sizes
     single, paired = draws.gains
     budget = draws.remaining
-    if method == "pooled" or s > budget:
+    if method is Method.POOLED or s > budget:
         # Test whether another whole unit is affordable before reading its stratum.
-        looks = _looks(budget, 16, "pooled" if method == "scheduled" else method)
+        looks = _looks(
+            budget, 16, Method.POOLED if method is Method.SCHEDULED else method
+        )
         for limit in looks:
             while budget - draws.remaining + max(COSTS) <= limit:
                 draws.take(next(draws.pooled_order))
@@ -116,56 +114,56 @@ def _checkpoints(draws: _Draws, method: Method, alpha: Fraction) -> Decision:
 
 
 def decide(
+    *,
     diff: Diff,
     budget: int,
     seed: int,
     alpha: Fraction,
-    method: Method,
-    allocation: Allocation | None,
+    method: str,
+    allocation: str | None,
     observe: Observe,
 ) -> Decision:
     """Execute the acquisition and stopping design on a purchased-gain stream."""
     sizes = (len(diff.singles), len(diff.pairs))
-    if type(seed) is not int or not 0 <= seed < factorial(sum(sizes)):
-        value = hex(seed) if type(seed) is int else repr(seed)
+    if not is_natural(seed) or seed >= factorial(sum(sizes)):
+        value = hex(seed) if isinstance(seed, int) else repr(seed)
         raise ValueError(f"invalid seed {value} for {sum(sizes)} units")
     validate_level(alpha)
-    if method not in get_args(RecommendedMethod.__value__) + get_args(
-        ComparisonMethod.__value__
-    ):
-        raise ValueError(f"unknown method {method!r}")
-    if allocation is not None:
-        if allocation not in get_args(Allocation.__value__):
-            raise ValueError(f"unknown allocation {allocation!r}")
-        if not is_stratified(method):
-            raise ValueError(
-                f"{method!r} fixes its sampling design, got allocation={allocation!r}"
-            )
+    selected = Method(method)
+    design = None if allocation is None else Allocation(allocation)
+    if design is not None and not is_stratified(selected):
+        raise ValueError(
+            f"{method!r} fixes its sampling design, got allocation={allocation!r}"
+        )
     if diff.census_cost <= budget:
         gain = sum(observe(h, i) for h, size in enumerate(sizes) for i in range(size))
         return gain > 0, "census"
 
     order, residual = orders(*sizes, seed)
     draws = _Draws(sizes, order, memberships(*sizes, residual), budget, observe)
-    if method == "fixed":
-        while (h := draws.next_stratum("proportional")) is not None:
-            draws.take(h)
-        approved = fixed_pass(*sizes, *draws.gains, alpha)
-        return approved, "certified" if approved else "budget"
-    if is_stratified(method) or method == "pooled-sign":
-        design = "pooled" if method == "pooled-sign" else allocation or "variance"
-        while (h := draws.next_stratum(design)) is not None:
-            draws.take(h)
-            if method == "pooled-sign":
-                approved = pooled_pass(*sizes, *draws.gains, alpha, binary=diff.binary)
-            else:
-                approved = stratified_pass(
-                    *sizes, *draws.gains, alpha, method=method, binary=diff.binary
-                )
-            if approved:
-                return True, "certified"
-        return False, "budget"
-    return _checkpoints(draws, method, alpha)
+    match selected:
+        case Method.FIXED:
+            while (h := draws.next_stratum(Allocation.PROPORTIONAL)) is not None:
+                draws.take(h)
+            approved = fixed_pass(*sizes, *draws.gains, alpha)
+            return approved, "certified" if approved else "budget"
+        case Method.POOLED_SIGN:
+            while (h := draws.next_stratum(Allocation.POOLED)) is not None:
+                draws.take(h)
+                if pooled_pass(*sizes, *draws.gains, alpha, binary=diff.binary):
+                    return True, "certified"
+        case Method.JOINT | Method.DIRECTIONAL | Method.RATE | Method.ROBUST:
+            while (h := draws.next_stratum(design or Allocation.VARIANCE)) is not None:
+                draws.take(h)
+                if stratified_pass(
+                    *sizes, *draws.gains, alpha, method=selected, binary=diff.binary
+                ):
+                    return True, "certified"
+        case Method.TERMINAL | Method.SCHEDULED | Method.DOUBLING | Method.POOLED:
+            return _checkpoints(draws, selected, alpha)
+        case _:
+            assert_never(selected)
+    return False, "budget"
 
 
 def run(
@@ -173,9 +171,9 @@ def run(
     ledger: Ledger,
     *,
     seed: int,
-    alpha: Fraction,
-    method: Method = "terminal",
-    allocation: Allocation | None = None,
+    alpha: Fraction = DEFAULT_ALPHA,
+    method: str = Method.TERMINAL,
+    allocation: str | None = None,
 ) -> Result:
     """Buy whole units until the frozen decision rule stops or exhausts its budget.
 
@@ -185,12 +183,12 @@ def run(
     """
     events: list[Event] = []
     decision = decide(
-        diff,
-        ledger.remaining,
-        seed,
-        alpha,
-        method,
-        allocation,
-        purchase_stream(diff, ledger, events),
+        diff=diff,
+        budget=ledger.remaining,
+        seed=seed,
+        alpha=alpha,
+        method=method,
+        allocation=allocation,
+        observe=purchase_stream(diff, ledger, events),
     )
     return Result(tuple(events), *decision)

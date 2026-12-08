@@ -1,163 +1,100 @@
-"""Exact rational betting on uniformly sampled gains and a two-stratum comparator."""
+"""Rational, one-sided betting for uniform sampling without replacement."""
 
+from collections import Counter
 from collections.abc import Sequence
 from fractions import Fraction
-from math import ceil, floor
-from typing import Literal, get_args
+from math import comb
 
-from knowwhen.certificates import validate_level
+from knowwhen.validation import as_fraction, validate_bool, validate_level
 
-type Bet = Literal["mixture", "kelly", "ons"]
-
-_GRID = 256
-_FRACTIONS = tuple(Fraction(j, 4) for j in range(1, 5))
+_STAKES = tuple(Fraction(k, 16) for k in (1, 2, 4, 8, 12))
 
 
-def as_fraction(value: Fraction | int) -> Fraction:
-    """Accept exact numeric inputs and reject floating-point approximations."""
-    if type(value) not in (Fraction, int):
-        raise ValueError(f"expected an exact rational value, got {value!r}")
-    return Fraction(value)
+def _laplace(size: int, cap: int, draws: int, hits: int) -> Fraction:
+    """Uniform alternative count likelihood divided by the boundary likelihood."""
+    misses = draws - hits
+    denominator = (size - cap) * comb(cap, hits) * comb(size - cap, misses)
+    if not denominator:
+        # Excess hits disprove the null; excess misses rule out every alternative.
+        return Fraction(0)
+    # Count (draws+1)-subsets of {0,...,size} with their (hits+1)-st order
+    # statistic above cap. Summing instead over its location gives the mixture.
+    numerator = sum(
+        comb(cap + 1, j) * comb(size - cap, draws + 1 - j)
+        for j in range(max(0, draws + 1 - size + cap), min(hits, cap + 1) + 1)
+    )
+    return Fraction(numerator, denominator)
 
 
 class BoundedAudit:
-    """Test a finite population total against a frozen upper bound.
-
-    Supply gains in uniform order without replacement. All gains must lie in
-    the declared closed interval. Stop at the first affirmative observation.
-    """
+    """Test a cap on the total of a shifted population with frozen row widths."""
 
     def __init__(
         self,
-        size: int,
+        widths: Sequence[int | Fraction],
+        null_total: Fraction,
         alpha: Fraction,
         *,
-        method: Bet = "mixture",
-        lower: Fraction = Fraction(-1),
-        upper: Fraction = Fraction(1),
-        null_total: Fraction = Fraction(0),
+        binary: bool = False,
     ) -> None:
         validate_level(alpha)
-        if type(size) is not int or size < 0:
-            raise ValueError(f"invalid finite population size {size!r}")
-        if method not in get_args(Bet.__value__):
-            raise ValueError(f"unknown betting method {method!r}")
-        self.lower, self.upper = as_fraction(lower), as_fraction(upper)
-        if self.lower > self.upper:
-            raise ValueError("lower must be at most upper")
-        self.null_total = as_fraction(null_total)
-        self.size, self.alpha, self.method = size, alpha, method
-        self.count = 0
-        self.total = Fraction(0)
-        self._wealth = [Fraction(1)] * (len(_FRACTIONS) if method == "mixture" else 1)
-        self._stake = Fraction(1, 2)
-        self._curvature = Fraction(1)
+        validate_bool(binary, "binary")
+        self._widths = Counter(map(as_fraction, widths))
+        if any(w < 0 for w in self._widths):
+            raise ValueError("Row widths must be nonnegative.")
+        self._endpoint = max(self._widths, default=Fraction(0)) if binary else None
+        if binary and any(w and w != self._endpoint for w in self._widths):
+            raise ValueError("Binary rows must share a common nonzero endpoint.")
+        self._cap = as_fraction(null_total)
+        if self._endpoint:
+            self._cap = (self._cap // self._endpoint) * self._endpoint
+        self._remaining = self._size = len(widths)
+        self._room = sum((w * n for w, n in self._widths.items()), Fraction())
+        self._alpha = alpha
+        self._total = Fraction(0)
+        self._accounts = [Fraction(1)] * len(_STAKES)
+        self.capital = Fraction(1)
 
-    def observe(self, value: Fraction | int) -> bool:
-        """Add one paid observation and check support and the wealth threshold."""
-        value = as_fraction(value)
-        if not self.lower <= value <= self.upper:
-            raise ValueError(f"gain {value!r} is outside the frozen interval")
-        remaining = self.size - self.count
-        if not remaining:
-            raise ValueError("population is exhausted")
-        bound = min(self.upper, (self.null_total - self.total) / remaining)
-        past_sum = self.total
-        self.total += value
-        self.count += 1
-        unseen = remaining - 1
-        if self.total + unseen * self.lower > self.null_total:
+    @property
+    def decision(self) -> bool | None:
+        """Return the forced decision or threshold crossing, otherwise continue."""
+        if self._total + self._room <= self._cap:
+            return False
+        if self._total > self._cap or self.capital * self._alpha >= 1:
             return True
-        if self.total + unseen * self.upper <= self.null_total:
-            return False
-        if bound == self.lower:
-            # A compatible urn at this boundary has only lower endpoints left.
-            return False
-        residual = (value - bound) / (bound - self.lower)
-        if self.method == "mixture":
-            for j, stake in enumerate(_FRACTIONS):
-                self._wealth[j] *= 1 + stake * residual
-        elif self.method == "kelly":
-            # Two pseudo-observations, the frozen null mean and the upper endpoint.
-            fitted = (past_sum + self.null_total / self.size + self.upper) / (
-                self.count + 1
-            )
-            stake = (
-                max(
-                    Fraction(0),
-                    min(Fraction(1), (fitted - bound) / (self.upper - bound)),
-                )
-                if bound < self.upper
-                else Fraction(0)
-            )
-            self._wealth[0] *= 1 + stake * residual
-        else:
-            factor = 1 + self._stake * residual
-            self._wealth[0] *= factor
-            gradient = residual / factor
-            # Round curvature up and the next stake down on a predictable grid.
-            self._curvature += Fraction(ceil(gradient**2 * _GRID), _GRID)
-            update = self._stake + gradient / self._curvature
-            self._stake = min(
-                Fraction(3, 4), max(Fraction(0), Fraction(floor(update * _GRID), _GRID))
-            )
-        return self.alpha * sum(self._wealth) >= len(self._wealth)
-
-
-def _upper_capital(
-    size: int, observed: Sequence[Fraction], total: Fraction, adaptive: bool
-) -> Fraction | None:
-    """One-sided betting capital for a stratum with total at most total."""
-    if total < -size:
         return None
-    capital = Fraction(1)
-    seen = Fraction(0)
-    score, variation = Fraction(1), Fraction(4)
-    for t, value in enumerate(observed):
-        mean = min(Fraction(1), (total - seen) / (size - t))
-        residual = value - mean
-        bet = (
-            min(Fraction(1, 2), max(Fraction(0), score / variation))
-            if adaptive
-            else Fraction(1, 4)
-        )
-        capital *= 1 + bet * residual
-        score += residual
-        variation += residual**2
-        seen += value
-        if seen - (size - t - 1) > total:
-            return None
-    return capital
 
-
-def bounded_pass(
-    s: int,
-    r: int,
-    single: Sequence[Fraction],
-    paired: Sequence[Fraction],
-    alpha: Fraction,
-    *,
-    boxes: int = 8,
-    adaptive: bool = False,
-) -> bool:
-    """Certify bounded rational gains using a finite cover of the composite null."""
-    validate_level(alpha)
-    if type(boxes) is not int or boxes < 1:
-        raise ValueError(f"boxes must be a positive integer, got {boxes!r}.")
-    for size, observed in ((s, single), (r, paired)):
-        if (
-            type(size) is not int
-            or size < len(observed)
-            or any(type(z) not in (int, Fraction) or not -1 <= z <= 1 for z in observed)
-        ):
-            raise ValueError("Invalid bounded sample or population size.")
-    if len(single) == s and len(paired) == r:
-        return sum(single) + sum(paired) > 0
-    for j in range(boxes):
-        low = Fraction(s * (2 * j - boxes), boxes)
-        high = Fraction(s * (2 * (j + 1) - boxes), boxes)
-        e1 = _upper_capital(s, single, high, adaptive)
-        e2 = _upper_capital(r, paired, -low, adaptive)
-        if e1 is not None and e2 is not None and alpha * e1 * e2 < 1:
-            return False
-    return True
+    def observe(self, value: int | Fraction, width: int | Fraction) -> bool | None:
+        """Update on one paid row, then retire its width from the remaining urn."""
+        value, width = as_fraction(value), as_fraction(width)
+        if self.decision is not None:
+            raise ValueError("The audit has already stopped.")
+        if not self._widths[width] or not 0 <= value <= width:
+            raise ValueError(
+                f"Width {width} or gain {value} is outside the remaining support."
+            )
+        if self._endpoint is not None:
+            if value not in (0, self._endpoint):
+                raise ValueError("Binary observations must be endpoints.")
+            self.capital = _laplace(
+                self._size,
+                self._cap // self._endpoint,
+                self._size - self._remaining + 1,
+                (self._total + value) // self._endpoint,
+            )
+        else:
+            # A uniform draw can hit *any* remaining width. Only past IDs and
+            # labels inform the next stake and its conditional mean bound.
+            bound = min(max(self._widths), (self._cap - self._total) / self._remaining)
+            if bound > 0:
+                residual = value / bound - 1
+                for i, stake in enumerate(_STAKES):
+                    self._accounts[i] *= 1 + stake * residual
+                self.capital = sum(self._accounts, Fraction()) / len(_STAKES)
+        self._total += value
+        self._remaining -= 1
+        self._room -= width
+        self._widths[width] -= 1
+        if not self._widths[width]:
+            del self._widths[width]
+        return self.decision

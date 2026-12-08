@@ -4,15 +4,14 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from knowwhen.allocation import COSTS
-from knowwhen.audit import Result
+from knowwhen.audit import Method, Result
 from knowwhen.certificates import (
-    Stratified,
     is_stratified,
     stratified_pass,
-    validate_level,
 )
 from knowwhen.diff import Diff
 from knowwhen.ledger import STRATA, Event, Ledger, Observe, Stratum, purchase_stream
+from knowwhen.validation import is_natural, validate_bool, validate_level
 
 type Order = tuple[tuple[Stratum, int], ...]
 
@@ -34,8 +33,8 @@ def _check_order(diff: Diff, order: Order) -> None:
     for stratum, index in order:
         if (
             stratum not in groups
-            or type(index) is not int
-            or not 0 <= index < len(groups[stratum])
+            or not is_natural(index)
+            or index >= len(groups[stratum])
         ):
             raise ValueError(f"unknown prefix unit {(stratum, index)!r}")
 
@@ -48,6 +47,7 @@ def prefix_decision(
     observe: Observe,
 ) -> tuple[int, int]:
     """Evaluate a fixed or best completed prefix from purchased unit gains."""
+    validate_bool(best, "best")
     _check_order(diff, order)
     prices = dict(zip(STRATA, COSTS, strict=True))
     if not best and sum(prices[h] for h, _ in order) > budget:
@@ -87,7 +87,7 @@ def certified_prefixes(
     lengths: tuple[int, ...],
     *,
     alpha: Fraction,
-    method: Stratified = "joint",
+    method: str = Method.JOINT,
 ) -> tuple[int, ...]:
     """Certify predeclared prefixes on a verified whole-policy purchase transcript.
 
@@ -106,7 +106,7 @@ def certified_prefixes(
     if (
         not lengths
         or tuple(sorted(set(lengths))) != lengths
-        or any(type(k) is not int or not 0 < k <= len(order) for k in lengths)
+        or any(not is_natural(k) or not 0 < k <= len(order) for k in lengths)
     ):
         raise ValueError(f"invalid prefix lengths {lengths!r}")
     groups = {"S": diff.singles, "P": diff.pairs}

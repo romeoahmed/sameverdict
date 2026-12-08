@@ -40,6 +40,38 @@ def test_census_matches_full_policy_losses(rows):
     assert result.cost == len({i for u in units for i in u.ids}) == diff.census_cost
 
 
+@given(
+    st.lists(
+        st.tuples(st.integers(0, 3), st.integers(-2, 2), st.integers(-2, 2)),
+        min_size=3,
+        max_size=30,
+    )
+)
+def test_difficulty_matching_preserves_frozen_margins(rows):
+    """Tied scores reorder exclusive IDs while retaining each policy's actions."""
+    stop = len(rows) - len(rows) // 3
+    old = {i: rows[i][0] for i in reversed(range(stop))}
+    new = {
+        i: (rows[i][0] + i) % 4 for i in reversed(range(len(rows) - stop, len(rows)))
+    }
+    scores = (
+        {i: row[1] for i, row in enumerate(rows)},
+        {i: row[2] for i, row in enumerate(rows)},
+    )
+    plain = freeze(old, new)
+    matched = freeze(old, new, match_by=scores)
+    assert matched.singles == plain.singles
+    assert matched.census_cost == plain.census_cost
+    assert [(u.old_id, u.old_prediction) for u in matched.pairs] == [
+        (i, old[i])
+        for i in sorted(old.keys() - new.keys(), key=lambda i: (scores[0][i], i))
+    ]
+    assert [(u.new_id, u.new_prediction) for u in matched.pairs] == [
+        (i, new[i])
+        for i in sorted(new.keys() - old.keys(), key=lambda i: (scores[1][i], i))
+    ]
+
+
 def test_purchase_is_atomic_even_when_retried_or_contended():
     """A failed provider and a competing buyer cannot consume partial units."""
     calls = []

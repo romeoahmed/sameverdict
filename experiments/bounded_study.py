@@ -1,12 +1,66 @@
 """Compare rational stake rules on matched, synthetic single-label purchases."""
 
+from collections.abc import Sequence
 from fractions import Fraction as F
 from functools import cache
 from random import Random
 from typing import NamedTuple
 
-from knowwhen.bounded import Bet, BoundedAudit, bounded_pass
+from experiments.stake_study import first_decision
 from knowwhen.endpoint import bounded_pvalue, stratified_pvalue
+
+
+def _upper_capital(
+    size: int, observed: Sequence[F], total: F, adaptive: bool
+) -> F | None:
+    """One-sided betting capital for a stratum with total at most total."""
+    if total < -size:
+        return None
+    capital = F(1)
+    seen = F(0)
+    score, variation = F(1), F(4)
+    for t, value in enumerate(observed):
+        mean = min(F(1), (total - seen) / (size - t))
+        residual = value - mean
+        bet = min(F(1, 2), max(F(0), score / variation)) if adaptive else F(1, 4)
+        capital *= 1 + bet * residual
+        score += residual
+        variation += residual**2
+        seen += value
+        if seen - (size - t - 1) > total:
+            return None
+    return capital
+
+
+def bounded_pass(
+    s: int,
+    r: int,
+    single: Sequence[F],
+    paired: Sequence[F],
+    alpha: F,
+    *,
+    boxes: int = 8,
+    adaptive: bool = False,
+) -> bool:
+    """Certify bounded rational gains using a finite cover of the composite null."""
+    for size, observed in ((s, single), (r, paired)):
+        if (
+            type(size) is not int
+            or size < len(observed)
+            or any(type(z) not in (int, F) or not -1 <= z <= 1 for z in observed)
+        ):
+            raise ValueError("Invalid bounded sample or population size.")
+    if len(single) == s and len(paired) == r:
+        return sum(single) + sum(paired) > 0
+    for j in range(boxes):
+        low = F(s * (2 * j - boxes), boxes)
+        high = F(s * (2 * (j + 1) - boxes), boxes)
+        e1 = _upper_capital(s, single, high, adaptive)
+        e2 = _upper_capital(r, paired, -low, adaptive)
+        if e1 is not None and e2 is not None and alpha * e1 * e2 < 1:
+            return False
+    return True
+
 
 LEVEL = F(1, 20)
 RANKS = 256
@@ -84,20 +138,23 @@ def study(blocks, counts, trials=RANKS):
             wins, spent = totals.get(name, (0, 0))
             totals[name] = wins + bool(cost), spent + (cost or budget)
 
-        methods: tuple[Bet, ...] = ("mixture", "kelly", "ons")
-        for method in methods:
-            audit = BoundedAudit(
-                n, LEVEL, method=method, lower=F(0), upper=width, null_total=cap
+        for method in ("mixture", "kelly", "ons", "mixture-raw"):
+            raw = method == "mixture-raw"
+            span = upper - lower if raw else width
+            threshold = -n * lower if raw else cap
+            values = (u.gain - (lower if raw else u.low) for u in order)
+            rule = {"mixture": "old", "mixture-raw": "old", "ons": "ons-half"}.get(
+                method, method
             )
-            record(method, (audit.observe(u.gain - u.low) for u in order))
-        raw = BoundedAudit(n, LEVEL, lower=lower, upper=upper)
-        record("mixture-raw", (raw.observe(u.gain) for u in order))
+            approved, spent = first_decision(
+                [span] * n, threshold, ((v, span) for v in values), rule
+            )
+            wins, labels = totals.get(method, (0, 0))
+            totals[method] = wins + approved, labels + spent
 
         endpoint = bounded_pvalue(
-            n,
+            (width,) * n,
             [u.gain - u.low for u in order],
-            lower=F(0),
-            upper=width,
             null_total=cap,
             binary=binary,
         )

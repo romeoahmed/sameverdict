@@ -3,12 +3,11 @@
 from collections.abc import Mapping
 from fractions import Fraction
 
-from knowwhen.allocation import Allocation
 from knowwhen.audit import Method, Result, decide
-from knowwhen.certificates import Stratified
-from knowwhen.diff import Diff, Difficulty, exclusive_ids
+from knowwhen.diff import Diff, Difficulty, freeze
 from knowwhen.ledger import STRATA, Event
 from knowwhen.prefix import Order, PrefixResult, certified_prefixes, prefix_decision
+from knowwhen.validation import DEFAULT_ALPHA, exactly_equal, is_natural
 
 
 class _Transcript:
@@ -21,7 +20,7 @@ class _Transcript:
         truth: Mapping[int, int],
         budget: int,
     ) -> None:
-        if type(budget) is not int or budget < 0:
+        if not is_natural(budget):
             raise ValueError(
                 f"budget must be a nonnegative label count, got {budget!r}"
             )
@@ -36,7 +35,7 @@ class _Transcript:
         event = next(self.events, None)
         if (
             event is None
-            or type(event.index) is not int
+            or not is_natural(event.index)
             or (event.stratum, event.index) != (STRATA[h], index)
         ):
             raise ValueError(f"expected purchase {(STRATA[h], index)!r}")
@@ -47,12 +46,8 @@ class _Transcript:
         if any(i not in self.truth for i in ids):
             raise ValueError(f"missing source labels for {ids!r}")
         labels = tuple(self.truth[i] for i in ids)
-        if (
-            event.labels != labels
-            or any(type(y) is not int for y in event.labels)
-            or any(
-                type(y) is not int or y < 0 or (self.binary and y > 1) for y in labels
-            )
+        if not exactly_equal(event.labels, labels) or any(
+            not is_natural(y) or (self.binary and y > 1) for y in labels
         ):
             raise ValueError(
                 f"labels differ from the source or class domain for {ids!r}"
@@ -75,9 +70,9 @@ def verify(
     truth: Mapping[int, int],
     budget: int,
     seed: int,
-    alpha: Fraction,
-    method: Method = "terminal",
-    allocation: Allocation | None = None,
+    alpha: Fraction = DEFAULT_ALPHA,
+    method: str = Method.TERMINAL,
+    allocation: str | None = None,
 ) -> None:
     """Replay a trusted design, checking every purchase, label, cost and stop.
 
@@ -86,7 +81,13 @@ def verify(
     """
     stream = _Transcript(diff, result.events, truth, budget)
     approved, reason = decide(
-        diff, budget, seed, alpha, method, allocation, stream.observe
+        diff=diff,
+        budget=budget,
+        seed=seed,
+        alpha=alpha,
+        method=method,
+        allocation=allocation,
+        observe=stream.observe,
     )
     stream.finish()
     if result.approved is not approved or result.reason != reason:
@@ -108,11 +109,8 @@ def verify_prefix(
     stream = _Transcript(diff, result.events, truth, budget)
     expected = prefix_decision(diff, budget, order, best, stream.observe)
     stream.finish()
-    if (
-        result.selected_after_observation is not best
-        or type(result.length) is not int
-        or type(result.gain) is not int
-        or (result.length, result.gain) != expected
+    if result.selected_after_observation is not best or not exactly_equal(
+        (result.length, result.gain), expected
     ):
         raise ValueError(f"prefix selection differs from replay: expected {expected!r}")
 
@@ -125,13 +123,13 @@ def verify_certified_prefixes(
     reported: tuple[int, ...],
     *,
     alpha: Fraction,
-    method: Stratified = "joint",
+    method: str = Method.JOINT,
 ) -> None:
     """Check the reported family after verifying the whole-policy transcript."""
     expected = certified_prefixes(
         diff, result, order, lengths, alpha=alpha, method=method
     )
-    if reported != expected or any(type(k) is not int for k in reported):
+    if not exactly_equal(reported, expected):
         raise ValueError(
             f"certified prefixes differ from replay: expected {expected!r}"
         )
@@ -146,29 +144,5 @@ def verify_design(
     match_by: Difficulty | None = None,
 ) -> None:
     """Verify ordered difference units against the two independent policy maps."""
-    if not old or len(old) != len(new) or diff.binary is not binary:
-        raise ValueError("frozen coverage or class domain differs")
-    for policy in (old, new):
-        if any(
-            type(i) is not int
-            or i < 0
-            or type(y) is not int
-            or y < 0
-            or (binary and y > 1)
-            for i, y in policy.items()
-        ):
-            raise ValueError("invalid source policy")
-    shared = [i for i in old if i in new and old[i] != new[i]]
-    old_scores, new_scores = (None, None) if match_by is None else match_by
-    removed = exclusive_ids(old, new, old_scores)
-    added = exclusive_ids(new, old, new_scores)
-    for units, ids in (
-        (diff.singles, list(zip(shared, shared, strict=True))),
-        (diff.pairs, list(zip(removed, added, strict=True))),
-    ):
-        if len(units) != len(ids) or any(
-            (u.old_id, u.new_id, u.old_prediction, u.new_prediction)
-            != (i, j, old[i], new[j])
-            for u, (i, j) in zip(units, ids, strict=True)
-        ):
-            raise ValueError("frozen difference disagrees with the source policies")
+    if not exactly_equal(diff, freeze(old, new, binary=binary, match_by=match_by)):
+        raise ValueError("frozen difference disagrees with the source policies")

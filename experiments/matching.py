@@ -5,7 +5,7 @@ from fractions import Fraction as F
 from itertools import combinations, product
 from math import comb, floor, perm, prod
 
-from knowwhen.bounded import BoundedAudit
+from experiments.stake_study import first_decision
 from knowwhen.certificates import pooled_pass
 from knowwhen.endpoint import bounded_pvalue, stratified_pvalue
 from knowwhen.tails import shifted_pvalue
@@ -88,13 +88,12 @@ def matching_comparison(r, outgoing, incoming):
 
     def terminal(rows):
         return (
-            bounded_pvalue(2 * r, rows[0], lower=0, upper=1, null_total=r, binary=True)
-            <= LEVEL
+            bounded_pvalue((1,) * (2 * r), rows[0], null_total=r, binary=True) <= LEVEL
         )
 
     def mixture(path):
-        audit = BoundedAudit(2 * r, LEVEL, lower=F(0), upper=F(1), null_total=F(r))
-        return any(audit.observe(z) for z in path)
+        approved, _ = first_decision((1,) * (2 * r), r, ((z, 1) for z in path), "old")
+        return approved
 
     print(
         "unpaired pooled",
@@ -134,9 +133,7 @@ def unequal_coverage():
             (pooled,),
             (sum(draws),),
             lambda rows: (
-                bounded_pvalue(
-                    len(pooled), rows[0], lower=0, upper=2, null_total=floor(cap)
-                )
+                bounded_pvalue((2,) * len(pooled), rows[0], null_total=floor(cap))
                 <= LEVEL
             ),
         )

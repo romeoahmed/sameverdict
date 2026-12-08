@@ -1,83 +1,143 @@
 """Fixed-budget upper tails for unpaired finite populations."""
 
+from bisect import bisect_left
 from collections import Counter
 from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from fractions import Fraction
+from functools import lru_cache
 from itertools import product
-from math import comb, prod
+from math import comb, lcm, prod
 
-from knowwhen.bounded import as_fraction
+from knowwhen.validation import as_fraction, is_natural, validate_bool
 
 type Rational = int | Fraction
 type Mass = dict[Fraction, int]
 
 
+@dataclass(frozen=True, slots=True)
+class _StopLoss:
+    """Supporting knots of the stop-loss transform in integer lattice units."""
+
+    scale: int
+    maximum: int
+    denominator: int
+    # At each knot store the mass and first moment strictly above it.
+    segments: tuple[tuple[int, int, int], ...]
+
+    def pvalue(self, score: Fraction) -> Fraction:
+        scaled = score * self.scale
+        if scaled > self.maximum:
+            return Fraction(0)
+        # The derivative on the right of a knot has the sign of
+        # E[X | X > knot] - score. Conditional tail means increase.
+        a, b = scaled.as_integer_ratio()
+        index = bisect_left(self.segments, 0, key=lambda row: row[2] * b - a * row[1])
+        if index == len(self.segments):
+            return Fraction(1)
+        knot, count, moment = self.segments[index]
+        if scaled <= knot:
+            return Fraction(1)
+        return min(
+            Fraction(1),
+            Fraction((moment - knot * count) * b, self.denominator * (a - b * knot)),
+        )
+
+
+@lru_cache(maxsize=8)
+def _stop_loss(
+    widths: tuple[tuple[Fraction, int], ...], draws: int, cap: Fraction
+) -> _StopLoss:
+    """Build one extremal sample-sum law for all ranks of the frozen design."""
+    scale = lcm(cap.denominator, *(w.denominator for w, _ in widths))
+    room = int(cap * scale)
+    size = sum(n for _, n in widths)
+    # Keys count selected full-width entries and their total in lattice units.
+    states = {(0, 0): 1}
+    filled = 0
+    for width, multiplicity in widths:
+        if not room or not width:
+            break
+        step = int(width * scale)
+        n = min(multiplicity, room // step)
+        if n:
+            choices = tuple(comb(n, j) for j in range(min(n, draws) + 1))
+            next_states: Counter[tuple[int, int]] = Counter()
+            for (count, score), weight in states.items():
+                for j in range(min(n, draws - count) + 1):
+                    next_states[count + j, score + step * j] += weight * choices[j]
+            states = dict(next_states)
+            room -= n * step
+            filled += n
+        if n < multiplicity:
+            break
+
+    # All other entries are zero, except for a single possible partial entry.
+    zeros = size - filled - bool(room)
+    completions = tuple(comb(zeros, k) for k in range(min(zeros, draws) + 1))
+    mass: Counter[int] = Counter()
+    for (count, score), weight in states.items():
+        k = draws - count
+        if k <= zeros:
+            mass[score] += weight * completions[k]
+        if room and 1 <= k <= zeros + 1:
+            mass[score + room] += weight * completions[k - 1]
+
+    count, moment = 0, 0
+    segments = []
+    for knot in sorted(mass, reverse=True):
+        if count:
+            segments.append((knot, count, moment))
+        count += mass[knot]
+        moment += knot * mass[knot]
+    return _StopLoss(scale, max(mass), count, tuple(reversed(segments)))
+
+
 def bounded_pvalue(
-    size: int,
+    widths: Sequence[Rational],
     observed: Sequence[Rational],
     *,
-    lower: Rational = Fraction(-1),
-    upper: Rational = Fraction(1),
-    null_total: Rational = Fraction(0),
+    null_total: Rational,
     binary: bool = False,
 ) -> Fraction:
-    """Test a bounded total at one fixed uniform look, optionally on two endpoints.
+    """Test a fixed uniform sample sum using frozen, row-minimum-shifted widths.
 
-    A binary declaration concerns the entire population. The general bound
-    uses the extremal bounded population at the null total.
+    Each population value lies in [0, widths[i]]. With a binary declaration
+    every value is either zero or the largest width, giving an exact tail.
+    Otherwise the extremal bounded population supplies a stop-loss upper bound.
     """
-    if type(binary) is not bool:
-        raise ValueError("binary must be a boolean declaration about the population.")
-    low, high, cap = map(as_fraction, (lower, upper, null_total))
+    validate_bool(binary, "binary")
+    cap = as_fraction(null_total)
+    histogram = Counter(map(as_fraction, widths))
+    width = max(histogram, default=Fraction())
+    if min(histogram, default=Fraction()) < 0:
+        raise ValueError("Row widths must be nonnegative.")
+    if binary and set(histogram).difference((0, width)):
+        raise ValueError("Binary support requires a common nonzero width.")
+    size, m = len(widths), len(observed)
     values = tuple(map(as_fraction, observed))
-    m = len(values)
-    if type(size) is not int or size < m or low > high:
-        raise ValueError(
-            "Expected a population at least as large as the sample and lower <= upper."
-        )
-    if any(z < low or z > high or (binary and z not in (low, high)) for z in values):
+    if m > size:
+        raise ValueError("Sample exceeds the frozen population size.")
+    if any(z < 0 or z > width or (binary and z not in (0, width)) for z in values):
         raise ValueError("An observation is outside the declared support.")
-    score = sum(values, Fraction(0))
-    if score + (size - m) * low > cap:
+    score = sum(values, Fraction())
+    if score > cap:
         return Fraction(0)
-    if cap >= size * high or not m:
+    if not m or not width:
         return Fraction(1)
-
-    span = high - low
-    successes, remainder = divmod(cap - size * low, span)
-    denominator = comb(size, m)
     if binary:
-        a = values.count(high)
+        successes = min(histogram[width], cap // width)
+        a = values.count(width)
         return Fraction(
             sum(
                 comb(successes, j) * comb(size - successes, m - j)
                 for j in range(max(a, m + successes - size), min(m, successes) + 1)
             ),
-            denominator,
+            comb(size, m),
         )
-
-    # At fixed total, pushing mass to the endpoints maximizes every convex
-    # function of a uniform sample sum. At most one ID has intermediate gain.
-    interior = int(bool(remainder))
-    failures = size - successes - interior
-    masses: Counter[Fraction] = Counter()
-    for taken in range(min(m, interior) + 1):
-        for plus in range(max(0, m - taken - failures), min(successes, m - taken) + 1):
-            value = m * low + plus * span + taken * remainder
-            masses[value] += comb(successes, plus) * comb(failures, m - taken - plus)
-    if score > max(masses):
-        return Fraction(0)
-    # Minimize E[(X-t)+]/(score-t) at the supporting knots below score.
-    tail_count, tail_sum = 0, Fraction(0)
-    best = Fraction(1)
-    for knot in sorted(masses, reverse=True):
-        if knot < score:
-            best = min(
-                best, (tail_sum - knot * tail_count) / (denominator * (score - knot))
-            )
-        tail_count += masses[knot]
-        tail_sum += knot * masses[knot]
-    return best
+    groups = tuple(sorted(histogram.items(), reverse=True))
+    capacity = sum((w * n for w, n in groups), Fraction())
+    return _stop_loss(groups, m, min(cap, capacity)).pvalue(score)
 
 
 def _counts(total: int, categories: int) -> Iterator[tuple[int, ...]]:
@@ -130,7 +190,7 @@ def stratified_pvalue(
         support = tuple(map(as_fraction, alphabet))
         sample = tuple(map(as_fraction, observed))
         m = len(sample)
-        if type(n) is not int or not (0 < m <= n or m == n == 0):
+        if not is_natural(n) or not (0 < m <= n or m == n == 0):
             raise ValueError("Each nonempty stratum requires a positive fixed sample.")
         if (
             not support

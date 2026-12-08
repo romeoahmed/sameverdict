@@ -1,10 +1,21 @@
 """Predictable purchases from two finite strata with different label prices."""
 
 from collections.abc import Sequence
+from enum import StrEnum
 from fractions import Fraction
-from typing import Literal
+from typing import assert_never
 
-type Allocation = Literal["single", "proportional", "variance", "information", "pooled"]
+
+class Allocation(StrEnum):
+    """Frozen choice of which stratum to buy next."""
+
+    SINGLE = "single"
+    PROPORTIONAL = "proportional"
+    VARIANCE = "variance"
+    INFORMATION = "information"
+    POOLED = "pooled"
+
+
 type Histories = Sequence[Sequence[int]]
 COSTS = (1, 2)
 
@@ -65,14 +76,19 @@ def select(
     available: Sequence[int],
 ) -> int:
     """Choose an affordable stratum from purchases already made."""
-    if allocation == "pooled":
-        raise ValueError("Pooled sampling requires a uniform permutation.")
-    if len(available) == 1 or allocation == "single":
-        return available[0]
-    if allocation == "proportional":
-        scores = [Fraction(n, len(z) + 1) for n, z in zip(sizes, gains, strict=True)]
-    elif allocation == "variance":
-        scores = _variance(sizes, gains)
-    else:
-        scores = information(sizes, gains)
+    match allocation:
+        case Allocation.POOLED:
+            raise ValueError("Pooled sampling requires a uniform permutation.")
+        case Allocation.SINGLE:
+            return available[0]
+        case Allocation.PROPORTIONAL:
+            scores = [
+                Fraction(n, len(z) + 1) for n, z in zip(sizes, gains, strict=True)
+            ]
+        case Allocation.VARIANCE:
+            scores = _variance(sizes, gains)
+        case Allocation.INFORMATION:
+            scores = information(sizes, gains)
+        case _:
+            assert_never(allocation)
     return max(available, key=scores.__getitem__)

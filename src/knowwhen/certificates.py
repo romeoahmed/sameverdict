@@ -2,31 +2,44 @@
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from fractions import Fraction
 from functools import cache, lru_cache
 from itertools import accumulate
 from math import comb
-from typing import Literal, TypeIs
+from typing import Literal
 
-type Stratified = Literal["joint", "directional", "rate", "robust"]
+from knowwhen.validation import validate_level
+
+
+class Method(StrEnum):
+    """Whole-policy methods: four primary designs followed by study comparisons."""
+
+    TERMINAL = "terminal"
+    POOLED_SIGN = "pooled-sign"
+    DIRECTIONAL = "directional"
+    FIXED = "fixed"
+
+    SCHEDULED = "scheduled"
+    DOUBLING = "doubling"
+    POOLED = "pooled"
+    JOINT = "joint"
+    RATE = "rate"
+    ROBUST = "robust"
+
+
 type _Predictor = Literal["neutral", "symmetric", "guarded"]
 
 
-_COMPONENTS: dict[Stratified, tuple[_Predictor, ...]] = {
-    "joint": ("symmetric",),
-    "directional": ("neutral",),
-    "rate": ("guarded",),
-    "robust": ("neutral", "guarded"),
+_COMPONENTS: dict[str, tuple[_Predictor, ...]] = {
+    Method.JOINT: ("symmetric",),
+    Method.DIRECTIONAL: ("neutral",),
+    Method.RATE: ("guarded",),
+    Method.ROBUST: ("neutral", "guarded"),
 }
 
 
-def validate_level(alpha: Fraction) -> None:
-    """Require an exact probability strictly between zero and one."""
-    if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
-        raise ValueError(f"alpha must be a Fraction in (0, 1), got {alpha!r}")
-
-
-def is_stratified(method: str) -> TypeIs[Stratified]:
+def is_stratified(method: str) -> bool:
     """Whether the certificate accepts a predictable choice of stratum."""
     return method in _COMPONENTS
 
@@ -214,11 +227,13 @@ def stratified_pass(
     paired: Sequence[int],
     alpha: Fraction,
     *,
-    method: Stratified,
+    method: str,
     binary: bool = False,
 ) -> bool:
     """Test joint nonpositive gain on two within-stratum uniform streams."""
     validate_level(alpha)
+    if not is_stratified(method):
+        raise ValueError(f"unknown stratified method {method!r}")
     components = _COMPONENTS[method]
     first = _Sample.observe(s, single, binary)
     second = _Sample.observe(r, paired, False)

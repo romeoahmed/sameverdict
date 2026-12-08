@@ -5,16 +5,17 @@ from fractions import Fraction
 from multiprocessing import get_context
 from multiprocessing.connection import Connection
 from types import TracebackType
-from typing import Self
+from typing import Self, overload
 
-from knowwhen.allocation import Allocation
-from knowwhen.audit import Method, Result, run
+from knowwhen.audit import Result, run
+from knowwhen.chow import ChowDiff, ChowResult, run_chow
 from knowwhen.diff import Diff
 from knowwhen.ledger import Ledger
 from knowwhen.prefix import Order, PrefixResult, inspect_prefix
+from knowwhen.validation import DEFAULT_ALPHA
 
 
-def _worker(channel: Connection, diff: Diff) -> None:
+def _worker(channel: Connection, diff: Diff | ChowDiff) -> None:
     def fetch(ids: tuple[int, ...]) -> tuple[int, ...]:
         channel.send(("buy", ids))
         kind, payload = channel.recv()
@@ -27,7 +28,13 @@ def _worker(channel: Connection, diff: Diff) -> None:
             method, budget, design = command
             try:
                 ledger = Ledger(budget, fetch)
-                if method == "prefix":
+                if isinstance(diff, ChowDiff):
+                    if method == "prefix":
+                        raise ValueError(
+                            "Prefix purchases require an equal-coverage design."
+                        )
+                    result = run_chow(diff, ledger, **design)
+                elif method == "prefix":
                     result = inspect_prefix(diff, ledger, **design)
                 else:
                     result = run(diff, ledger, **design)
@@ -37,14 +44,14 @@ def _worker(channel: Connection, diff: Diff) -> None:
                 channel.send(("result", result))
 
 
-class AuditWorker:
+class AuditWorker[D: (Diff, ChowDiff)]:
     """Reuse one spawned process for trials on the same frozen difference.
 
     Enter the context in the evaluator. Each command gets fresh ledgers on
     both sides of the pipe. Only responses to paid requests contain labels.
     """
 
-    def __init__(self, diff: Diff, truth: Mapping[int, int]) -> None:
+    def __init__(self, diff: D, truth: Mapping[int, int]) -> None:
         self._diff = diff
         self._truth = truth
 
@@ -93,24 +100,47 @@ class AuditWorker:
             else:
                 self._channel.send(("labels", labels))
 
+    @overload
+    def run(
+        self: AuditWorker[Diff],
+        budget: int,
+        *,
+        seed: int,
+        alpha: Fraction = DEFAULT_ALPHA,
+        method: str = "terminal",
+        allocation: str | None = None,
+    ) -> Result: ...
+
+    @overload
+    def run(
+        self: AuditWorker[ChowDiff],
+        budget: int,
+        *,
+        seed: int,
+        alpha: Fraction = DEFAULT_ALPHA,
+        method: str = "terminal",
+    ) -> ChowResult: ...
+
     def run(
         self,
         budget: int,
         *,
         seed: int,
-        alpha: Fraction,
-        method: Method = "terminal",
-        allocation: Allocation | None = None,
-    ) -> Result:
+        alpha: Fraction = DEFAULT_ALPHA,
+        method: str = "terminal",
+        allocation: str | None = None,
+    ) -> Result | ChowResult:
         """Run a whole-policy audit with a new balance and permutation rank."""
-        return self._trial(
-            "whole",
-            budget,
-            {"seed": seed, "alpha": alpha, "method": method, "allocation": allocation},
-            Result,
-        )
+        design: dict[str, object] = {"seed": seed, "alpha": alpha, "method": method}
+        if isinstance(self._diff, ChowDiff):
+            if allocation is not None:
+                raise ValueError("Chow audits require uniform sampling.")
+            return self._trial("whole", budget, design, ChowResult)
+        return self._trial("whole", budget, design | {"allocation": allocation}, Result)
 
-    def prefix(self, budget: int, order: Order, *, best: bool = False) -> PrefixResult:
+    def prefix(
+        self: AuditWorker[Diff], budget: int, order: Order, *, best: bool = False
+    ) -> PrefixResult:
         """Purchase a frozen prefix in a fresh standalone trial."""
         return self._trial(
             "prefix", budget, {"order": order, "best": best}, PrefixResult

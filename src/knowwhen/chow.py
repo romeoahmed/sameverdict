@@ -3,21 +3,35 @@
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from enum import StrEnum
 from fractions import Fraction
 from functools import cache
 from math import gcd, lcm
-from typing import Literal
+from typing import assert_never
 
 from knowwhen.audit import Reason
-from knowwhen.bounded import Bet, BoundedAudit, as_fraction
-from knowwhen.certificates import validate_level
+from knowwhen.bounded import BoundedAudit
 from knowwhen.diff import validate_policy
 from knowwhen.endpoint import bounded_pvalue
 from knowwhen.ledger import Ledger
 from knowwhen.sampling import permutation
+from knowwhen.validation import (
+    DEFAULT_ALPHA,
+    as_fraction,
+    exactly_equal,
+    is_natural,
+    validate_bool,
+    validate_level,
+)
 
 type Matrix = tuple[tuple[Fraction, ...], ...]
-type ChowMethod = Bet | Literal["terminal"]
+
+
+class ChowMethod(StrEnum):
+    """Decision times for a uniformly sampled reject-option audit."""
+
+    TERMINAL = "terminal"
+    ANYTIME = "anytime"
 
 
 def _cost(value: int | Fraction) -> Fraction:
@@ -53,12 +67,15 @@ class Change:
     new: int | None
     support: tuple[Fraction, ...]
 
+    @property
+    def width(self) -> Fraction:
+        """Return the frozen range of attainable gains."""
+        return self.support[-1] - self.support[0]
+
     def gain(self, label: int, loss: Loss) -> Fraction:
         """Evaluate old minus new loss on the released label."""
-        if (
-            type(label) is not int
-            or label < 0
-            or (loss.classes is not None and label >= loss.classes)
+        if not is_natural(label) or (
+            loss.classes is not None and label >= loss.classes
         ):
             raise ValueError(f"Label {label!r} is outside the frozen class domain.")
         return loss.at(self.old, label) - loss.at(self.new, label)
@@ -71,7 +88,6 @@ class ChowDiff:
     units: tuple[Change, ...]
     loss: Loss
     null_total: Fraction
-    width: Fraction
     endpoints_only: bool
 
     def __len__(self) -> int:
@@ -92,10 +108,8 @@ def freeze_chow(
     Matrix rows index truth and columns index predictions. With no matrix,
     use zero-one loss. Absent IDs represent rejection under that policy.
     """
-    if not isinstance(reject_cost, Fraction) or not 0 < reject_cost < 1:
-        raise ValueError("reject_cost must be a Fraction strictly between 0 and 1.")
-    if type(binary) is not bool:
-        raise ValueError("binary must be a boolean.")
+    validate_level(reject_cost, name="reject_cost")
+    validate_bool(binary, "binary")
     matrix = None if loss is None else tuple(tuple(map(_cost, row)) for row in loss)
     classes = 2 if binary else None
     if matrix is not None:
@@ -129,13 +143,27 @@ def freeze_chow(
     # Center each row at its attainable minimum. Unknown labels can only add
     # multiples of the common rational spacing to the resulting population sum.
     shifts = {v - support[0] for support in frequencies for v in support}
-    width = max(shifts, default=Fraction())
     threshold = -sum((k * values[0] for values, k in frequencies.items()), Fraction())
-    if width:
+    if any(shifts):
         denominator = lcm(*(v.denominator for v in shifts))
         step = Fraction(gcd(*(int(v * denominator) for v in shifts)), denominator)
         threshold = (threshold // step) * step
-    return ChowDiff(tuple(changes), costs, threshold, width, len(shifts) <= 2)
+    return ChowDiff(tuple(changes), costs, threshold, len(shifts) <= 2)
+
+
+def verify_chow_design(
+    diff: ChowDiff,
+    old: Mapping[int, int],
+    new: Mapping[int, int],
+    *,
+    reject_cost: Fraction,
+    loss: Sequence[Sequence[int | Fraction]] | None = None,
+    binary: bool = False,
+) -> None:
+    """Reconstruct the design from its signed source policies and loss specification."""
+    expected = freeze_chow(old, new, reject_cost=reject_cost, loss=loss, binary=binary)
+    if not exactly_equal(diff, expected):
+        raise ValueError("Frozen Chow design differs from its source policies or loss.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,52 +185,69 @@ def run_chow(
     ledger: Ledger,
     *,
     seed: int,
-    alpha: Fraction,
-    method: ChowMethod = "terminal",
+    alpha: Fraction = DEFAULT_ALPHA,
+    method: str = ChowMethod.TERMINAL,
 ) -> ChowResult:
     """Audit total Chow gain on one uniform, single-price permutation."""
     validate_level(alpha)
-    if method not in ("terminal", "kelly", "ons", "mixture"):
-        raise ValueError(f"unknown Chow method {method!r}")
+    design = ChowMethod(method)
     order = permutation(len(diff), seed)
     limit = min(ledger.remaining, len(diff))
     purchases: list[tuple[int, int]] = []
 
-    def purchase(index: int) -> Fraction:
+    def shifted(index: int) -> Fraction:
         unit = diff.units[index]
         (label,) = ledger.buy((unit.id,))
         purchases.append((unit.id, label))
-        return unit.gain(label, diff.loss)
+        return unit.gain(label, diff.loss) - unit.support[0]
+
+    widths = tuple(unit.width for unit in diff.units)
+    capacity = sum(widths, Fraction())
+    if widths and (diff.null_total < 0 or diff.null_total >= capacity):
+        return ChowResult((), diff.null_total < 0, "determined")
 
     if limit == len(diff):
-        gain = sum(purchase(i) for i in order)
-        return ChowResult(tuple(purchases), gain > 0, "census")
+        total = Fraction()
+        for i in order:
+            total += shifted(i)
+            capacity -= widths[i]
+            if design is ChowMethod.ANYTIME and (
+                total > diff.null_total or total + capacity <= diff.null_total
+            ):
+                break
+        reason = "census" if len(purchases) == len(diff) else "determined"
+        return ChowResult(tuple(purchases), total > diff.null_total, reason)
 
-    if diff.null_total < 0 or diff.null_total >= len(diff) * diff.width:
-        return ChowResult((), diff.null_total < 0, "determined")
-    observed = (purchase(i) - diff.units[i].support[0] for i in order[:limit])
-    if method == "terminal":
-        approved = (
-            bounded_pvalue(
-                len(diff),
-                tuple(observed),
-                lower=Fraction(),
-                upper=diff.width,
-                null_total=diff.null_total,
-                binary=diff.endpoints_only,
+    approved = False
+    match design:
+        case ChowMethod.TERMINAL:
+            sample = order[:limit]
+            observed = tuple(shifted(i) for i in sample)
+            room = capacity - sum(widths[i] for i in sample)
+            if sum(observed) + room <= diff.null_total:
+                return ChowResult(tuple(purchases), False, "determined")
+            approved = (
+                bounded_pvalue(
+                    widths,
+                    observed,
+                    null_total=diff.null_total,
+                    binary=diff.endpoints_only,
+                )
+                <= alpha
             )
-            <= alpha
-        )
-    else:
-        audit = BoundedAudit(
-            len(diff),
-            alpha,
-            method=method,
-            lower=Fraction(),
-            upper=diff.width,
-            null_total=diff.null_total,
-        )
-        approved = any(audit.observe(y) for y in observed)
+        case ChowMethod.ANYTIME:
+            audit = BoundedAudit(
+                widths, diff.null_total, alpha, binary=diff.endpoints_only
+            )
+            for i in order[:limit]:
+                decision = audit.observe(shifted(i), widths[i])
+                if decision is False:
+                    return ChowResult(tuple(purchases), False, "determined")
+                if decision is True:
+                    approved = True
+                    break
+        case _:
+            assert_never(design)
     return ChowResult(tuple(purchases), approved, "certified" if approved else "budget")
 
 
@@ -213,8 +258,8 @@ def verify_chow(
     truth: Mapping[int, int],
     budget: int,
     seed: int,
-    alpha: Fraction,
-    method: ChowMethod = "terminal",
+    alpha: Fraction = DEFAULT_ALPHA,
+    method: str = ChowMethod.TERMINAL,
 ) -> None:
     """Replay the frozen draw and first crossing against evaluator-owned labels."""
 
@@ -226,11 +271,7 @@ def verify_chow(
     expected = run_chow(
         diff, Ledger(budget, source), seed=seed, alpha=alpha, method=method
     )
-    if (
-        result != expected
-        or type(result.approved) is not bool
-        or any(type(i) is not int or type(y) is not int for i, y in result.purchases)
-    ):
+    if not exactly_equal(result, expected):
         raise ValueError(
             "Chow transcript differs from its frozen design or source labels."
         )

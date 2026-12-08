@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from fractions import Fraction
 from math import comb
 
-from knowwhen.certificates import validate_level
+from knowwhen.validation import validate_level
 
 
 def _upper_tail(total: int, successes: int, draws: int, threshold: int) -> Fraction:

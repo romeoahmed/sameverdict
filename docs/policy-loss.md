@@ -45,9 +45,9 @@ the exact same null is $\sum_iY_i\le g\lfloor H/g\rfloor$. Constant gains
 need no division. The integer reduction uses the full frozen class domain
 and applies before the first purchase. For $(s,o,i)=(2,4,1)$, zero-one
 loss and $\lambda=1/2$, the cap tightens from $9/2$ to 4. Three shifted
-draws $(2,1,1)$ remain compatible with a nonpositive gain. At this look the four-account
-mixture below rises from $21725/1728$ to $797/32$, crossing 20 only with
-the lattice correction.
+draws $(2,1,1)$ remain compatible with a nonpositive gain. At this look the five-stake portfolio rises from
+$15886091/2764800$ to $52441/5120$, crossing 10 only with the lattice
+correction. At level 5% neither value suffices.
 
 For zero-one loss and $S$ empty, $Y$ is the outgoing error or incoming
 correctness indicator. The unknown total is one integer $K$ and the null is
@@ -62,13 +62,11 @@ stratum instead requires a test for that acquisition design.
 
 The policy API accepts an exact truth-by-prediction matrix. It derives
 the attainable gains, including ties or different costs when both predictions
-are wrong. `run_chow` uses a uniform permutation, a census when affordable,
-and a single terminal look by default. It uses an exact two-point tail or a
-conservative fixed-look bound. For earlier decisions select
-`method="mixture"`, `"kelly"` or `"ons"`. Purchase transcripts can be replayed with only the bought
-source labels. The [independent policy tests](../tests/test_chow.py) compare
-census decisions with losses evaluated directly on the full batch and
-enumerate mixed binary nulls after lattice rounding.
+are wrong. `run_chow` offers a single terminal look by default and an
+`anytime` alternative. Both work from the same uniformly ordered IDs.
+`verify_chow_design` rebuilds the plan from the original policies and loss.
+`verify_chow` checks the purchases and first eligible decision against that
+plan and the source labels. [Direct batch-loss checks](../tests/test_chow.py)
 
 ## When matching reduces variance
 
@@ -137,7 +135,7 @@ $1/20$, and differ only in which endpoint errors are matched within a row
 group. For paired units the endpoint is the conditional signed hypergeometric
 test and the anytime test bets on discordant signs. For pooled individual
 IDs the endpoint is exact binary hypergeometric and the anytime test uses
-the four-stake bounded mixture. Each endpoint spends the full budget.
+the original four-stake bounded mixture in this historical comparison. Each endpoint spends the full budget.
 Sequential power is the probability of crossing by that budget.
 The fixed-stratum results use the exact test below.
 
@@ -182,38 +180,53 @@ power comparison without any asymptotic variance approximation.
 
 ## One fixed endpoint for bounded gains
 
-For a uniform sample of $m$ without replacement, let $x$ be its observed sum.
-All population values lie in $[l,u]$ and their total under the null is at
-most $H$. Seeing $x+(N-m)l>H$ rules out the null. Otherwise raise population
-coordinates until the total equals $H$ (if $H\ge Nu$, return one). Among
-such populations form an extreme vector with
-$K=\lfloor(H-Nl)/(u-l)\rfloor$ upper endpoints, at most one interior value
-$l+H-Nl-K(u-l)$, and all remaining values $l$. Let $X_*$ be the sum from a
-uniform subset of this vector. For any increasing convex $f$, the expected
-$f$ of the sample sum is maximized at the extreme vector. Indeed, moving
-two interior coordinates apart at fixed sum increases this expectation.
-Subsets containing both or neither give identical contributions. Subsets
-containing just one can be paired by exchanging those coordinates, and
-convexity increases the sum of their two contributions. Iterate until one
-interior coordinate remains at most. This finite-sampling convex ordering
-is related to results of Greene and Wellner. [Original paper](https://arxiv.org/abs/1507.08298)
+Let $w_i$ be each row's largest shifted gain. Under the null, $0\le y_i\le
+w_i$ and $\sum_i y_i\le H$. For $H\ge0$ put $h=\min(H,\sum_i w_i)$.
+Fill the largest widths first to total $h$, leaving at most one partially
+filled row. The resulting $y^*$ is the worst population for every
+increasing convex function of a uniformly sampled sum.
 
-For $t<x$, the indicator of a sum at least $x$ is bounded by its positive
-part above $t$ divided by $x-t$. A valid upper-tail p-value is thus
+**Proof.** Sort widths in descending order. The first $k$ sorted coordinates
+of any feasible $y$ sum to at most $\min(h,\sum_{i=1}^k w_{(i)})$, exactly
+the $k$th prefix sum of $y^*$. If $\sum y_i<h$, increase coordinates within
+their boxes until the total reaches $h$. Now $y^*$ majorizes the resulting
+vector, which is a convex combination of permutations of $y^*$.
+For any increasing convex $f$, the average of $f(\sum_{i\in J}y_i)$ over
+uniform size-$m$ subsets is symmetric, increasing and convex, since each
+summand is convex in $y$. Monotonicity followed by Jensen's inequality proves
+the claim. The same extremizer attains **all** stop-loss moments in the
+continuous box relaxation. A discrete policy alphabet may omit the partial
+entry. [Related uniform-bound result of Greene and Wellner](https://arxiv.org/abs/1507.08298)
 
-$$p(x)=\min\left\{1,\inf_{t<x}\frac{\mathbb E(X_*-t)_+}{x-t}\right\}.$$
+For observed shifted sum $x$ and extremal sample sum $X^*$, report
+$$
+p(x)=\min\left(1,\inf_{t<x}\frac{\mathbb E[(X^*-t)_+]}{x-t}\right).
+$$
+The positive-part ratio bounds the indicator of a sum at least $x$.
+With widths $(1,3/4,1/2,1/4)$, $H=1$, $m=1$ and $x=3/8$, at most two
+of four feasible values can reach $x$, and two can. The sharp tail is
+$1/2$ while the stop-loss bound is $2/3$. For global two-point support
+$\{0,W\}$ use the exact hypergeometric upper tail at
+$K_0=\min(\#\{w_i=W\},\lfloor H/W\rfloor)$ instead.
 
-The extreme population attains the numerator for every $t$. The tail
-majorant may be conservative. For $x$ above the largest possible sum return
-zero. Otherwise the ratio is fractional linear between successive knots, so
-the infimum is attained at a support point below $x$ or in the limit $t\to-\infty$.
-Enumerating selection of the possible interior value and the number
-of upper endpoints gives at most $2(m+1)$ support points. One sorted pass
-suffices, using integer subset counts and rational arithmetic. If the entire
-population is known to use just $l,u$, the exact largest null tail is instead
-the hypergeometric upper tail at $K$. Replacing any lower endpoint by an
-upper endpoint increases the sample sum under a common subset draw. Declare
-two-point support before purchases.
+**Computation.** Clear rational denominators once. A group of $n$ filled
+rows of integer width $d$ adds $j$ draws, score $jd$ and multiplicity
+$\binom nj$ to the dynamic program. Complete each state with zero rows and
+with or without the one partial row. For common widths this is the familiar
+sum of two hypergeometric masses. The derivative of the stop-loss ratio
+between knots has the sign of $\mathbb E[X^*\mid X^*>t]-x$; this tail
+mean increases. Search the sorted knots once per query using cached integer
+tail counts and moments. Designs with many incommensurable widths can
+produce many distinct sums.
+
+At $N=512$, $m=128$, the synthetic benchmark used 104 widths of $4/3$,
+168 of 1 and 240 of $1/3$, with $H=1963/6$. On 512 matched ranks the
+row-wise bound approved 48 times and the common maximum width approved 16.
+A local Python 3.15 arm64 run took 0.29 and 0.24 seconds respectively,
+including initial construction, decoding and scoring all ranks. The
+[benchmark](../experiments/endpoint_benchmark.py) runs with
+`uv run python -m experiments.endpoint_benchmark`. The [endpoint tests](../tests/test_endpoint.py)
+compare the optimized result with subset counts and every supporting knot.
 
 ## Fixed independent samples from S, O and I
 
@@ -242,67 +255,131 @@ For a synthetic unequal-coverage example set $(s,o,i)=(3,5,2)$ and
 $\lambda=1/4$. After subtracting each stratum's known lower gain, the
 populations are $(2,2,0)$, $(1,1,1,0,0)$ and $(1,0)$. The shifted null
 total is at most $23/4$, equivalently at most five, and the true gain is
-$9/4$. At seven labels the pooled bound has exact power $8/15$. The
+$9/4$. At seven labels the original common-width pooled bound has exact power $8/15$. The
 three-stratum test has power $2/5$ with counts (2, 3, 2) and $17/20$ with
 (3, 3, 1). At eight labels pooled power is $4/5$ and the fixed counts
 (2, 4, 2) and (3, 4, 1) give $3/5$ and one. Using the original rational
 null threshold gives the same pooled approval counts here. These allocations
 are separate tests with the same label budget.
 
-## A one-dimensional anytime certificate
+## The sequential decision
 
-Fix a batch of $N$ rational values in $[L,U]$ and a rational cap $H$. Draw
-uniformly without replacement. After $t$ draws with observed sum $g$,
-the next conditional mean under $\sum Y_i\le H$ is at most
-$b=\min(U,(H-g)/(N-t))$. For $L<b$, select a fraction $f\in[0,1]$ before
-observing $Y$ and multiply capital by
+Let $g$ be the sum purchased so far, $R$ the remaining IDs, $M=|R|$,
+$V=\sum_{i\in R}w_i$ and $U=\max_{i\in R}w_i$. Each quantity is
+known before the next purchase. If $g>H$ then improvement is certain.
+If $g+V\le H$ even the best completion cannot improve the batch. An
+anytime audit ends immediately at either boundary. With enough budget
+for a census, only these exact decisions can stop it early. A terminal
+audit checks logical feasibility before buying and at its sole endpoint.
+For example, with widths $(1,1,0,\ldots,0)$ on 100 IDs and $H=1$,
+observing 0 and 1 on the two variable rows proves a tie. A tail based
+only on the purchased sum would give $1/50$.
 
-$$1+f X,\qquad X=(Y-b)/(b-L).$$
+**Futility preserves power path by path.** On a genuinely improving batch
+$g+V$ always exceeds $H$. On a null batch the guard may remove a false
+approval. With widths $(1,1,0,\ldots,0)$ on 151 IDs and $H=1$, buy a
+width-one row returning zero. Retention is certain. If the auditor keeps
+betting and next buys the only width-one success, the five-stake wealth
+becomes the mean of $(1-f)(1+149f)$, above 20. All completions of the
+first purchase are null. On eight outgoing rows with rejection price
+$3/4$ and budget seven, exact enumeration gives mean costs of $2$,
+$18/7$ and $23/4$ at zero, two and six outgoing errors, with no approvals.
+Six errors is the break-even case.
 
-Since $X\ge-1$ and $E[X\mid\mathcal F_t]\le0$, this factor is nonnegative
-and its conditional expectation is at most one. The largest solvent linear
-stake is $f=1$ whenever the next gain could be $L$. If $b=L$, a compatible
-null has only lower endpoints left. An observation above $L$ then rules it
-out exactly. At each purchase check whether $g+(N-t)L>H$ already proves
-improvement or $g+(N-t)U\le H$ precludes it. A complete census decides ties exactly. For every fixed null these support checks can add no false
-approvals. The remaining approvals require a nonnegative test
-supermartingale started at one to cross $1/\alpha$, so their probability
-over the entire purchase path is at most $\alpha$. These statements require
-a uniform pooled order. A targeted next-stratum purchase changes the mean
-bound.
+**General bounded gains.** At a live prefix the next conditional mean is
+at most $b=\min(U,(H-g)/M)$ since the next ID is uniform over *all* remaining
+IDs. For $b>0$ multiply each account by $1-f+fY/b$. For $b=0$ a feasible
+null can yield only zero; a positive observation rules it out. Select the
+fractions before drawing and remove the realized row width only after
+updating. Each factor is nonnegative and has conditional expectation at most
+one under every null. An equally weighted sum of these supermartingales can
+reach $1/\alpha$ with probability at most $\alpha$ by Ville's inequality.
+Since $H-g<V\le MU$ at a live prefix, the clipping at $U$ cannot itself
+explain a power gain. The remaining widths matter for the logical stop.
 
-Three stake laws use the same observation and threshold.
+The general portfolio puts one fifth of the initial capital on each of
+$1/16,1/8,1/4,1/2,3/4$. The fractions are dimensionless and are unchanged
+when all losses and the cap are multiplied by the same positive constant.
+Each account survives a zero, and the total wealth is at least one fifth
+of the best of the five individual wealths. This gives a wealth guarantee;
+it places no uniform lower bound on power relative to a different test.
+[Finite-population betting framework of Waudby-Smith and Ramdas](https://doi.org/10.1093/jrsssb/qkad009)
 
-- **Mixture.** Give a quarter of the initial capital to each fixed
-  fraction $1/4,1/2,3/4,1$. Sum their evolving capitals. The mixture always
-  has at least one quarter of the capital of the best of these four accounts.
-  This bound applies to wealth and gives no constant-factor power guarantee.
-- **Plug-in Kelly.** Shrink the past mean toward two pseudo-observations,
-  $U$ and $H/N$, giving $a=(g+U+H/N)/(t+2)$. Fit a distribution on the two
-  endpoints with mean $a$. For $L<b<U$ the fraction maximizing its
-  one-step expected log capital is $f=[(a-b)/(U-b)]_0^1$, from setting
-  the derivative to zero or taking the boundary maximum. At $b=U$ use zero.
-  Concavity of log wealth places its chord below the graph, so the endpoint
-  law has the smallest expected log wealth among laws with the same mean.
-  If the proposed mean differs from the true remaining mean, growth can
-  suffer. Predictability still gives size control.
-- **Online Newton step (ONS).** Start at $f=1/2$, curvature $A=1$. Update
-  using the realized log-wealth gradient $v=X/(1+fX)$. Add
-  $\lceil256v^2\rceil/256$ to $A$, then round $f+v/A$ down to a multiple
-  of $1/256$ and project onto $[0,3/4]$. Projection keeps gradients finite.
-  The grid bounds adaptive-state denominators. Wealth and threshold
-  comparisons remain exact. Size control follows from predictability for
-  this discretized update.
+**Two-point specialization.** If the frozen shifted alphabet is $\{0,W\}$,
+write $k=\lfloor H/W\rfloor$, $a$ for purchased hits and $b$ for misses.
+Mix the ordered-draw likelihoods of strict alternative urns $j=k+1,\ldots,N$
+with equal weights. A Beta$(1,1)$ prior on the binomial proportion induces
+a uniform prior on the finite count before truncation. Divide by the
+boundary-urn likelihood. On feasible boundary histories the result is
+$$
+E_{a,b}=\frac{\sum_{j=k+1}^N\binom ja\binom{N-j}b}
+{(N-k)\binom ka\binom{N-k}b}.
+$$
+For each surviving $j>k$ the next success likelihood multiplier exceeds
+the failure multiplier, and their conditional mean at $k$ is one (at
+a support boundary, at most one). A true $K\le k$ makes a hit only less
+likely, with probability $(K-a)/(N-a-b)$ even given the paid IDs and widths.
+The ratio is therefore a nonnegative supermartingale on null-feasible
+histories. Excess hits rule out the null; excess misses preclude an
+alternative. Deterministic zero-width rows strengthen the feasibility
+guard. The numerator can also be counted as $(a+b+1)$-subsets of
+$\{0,\ldots,N\}$ whose $(a+1)$st smallest element is above $k$.
+This gives a short exact sum over how many selected elements lie in
+$\{0,\ldots,k\}$. The package chooses this specialization from the
+frozen support before any purchase.
 
-The implementation keeps four rational wealths or one, and updates them
-once per purchase. Integer bit lengths still grow with horizon. The proof
-specializes finite-population betting to the transformed policy gains. The
-three stake choices are prototype designs. [Waudby-Smith and Ramdas,
-*Estimating means of bounded random variables by betting*](https://doi.org/10.1093/jrsssb/qkad009)
+## Matched synthetic comparison before protocol signature
 
-## Controlled comparisons
+The study uses $N=240$, $\alpha=1/20$ and the same 256 synthetic orders
+per composition at four nested budgets. Binary populations have 130,
+144 or 192 successes against $k=120$. The asymmetric populations have
+80 rows at each width $1/3,2/3,1$, with 35, 40 or 56 high outcomes and
+16 midpoints in each group. Their shifted totals are 86, 96 and 128
+against $H=80$. These are mechanism checks on six populations.
 
-The exhaustive tests cover every null histogram of size six on
+| Frozen support and signal | Approved at 12 | At 32 | At 64 | At 128 | Mean labels at 128 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Binary, weak | 6 | 16 | 23 | 38 | 117.00 |
+| Binary, moderate | 11 | 40 | 83 | 186 | 84.66 |
+| Binary, strong | 105 | 229 | 256 | 256 | 17.00 |
+| Asymmetric, weak | 1 | 5 | 8 | 26 | 123.54 |
+| Asymmetric, moderate | 8 | 22 | 55 | 161 | 95.22 |
+| Asymmetric, strong | 71 | 227 | 256 | 256 | 18.94 |
+
+On binary populations the Laplace rule approved more often than the
+five-stake grid in nine of twelve cells and tied in two. At moderate
+signal and budget 128 it approved 186 times against 189 while using
+84.66 labels on average against 87.77. It used fewer labels in all twelve
+cells. On asymmetric populations, extending the grid with $1/64,1/32,7/8$
+diluted the moderate-signal result at budget 128 from 161 to 152.
+Projected ONS with initial stake $1/16$ yielded 132 (133 at initial
+$1/2$). The experiment uses rational curvature rounded up and next stake
+rounded down on a $1/256$ grid. These are project choices.
+
+The old four-account grid approved 105 strong asymmetric paths at budget
+12 versus 71 for the new grid. At budget 128 the grids tied at 161 for
+moderate signal and the old grid led 28 to 26 for weak signal. The case
+for the five-stake design is its small-stake coverage, solvency and simple
+proof. These data do not establish higher power overall. On 144 rows with
+72 widths each of 1 and $1/3$, cap 48, budget 128 and seven successes in
+each group, futility reduced mean cost from 128 to 80.20 with no approvals.
+At 36 successes per group the batch tied, and both rules made eight false
+approvals with mean cost 124.96. Exact control is over the random order;
+it allows some false approvals on a fixed null population.
+
+At size six, all 12 null histograms on $\{0,5/4,2\}$ under cap six and
+all their orders gave maximum rejection probabilities $(0,0,1/5)$ for the
+general portfolio at nominal $(1/20,1/5,1/2)$. For the binary rule on
+six rows with cap three the respective maxima were $(0,1/20,3/10)$.
+At $N=10$, cap five and eight purchases, the binary rule's rejection
+probability was $1/252$ at five successes and $13/24$ at seven.
+The independent likelihood, one-step wealth and pathwise tests use exact
+fractions. Run `uv run python -m experiments.stake_study` for every
+comparator's approval count and mean cost. [Synthetic designs](../experiments/stake_study.py) · [Exact checks](../tests/test_bounded.py)
+
+## Historical prototype controls
+
+The original exhaustive checks covered every null histogram of size six on
 $\{-1,1/4,1\}$ and every order through census. At level $1/5$ the largest
 crossing probability over those 12 nulls is $1/20$ for each law. All three
 have zero false crossings at $1/20$ on this small grid. At $1/2$
@@ -311,7 +388,7 @@ For a binary population of ten, null cap five, budget eight and level
 $1/20$, the table integrates all ordered paths by enumeration. The first row gives pointwise size at five successes. At that boundary
 the fixed upper tail first rejects at six observed successes,
 an impossible outcome there. The anytime tests spend some of the unused
-size on early paths. [Exact checks](../tests/test_bounded.py)
+size on early paths. The prototype implementation is archived in local commit `a69cfa2`.
 
 | Population successes | Mixture | Kelly | ONS | Exact binary endpoint |
 | ---: | ---: | ---: | ---: | ---: |
@@ -357,7 +434,7 @@ were 9.184, 10.641 and 7.355. Both fixed endpoints always spent 12.
 The exact stratified endpoint led on the asymmetric example and lost to the
 pooled binary tail on both exchanges. The three stake rules also exchanged
 positions. These ranks describe sampling variation on three development
-cases. Replaying the three single-stream bets and the pooled endpoint through
-the public policy API reproduced all 3,072 individual decisions and costs
+cases. At the prototype revision, replaying its three single-stream bets and the pooled endpoint through
+the policy API reproduced all 3,072 individual decisions and costs
 in these three cells. Regenerate the tables with
 `uv run python -m experiments.bounded_study`.

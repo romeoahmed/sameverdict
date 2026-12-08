@@ -7,7 +7,6 @@ from math import comb, factorial
 
 import pytest
 
-from knowwhen.bounded import bounded_pass
 from knowwhen.certificates import pooled_pass, stratified_pass
 
 
@@ -35,8 +34,7 @@ def _adaptive_path(single, paired, budget, passed, alpha):
     [
         partial(stratified_pass, method=method)
         for method in ("joint", "directional", "rate", "robust")
-    ]
-    + [bounded_pass, partial(bounded_pass, adaptive=True)],
+    ],
 )
 def test_anytime_size_for_all_small_nulls_under_adaptive_cost_allocation(passed):
     """Enumerate every permutation with its design probability."""
@@ -79,13 +77,8 @@ def test_budget_stopped_hypergeometric_randomization_inflates_size():
     assert size / factorial(4) == F(1, 15) > alpha
 
 
-def test_bounded_census_and_impossibility():
-    """Resolve exact and logically forced gains at rational-valued losses."""
-    assert bounded_pass(2, 1, [F(1, 7), F(1, 8)], [F(-1, 6)], F(1, 100))
-    assert not bounded_pass(1, 1, [F(1, 7)], [F(-1, 7)], F(1, 100))
-    assert bounded_pass(3, 1, [F(9, 10)] * 3, [], F(1, 100), boxes=16)
-    with pytest.raises(ValueError, match="bounded"):
-        bounded_pass(1, 0, [F(8, 7)], [], F(1, 10))
+def test_binary_domain_excludes_zero_gains():
+    """Two different binary predictions cannot both be wrong."""
     with pytest.raises(ValueError, match="Binary"):
         stratified_pass(1, 0, [0], [], F(1, 10), method="joint", binary=True)
 

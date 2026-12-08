@@ -1,6 +1,7 @@
 """Acquisition, conditional joint testing and replay under mixed label costs."""
 
 import json
+from dataclasses import replace
 from fractions import Fraction
 from itertools import combinations, combinations_with_replacement, product
 from math import comb, factorial
@@ -177,3 +178,13 @@ def test_pooled_sign_design_rejects_directed_acquisition_even_with_a_census():
                 method=method,
                 allocation="variance",
             )
+
+
+def test_design_replay_rejects_equal_looking_nonnumeric_types():
+    """A forged Boolean compares equal to the integer ID in a dataclass."""
+    old, new = {0: 0, 1: 0}, {0: 1, 2: 0}
+    diff = freeze(old, new)
+    bad = replace(diff, singles=(replace(diff.singles[0], old_id=False),))
+    assert bad == diff
+    with pytest.raises(ValueError, match="frozen difference"):
+        verify_design(bad, old, new)
