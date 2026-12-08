@@ -42,9 +42,13 @@ boundary for trusted research code. Keep source data out of import-time code.
 The accepted-ID maps' insertion order fixes the matching of exclusive IDs.
 Record the maps, order, class domain, initial budget, method, level and rank
 with the result. Sample a fresh rank with `draw_seed` after freezing the plan.
-A hand-picked rank is for deterministic replay. `verify` is an exhaustive
-reference for small populations; on a large mixed population it can be costly.
+Save ranks with `knowwhen.sampling.rank_hex` and restore them with `read_rank`.
+A hand-picked rank is for deterministic replay. Use `verify` on small
+populations and `verify(..., fast=True)` for an independent, exact
+large-batch replay. Compare the difference to both source maps with
+`verify_design` before replaying a saved transcript.
 
+- [Experimental protocol](docs/protocol.md)
 - [Theory and statistical contracts](docs/theory.md)
 - [Archived ranking, repair and label-allocation studies](docs/v1-archive.md)
 - [Development and verification](AGENTS.md)

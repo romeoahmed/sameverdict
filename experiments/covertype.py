@@ -1,0 +1,317 @@
+"""Freeze geographic candidates without target outcomes, then audit a sealed plan."""
+
+import argparse
+import csv
+import gzip
+import json
+from collections.abc import Iterable, Mapping
+from fractions import Fraction
+from hashlib import file_digest, sha256
+from math import factorial
+from pathlib import Path
+
+from knowwhen.audit import draw_seed
+from knowwhen.diff import freeze
+from knowwhen.replay import verify, verify_design
+from knowwhen.sampling import rank_hex, read_rank
+
+ARCHIVE_SHA256 = "614360d0257557dd1792834a85a1cdebfadc3c4f30b011d56afee7ffb5b15771"
+BUDGETS = (64, 128, 256, 512)
+LEVEL = Fraction(1, 20)
+UPDATES = (("LR", "HG"), ("HG", "LR"), ("MLP", "HG"), ("HG", "MLP"), ("LR", "LOCAL"))
+AUDITS = (
+    ("scheduled", "variance"),
+    ("terminal", "variance"),
+    ("fixed", "variance"),
+    ("joint", "variance"),
+    ("directional", "variance"),
+    ("directional", "information"),
+)
+
+
+def _labels(archive: Path, authorized: set[int]) -> dict[int, int]:
+    """Decode the outcome field only for explicitly requested original row IDs."""
+    with gzip.open(archive, "rb") as source:
+        labels = {
+            i: int(line.rsplit(b",", 1)[1])
+            for i, line in enumerate(source)
+            if i in authorized
+        }
+    if labels.keys() != authorized:
+        raise ValueError("Some requested source rows are missing.")
+    return labels
+
+
+def _write_rows(path, rows):
+    with path.open("x", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _policies(archive):
+    try:
+        import numpy as np
+        from sklearn.ensemble import HistGradientBoostingClassifier
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.neighbors import KNeighborsRegressor
+        from sklearn.neural_network import MLPClassifier
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
+    except ImportError as exc:
+        raise RuntimeError(
+            "Install the experiments dependency group for screening."
+        ) from exc
+
+    x = np.loadtxt(archive, delimiter=",", dtype=np.int16, usecols=range(54))
+    if x.shape != (581012, 54) or not np.all(x[:, 10:14].sum(axis=1) == 1):
+        raise ValueError("Unexpected Covertype features or wilderness indicators.")
+    _, first = np.unique(x, axis=0, return_index=True)
+    first.sort()
+    areas = x[:, 10:14].argmax(axis=1) + 1
+    ids = {
+        area: np.random.default_rng(1208 + area).permutation(
+            first[areas[first] == area]
+        )
+        for area in range(1, 5)
+    }
+    train = np.concatenate([ids[a][:8000] for a in (1, 3)])
+    ref = np.concatenate([ids[a][8000:9000] for a in (1, 3)])
+    tests = {
+        f"A{a}-{j + 1}": ids[a][768 * j : 768 * (j + 1)]
+        for a in (2, 4)
+        for j in range(2)
+    }
+    assert len(train) == 16000 and len(ref) == 2000
+    assert all(len(test) == 768 for test in tests.values())
+    source = _labels(archive, set(map(int, np.concatenate([train, ref]))))
+    y = [source[int(i)] for i in train]
+    x = np.delete(x, np.s_[10:14], axis=1)
+    models = {
+        "LR": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000)),
+        "HG": HistGradientBoostingClassifier(
+            max_iter=60, early_stopping=False, random_state=17
+        ),
+        "MLP": make_pipeline(
+            StandardScaler(),
+            MLPClassifier(
+                hidden_layer_sizes=(32,),
+                max_iter=400,
+                early_stopping=True,
+                random_state=17,
+            ),
+        ),
+    }
+    for model in models.values():
+        model.fit(x[train], y)
+    correct = models["LR"].predict(x[ref]) == [source[int(i)] for i in ref]
+    local = make_pipeline(StandardScaler(), KNeighborsRegressor(n_neighbors=32))
+    local.fit(x[ref, :10], correct.astype(float))
+
+    plans = {}
+    for batch, rows in tests.items():
+        maps = {}
+        for name, model in models.items():
+            probabilities = model.predict_proba(x[rows])
+            classes = model.classes_[probabilities.argmax(axis=1)]
+            maximum = probabilities.max(axis=1)
+            scores = {name: maximum}
+            if name == "LR":
+                scores["LOCAL"] = (maximum + local.predict(x[rows, :10])) / 2
+            for policy, score in scores.items():
+                accepted = np.lexsort((rows, -score))[: len(rows) * 4 // 5]
+                maps[policy] = sorted((int(rows[i]), int(classes[i])) for i in accepted)
+        plans[batch] = maps
+    return plans, len(first)
+
+
+def _cases(plans):
+    for batch, maps in plans.items():
+        for baseline, candidate in UPDATES:
+            old, new = dict(maps[baseline]), dict(maps[candidate])
+            yield batch, f"{baseline}-{candidate}", old, new, freeze(old, new)
+
+
+def _role(s, r, budget):
+    if not s or not r:
+        return "one-stratum" if s or r else "identical"
+    return "mixed-census" if s + 2 * r <= budget else "primary"
+
+
+def screen(archive: Path, out: Path, ranks: Path | None):
+    """Publish frozen maps, label-free eligibility, and exact hexadecimal ranks."""
+    plans, unique = _policies(archive)
+    encoded = json.dumps(plans, separators=(",", ":")).encode()
+    digest = sha256(encoded).hexdigest()
+    prior = json.loads(ranks.read_text()) if ranks else None
+    if prior and prior["plan_sha256"] != digest:
+        raise ValueError("New predictions differ from the frozen accepted maps.")
+    seeds, rows = {}, []
+    for batch, update, old, _, diff in _cases(plans):
+        s, r = len(diff.singles), len(diff.pairs)
+        case = f"{batch}/{update}"
+        values = (
+            prior["ranks"][case]
+            if prior
+            else [rank_hex(draw_seed(diff)) for _ in range(3)]
+        )
+        if len(values) != 3 or any(
+            not 0 <= read_rank(k) < factorial(s + r) for k in values
+        ):
+            raise ValueError("Invalid frozen audit ranks.")
+        seeds[case] = values
+        rows.append(
+            dict(
+                batch=batch,
+                update=update,
+                n=768,
+                q=len(old),
+                s=s,
+                r=r,
+                census=s + 2 * r,
+                **{f"B{b}": _role(s, r, b) for b in BUDGETS},
+            )
+        )
+    out.mkdir(parents=True)
+    (out / "maps.json").write_bytes(encoded)
+    (out / "ranks.json").write_text(
+        json.dumps({"plan_sha256": digest, "ranks": seeds}, indent=2) + "\n"
+    )
+    _write_rows(out / "screen.csv", rows)
+    print(f"Unique rows {unique}, proposals {len(rows)}, map SHA-256 {digest}.")
+
+
+def _errors(policy: Mapping[int, int], truth: Mapping[int, int]) -> int:
+    return sum(y != truth[i] for i, y in policy.items())
+
+
+def _decision(base, method, rep, approved, cost, reason):
+    gain = base["delta"]
+    return {
+        **base,
+        "method": method,
+        "rep": rep,
+        "adopt": int(approved),
+        "labels": cost,
+        "net": gain if approved else 0,
+        "missed": 0 if approved else max(0, gain),
+        "reason": reason,
+    }
+
+
+def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
+    """Evaluate every registered cell with isolated label purchases and replay."""
+    from knowwhen.isolated import AuditWorker
+
+    frozen = (plan / "maps.json").read_bytes()
+    manifest = json.loads(sealed.read_text())
+    if sha256(frozen).hexdigest() != manifest["plan_sha256"]:
+        raise ValueError("Frozen proposal digest differs from the published screen.")
+    plans = json.loads(frozen)
+    authorized = {
+        i for maps in plans.values() for entries in maps.values() for i, _ in entries
+    }
+    truth = _labels(archive, authorized)
+    rows = []
+    out.mkdir(parents=True)
+    with (out / "purchases.jsonl").open("x") as purchases:
+        for batch, update, old, new, diff in _cases(plans):
+            verify_design(diff, old, new)
+            errors = _errors(old, truth), _errors(new, truth)
+            gain = errors[0] - errors[1]
+            if gain != sum(
+                u.gain(tuple(truth[i] for i in u.ids))
+                for u in (*diff.singles, *diff.pairs)
+            ):
+                raise ValueError(
+                    "Oracle change differs from the policy-error identity."
+                )
+            s, r = len(diff.singles), len(diff.pairs)
+            ranks = manifest["ranks"][f"{batch}/{update}"]
+            with AuditWorker(diff, truth) as worker:
+                for budget in BUDGETS:
+                    base = {
+                        "batch": batch,
+                        "update": update,
+                        "budget": budget,
+                        "role": _role(s, r, budget),
+                        "old_errors": errors[0],
+                        "new_errors": errors[1],
+                        "delta": gain,
+                    }
+
+                    rows.append(_decision(base, "retain", 0, False, 0, "unconditional"))
+                    rows.append(_decision(base, "switch", 0, True, 0, "unconditional"))
+                    for rep, rank in enumerate(ranks, 1):
+                        for method, allocation in AUDITS:
+                            seed = read_rank(rank)
+                            result = worker.run(
+                                budget,
+                                seed=seed,
+                                alpha=LEVEL,
+                                method=method,
+                                allocation=allocation,
+                            )
+                            verify(
+                                diff,
+                                result,
+                                truth=truth,
+                                budget=budget,
+                                seed=seed,
+                                alpha=LEVEL,
+                                method=method,
+                                allocation=allocation,
+                                fast=True,
+                            )
+                            label = (
+                                method
+                                if method != "directional"
+                                else f"directional-{allocation}"
+                            )
+                            rows.append(
+                                _decision(
+                                    base,
+                                    label,
+                                    rep,
+                                    result.approved,
+                                    result.cost,
+                                    result.reason,
+                                )
+                            )
+                            transcript = [
+                                (e.stratum, e.index, e.labels) for e in result.events
+                            ]
+                            purchases.write(
+                                json.dumps(
+                                    [batch, update, budget, label, rep, transcript]
+                                )
+                                + "\n"
+                            )
+            print(f"Replayed {batch} {update}", flush=True)
+    _write_rows(out / "decisions.csv", rows)
+
+
+def main(args: Iterable[str] | None = None):
+    """Run one stage in a fresh output directory."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("stage", choices=("screen", "evaluate"))
+    parser.add_argument("--archive", type=Path, default=Path("data/covtype.data.gz"))
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--plan", type=Path)
+    parser.add_argument("--ranks", type=Path)
+    ns = parser.parse_args(list(args) if args is not None else None)
+    if ns.out.exists():
+        parser.error("Choose a fresh output directory.")
+    with ns.archive.open("rb") as f:
+        if file_digest(f, "sha256").hexdigest() != ARCHIVE_SHA256:
+            parser.error("Unexpected archive checksum.")
+    if ns.stage == "screen":
+        screen(ns.archive, ns.out, ns.ranks)
+    elif ns.plan and ns.ranks:
+        evaluate(ns.archive, ns.plan, ns.ranks, ns.out)
+    else:
+        parser.error("Evaluation requires --plan and the published --ranks.")
+
+
+if __name__ == "__main__":
+    main()

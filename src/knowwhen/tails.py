@@ -62,3 +62,40 @@ def affordable_looks(
     if limit:
         looks.append(limit)
     return tuple(looks)
+
+
+def fixed_pass(s: int, r: int, singles, pairs, alpha: Fraction) -> bool:
+    """Test a fixed allocation by intersecting all compatible null gain splits."""
+    if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
+        raise ValueError("Expected an exact level in (0,1).")
+
+    def p(size, z, bound):
+        return shifted_pvalue(
+            z.count(1), z.count(-1), sampled=len(z), population=size, null_gain=bound
+        )
+
+    if len(singles) == s:
+        return p(r, pairs, -sum(singles)) <= alpha
+    if len(pairs) == r:
+        return p(s, singles, -sum(pairs)) <= alpha
+    t = alpha / 4
+
+    # p_S(d) increases with d, p_P(-d) decreases. The intersection on
+    # which both exceed t is an integer interval, possibly empty.
+    def first(low, high, condition):
+        while low < high:
+            mid = (low + high) // 2
+            if condition(mid):
+                high = mid
+            else:
+                low = mid + 1
+        return low
+
+    lower, upper = max(-s, -r), min(s, r)
+    # Every null is in a rectangle D_S<=d, D_P<=-d within these bounds.
+    left = first(lower, upper + 1, lambda d: p(s, singles, d) > t)
+    right = first(lower, upper + 1, lambda d: p(r, pairs, -d) <= t) - 1
+    if left > right:
+        return True
+    both = max(p(s, singles, right), p(r, pairs, -left))
+    return (both - t) ** 2 <= alpha - 2 * t + t * t

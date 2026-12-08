@@ -2,12 +2,13 @@
 
 from collections import Counter
 from fractions import Fraction as F
+from functools import partial
 from itertools import combinations_with_replacement, permutations, product
 from math import comb, factorial
 
 import pytest
 
-from knowwhen.certificates import bounded_pass, joint_pass
+from knowwhen.certificates import bounded_pass, directional_pass, joint_pass
 
 
 def _ordered_probability(population, sample):
@@ -78,7 +79,10 @@ def _adaptive_path(single, paired, budget, passed, alpha):
     return False
 
 
-@pytest.mark.parametrize("passed", [joint_pass, bounded_pass])
+@pytest.mark.parametrize(
+    "passed",
+    [joint_pass, directional_pass, bounded_pass, partial(bounded_pass, adaptive=True)],
+)
 def test_anytime_size_for_all_small_nulls_under_adaptive_cost_allocation(passed):
     """Enumerate every permutation with its design probability."""
     s = r = 2

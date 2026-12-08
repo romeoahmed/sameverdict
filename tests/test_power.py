@@ -1,41 +1,93 @@
-"""Exact power of two audit schedules on the same small fixed population."""
+"""Exact crossing probabilities and attainable power at a fixed horizon."""
 
-from fractions import Fraction
-from itertools import product
+from fractions import Fraction as F
+from functools import cache
 from math import comb
 
-from knowwhen.certificates import joint_pass
-from knowwhen.tails import affordable_looks, shifted_pvalue
+from knowwhen.certificates import directional_pass, joint_pass
+from knowwhen.tails import shifted_pvalue
 
 
-def test_power_and_cost_reversal_at_eight_pairs():
-    """Enumerate every sign history and weight it by its permutation probability."""
-    population = 16
-    limit = 8
-    level = Fraction(1, 20)
-    assert affordable_looks(population, 2 * limit) == (limit,)
-    probability = {"joint": Fraction(0), "scheduled": Fraction(0)}
-    for path in product((-1, 1), repeat=limit):
-        a = path.count(1)
-        b = limit - a
-        stop = next(
-            (
-                m
-                for m in range(1, limit + 1)
-                if joint_pass(0, population, (), path[:m], level)
-            ),
-            None,
-        )
-        scheduled = shifted_pvalue(a, b, population=population, sampled=limit) <= level
-        if a == limit:
-            # In the all-positive population this path occurs with probability one.
-            assert stop == 7 and scheduled
-        if b <= 6:
-            # In the population with ten gains and six losses, all orders within
-            # a fixed sample histogram have equal probability.
-            mass = Fraction(
-                comb(10, a) * comb(6, b), comb(population, limit) * comb(limit, a)
+def _power(counts, horizon, certificate):
+    size = sum(counts)
+
+    @cache
+    def visit(a, b, z):
+        m = a + b + z
+        if certificate is None:
+            passes = m == horizon and shifted_pvalue(
+                a, b, population=size, sampled=m
+            ) <= F(1, 20)
+        else:
+            gains = (1,) * a + (-1,) * b + (0,) * z
+            passes = certificate(0, size, (), gains, F(1, 20))
+        if passes or m == horizon:
+            return F(passes), F(m)
+        successors = [
+            (n - k, visit(*next_state))
+            for n, k, next_state in zip(
+                counts,
+                (a, b, z),
+                ((a + 1, b, z), (a, b + 1, z), (a, b, z + 1)),
+                strict=True,
             )
-            probability["joint"] += mass * (stop is not None)
-            probability["scheduled"] += mass * scheduled
-    assert probability == {"joint": Fraction(3, 286), "scheduled": Fraction(17, 286)}
+            if n > k
+        ]
+        return tuple(
+            sum(F(weight, size - m) * metrics[j] for weight, metrics in successors)
+            for j in range(2)
+        )
+
+    return visit(0, 0, 0)
+
+
+def test_exact_power_and_expected_cost():
+    """Weight every reachable sign history by its remaining urn probabilities."""
+    for counts, cap, expected in (
+        ((8, 8, 0), 8, (F(1, 1430), F(41, 2574), F(1, 198))),
+        ((10, 6, 0), 8, (F(3, 286), F(53, 572), F(17, 286))),
+        ((6, 1, 9), 10, (F(1277, 11440), F(3, 22), F(213, 572))),
+    ):
+        assert (
+            tuple(
+                _power(counts, cap, test)[0]
+                for test in (joint_pass, directional_pass, None)
+            )
+            == expected
+        )
+    assert tuple(
+        _power((16, 0, 0), 8, test)[1] for test in (joint_pass, directional_pass, None)
+    ) == (7, 5, 8)
+
+
+def test_frontier_with_required_early_decisions():
+    """Use the remaining type-I allowance on histories with highest terminal LR."""
+
+    def power_ceiling(k):
+        def partition(positive):
+            masses = [
+                F(comb(positive, a) * comb(16 - positive, 8 - a), comb(16, 8))
+                for a in range(9)
+            ]
+            early = [p * F(comb(a, k), comb(8, k)) for a, p in enumerate(masses)]
+            return sum(early), [p - q for p, q in zip(masses, early, strict=True)]
+
+        early0, remaining0 = partition(8)
+        power, remaining1 = partition(10)
+        level = F(1, 20) - early0
+        if level < 0:
+            return None
+        for p, q in reversed(list(zip(remaining0, remaining1, strict=True))):
+            if p:
+                reject = min(F(1), level / p)
+                level -= reject * p
+                power += reject * q
+        return power
+
+    assert [power_ceiling(k) for k in (8, 7, 5, 4, 3)] == [
+        F(699, 2912),
+        F(699, 2912),
+        F(7353, 32032),
+        F(5757, 32032),
+        None,
+    ]

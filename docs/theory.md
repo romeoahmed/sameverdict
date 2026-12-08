@@ -26,8 +26,11 @@ the incoming ID; a shared change deploys it on that same accepted ID.
 The error guarantee is over the audit randomization conditional on frozen
 inputs and fixed outcomes. The auditor sees only past purchases, the
 unlabeled plan and balance. The sampling device privately holds two uniform
-permutations. Uniformly drawing one integer below $s!r!$ supplies independent
-uniform Fisher–Yates digits in both strata by mixed-radix expansion. A saved
+permutations. Uniformly drawing one integer below $(s+r)!$ supplies independent
+uniform Fisher–Yates digits in both strata and an independent uniform rank
+among the possible stratum interleavings. The within-stratum digits occupy
+the low-order part of the rank. This representation also supplies a uniform
+pooled permutation for a terminal two-price design. A saved
 rank replays that draw. Searching ranks for a favorable audit, exposing
 future indices to the allocation rule, or changing the plan after purchases
 changes the design. No assumption on independent labels or absence of
@@ -192,8 +195,8 @@ capitals for upper bounds $D_S\le u$ and $D_P\le-l$. Every true null lies
 in one of these rectangles. Their minimum therefore obeys the same crossing
 bound. Checking only grid **points** would miss intermediate nulls. Wider
 rectangles can reduce power. At a census take the exact sum. The code uses
-equal-width rectangles and a fixed bet of $1/4$; neither tuning choice is an
-efficiency claim. This gives an explicit finite computation even for continuous
+equal-width rectangles. The optional predictable stake and its constraints
+are described with the [directional test](theory-directional.md). This gives an explicit finite computation even for continuous
 null parameter ranges. The bounded finite-population confidence-sequence
 literature supplies alternative betting and concentration constructions.
 [Waudby-Smith and Ramdas, NeurIPS 2020](https://proceedings.neurips.cc/paper/2020/hash/e96c7de8f6390b1e6c71556e4e0a4959-Abstract.html)
@@ -299,8 +302,8 @@ increment is instead a conditional KL divergence: summing
 $p(z)\log[p(z)/p_0(z)]$ over the next outcomes and dividing by $c_h$
 gives an oracle **one-step** information criterion. A composite null can
 change its least favorable composition after each purchase. Neither local
-criterion gives universal optimal power. The scheduled comparator spends on
-the singleton census first and is applicable when that purchase is affordable.
+criterion gives universal optimal power. The scheduled comparator spends on the singleton census first when affordable.
+Otherwise it uses the pooled two-price terminal design proved above.
 
 ## Decisions, looks and prefix selection
 
@@ -363,3 +366,52 @@ proved here; no priority claim follows from this source check.
 [Finite-population confidence sequences](https://proceedings.neurips.cc/paper/2020/hash/e96c7de8f6390b1e6c71556e4e0a4959-Abstract.html) ·
 [Stratified union-intersection tests](https://link.springer.com/chapter/10.1007/978-3-031-15911-4_7) ·
 [Learn then Test](https://arxiv.org/abs/2110.01052)
+
+
+## Choosing the next purchase for power
+
+The [directional sign test](theory-directional.md) gives the new betting law,
+its finite-population reference and exact limits on eight-pair power. The
+[design comparison](theory-design.md) specifies the information allocation,
+pooled terminal baseline and fixed-stratum test. Both allocations can be
+benchmarked against an exact finite-horizon power ceiling.
+
+Fix an alternative histogram in each stratum, budget and certificate. At an
+observed histogram state $x$, set $V(x)=1$ if the certificate has crossed and
+$V(x)=0$ if it has not crossed and no purchase is affordable. At other states,
+
+$$
+V(x)=\max_{h:c_h\le B_{\rm left},n_h<N_h}
+\sum_z \frac{N_{hz}-n_{hz}}{N_h-n_h}V(x+e_{hz}).
+$$
+
+The optimal continuation can be chosen separately for each observed successor.
+Backward induction therefore proves optimality among all predictable stratum
+allocations for **this** certificate, horizon and alternative. Randomizing
+between choices cannot improve their maximum. For a specified rule, replace
+the maximum with its chosen stratum to obtain exact power. The value function
+uses the true composition to design an oracle and gives an attainable upper
+bound for that alternative. A deployment allocator has no access to this
+composition. Storage grows with the product of the feasible histogram-state
+counts. These small calculations motivate the field comparison.
+
+Both strata below have eight units. The first two rows use seven positives
+and one negative in S, five positives and three negatives in P. The last two
+interchange these compositions. There are no zeros and the declared domain
+permits zero. The level is 1/20. Entries are exact approval probabilities for
+the directional test, integrating over every possible draw.
+
+| Stronger stratum | Budget | S first | Proportional | Variance | Information | Oracle |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| S | 10 | 0 | 25/224 | 5/56 | 15/112 | 15/112 |
+| S | 14 | 5/7 | 67/224 | 19/56 | 75/224 | 5/7 |
+| P | 10 | 0 | 25/224 | 5/112 | 3/224 | 25/224 |
+| P | 14 | 0 | 13/32 | 23/112 | 23/64 | 25/56 |
+
+At budget ten the information rule attains the oracle on the shared-led
+alternative. Interchanging the two compositions leaves it with 3/224 against
+an available 25/224. At budget fourteen census proximity changes the optimal
+continuation. A one-step expected-growth criterion and a terminal crossing
+objective can prefer different purchases even on the same observed history.
+The executable also includes zero-rich cases.
+[Exact allocation calculation](../experiments/allocation_oracle.py)

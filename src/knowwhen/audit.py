@@ -3,12 +3,15 @@
 from dataclasses import dataclass
 from fractions import Fraction
 from math import factorial
-from secrets import randbelow
 
-from knowwhen.certificates import joint_pass
+from knowwhen.allocation import select
+from knowwhen.certificates import directional_pass, joint_pass
 from knowwhen.diff import Diff, Unit
 from knowwhen.ledger import Ledger
-from knowwhen.tails import affordable_looks, shifted_pvalue
+from knowwhen.sampling import draw_seed, memberships, orders
+from knowwhen.tails import fixed_pass, shifted_pvalue
+
+__all__ = ["Event", "PrefixResult", "Result", "draw_seed", "inspect_prefix", "run"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,13 +37,6 @@ class Result:
         return sum(len(event.labels) for event in self.events)
 
 
-def priority(size: int, gains: list[int], cost: int) -> Fraction:
-    """Estimate variance reduction per next label with two pseudo-observations."""
-    m = len(gains)
-    numerator = (sum(z * z for z in gains) + 2) * (m + 2) - sum(gains) ** 2
-    return Fraction(size**2 * numerator, cost * (m + 1) * (m + 2) ** 3)
-
-
 def _purchase(unit: Unit, ledger: Ledger, binary: bool) -> tuple[int, ...]:
     labels = ledger.buy(unit.ids)
     if binary and any(y > 1 for y in labels):
@@ -48,86 +44,122 @@ def _purchase(unit: Unit, ledger: Ledger, binary: bool) -> tuple[int, ...]:
     return labels
 
 
-def draw_seed(diff: Diff) -> int:
-    """Draw an exact uniform rank for the two independent stratum permutations."""
-    return randbelow(factorial(len(diff.singles)) * factorial(len(diff.pairs)))
+def _looks(limit, first, method):
+    if method in {"terminal", "pooled"}:
+        return (limit,) if limit else ()
+    doubled = tuple(
+        first << i for i in range(limit.bit_length()) if first << i <= limit
+    )
+    if method == "doubling" or not limit or limit in doubled:
+        return doubled
+    return (*doubled, limit)
 
 
 def run(
-    diff: Diff, ledger: Ledger, *, seed: int, alpha: Fraction, method: str = "joint"
+    diff: Diff,
+    ledger: Ledger,
+    *,
+    seed: int,
+    alpha: Fraction,
+    method: str = "joint",
+    allocation: str = "variance",
 ) -> Result:
-    """Audit one fixed candidate using a census, joint test or scheduled comparator."""
+    """Audit one frozen candidate under a declared certificate and sampling design."""
+    groups = (diff.singles, diff.pairs)
+    s, r = sizes = tuple(map(len, groups))
+    anytime = method in {"joint", "directional"}
     if (
         type(seed) is not int
-        or seed < 0
-        or method not in ("joint", "scheduled")
+        or not 0 <= seed < factorial(s + r)
+        or method
+        not in {
+            "joint",
+            "directional",
+            "terminal",
+            "scheduled",
+            "doubling",
+            "pooled",
+            "fixed",
+        }
+        or allocation
+        not in {"single", "proportional", "variance", "information", "pooled"}
+        or (not anytime and allocation != "variance")
         or not isinstance(alpha, Fraction)
         or not 0 < alpha < 1
     ):
-        raise ValueError("Expected a known method and an exact level in (0, 1).")
-    groups = {"S": diff.singles, "P": diff.pairs}
-    gains: dict[str, list[int]] = {"S": [], "P": []}
+        raise ValueError("Invalid rank, level, allocation or method.")
+    gains: tuple[list[int], list[int]] = ([], [])
     events: list[Event] = []
 
-    def observe(h: str, index: int) -> None:
+    def observe(h, index):
         unit = groups[h][index]
         labels = _purchase(unit, ledger, diff.binary)
-        events.append(Event(h, index, labels))
+        events.append(Event(("S", "P")[h], index, labels))
         gains[h].append(unit.gain(labels))
+
+    def decided(approved, reason):
+        return Result(tuple(events), approved, reason)
 
     budget = ledger.remaining
     if diff.census_cost <= budget:
-        for h, group in groups.items():
+        for h, group in enumerate(groups):
             for i in range(len(group)):
                 observe(h, i)
-        return Result(tuple(events), sum(gains["S"]) + sum(gains["P"]) > 0, "census")
+        return decided(sum(map(sum, gains)) > 0, "census")
 
-    orders = {}
-    for h, group in groups.items():
-        order = list(range(len(group)))
-        for j in range(len(order) - 1, 0, -1):
-            seed, k = divmod(seed, j + 1)
-            order[j], order[k] = order[k], order[j]
-        orders[h] = order
+    order, rank = orders(s, r, seed)
+    pooled = memberships(s, r, rank)
+    single, paired = gains
 
-    s, r = len(diff.singles), len(diff.pairs)
-    if method == "scheduled":
-        if budget < s:
-            raise ValueError(
-                "The scheduled comparator requires a single-stratum census."
-            )
-        for i in orders["S"]:
-            observe("S", i)
-        c = sum(gains["S"])
-        if c > r or c <= -r:
-            return Result(tuple(events), c > r, "determined")
-        looks = affordable_looks(r, budget - s)
-        for look in looks:
-            for i in orders["P"][len(gains["P"]) : look]:
-                observe("P", i)
-            p = shifted_pvalue(
-                gains["P"].count(1),
-                gains["P"].count(-1),
-                sampled=look,
-                population=r,
-                null_gain=-c,
-            )
-            if p <= alpha / len(looks):
-                return Result(tuple(events), True, "certified")
-    else:
+    def next_unit(h):
+        observe(h, order[h][len(gains[h])])
+
+    def tail(z, size, offset=0):
+        return shifted_pvalue(
+            z.count(1), z.count(-1), sampled=len(z), population=size, null_gain=offset
+        )
+
+    if anytime or method == "fixed":
+        design = "proportional" if method == "fixed" else allocation
+        test = directional_pass if method == "directional" else joint_pass
         while available := [
             h
-            for h, cost in (("S", 1), ("P", 2))
-            if cost <= ledger.remaining and len(gains[h]) < len(groups[h])
+            for h in range(2)
+            if h + 1 <= ledger.remaining and len(gains[h]) < sizes[h]
         ]:
-            h = max(
-                available,
-                key=lambda k: priority(len(groups[k]), gains[k], 1 if k == "S" else 2),
-            )
-            observe(h, orders[h][len(gains[h])])
-            if joint_pass(s, r, gains["S"], gains["P"], alpha, binary=diff.binary):
-                return Result(tuple(events), True, "certified")
-    return Result(tuple(events), False, "budget")
+            if design == "pooled":
+                if ledger.remaining < 2:
+                    break
+                h = next(pooled)
+            else:
+                h = select(design, sizes, gains, available)
+            next_unit(h)
+            if anytime and test(s, r, single, paired, alpha, binary=diff.binary):
+                return decided(True, "certified")
+        if method == "fixed" and fixed_pass(s, r, single, paired, alpha):
+            return decided(True, "certified")
+    elif method == "pooled" or s > budget:
+        # A new look is decided only from completed cost, before seeing the
+        # next unit's stratum. At budget 1 the experiment makes no purchases.
+        looks = _looks(budget, 16, "pooled" if method == "scheduled" else method)
+        for limit in looks:
+            while budget - ledger.remaining + 2 <= limit:
+                next_unit(next(pooled))
+            if tail(single + paired, s + r) <= alpha / len(looks):
+                return decided(True, "certified")
+    else:
+        for index in order[0]:
+            observe(0, index)
+        c = sum(single)
+        if c > r or c <= -r:
+            return decided(c > r, "determined")
+        looks = _looks(min(r, (budget - s) // 2), 8, method)
+        for look in looks:
+            while len(paired) < look:
+                next_unit(1)
+            if tail(paired, r, -c) <= alpha / len(looks):
+                return decided(True, "certified")
+    return decided(False, "budget")
 
 
 @dataclass(frozen=True, slots=True)

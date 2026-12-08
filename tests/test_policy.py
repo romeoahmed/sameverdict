@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 
 from knowwhen.audit import inspect_prefix, run
 from knowwhen.diff import Diff, Unit, freeze
-from knowwhen.isolated import isolated_run
+from knowwhen.isolated import AuditWorker
 from knowwhen.ledger import Ledger
 
 
@@ -75,11 +75,17 @@ def test_oracle_is_queried_only_for_a_whole_affordable_unit():
 
     calls = []
     diff = freeze({0: 0, 1: 1}, {0: 1, 2: 0}, binary=True)
-    result = isolated_run(
-        diff, Truth({0: 1, 1: 0, 2: 0}), 1, seed=3, alpha=Fraction(1, 20)
-    )
-    assert calls == [0]
-    assert result.cost == 1
+    truth = Truth({0: 1, 1: 0, 2: 0})
+    with AuditWorker(diff, truth) as worker:
+        result = worker.run(1, seed=1, alpha=Fraction(1, 20))
+        assert calls == [0] and result.cost == 1
+        with pytest.raises(ValueError, match="unaffordable"):
+            worker.prefix(1, (("P", 0),))
+        assert calls == [0]
+        # A new trial purchases the same ID again from the parent.
+        truth[0] = 0
+        prefix = worker.prefix(1, (("S", 0),))
+        assert calls == [0, 0] and prefix.length == 0
 
 
 def test_prefix_selection_deploys_only_completed_balanced_changes():
