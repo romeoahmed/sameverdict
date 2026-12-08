@@ -31,7 +31,9 @@ def test_simultaneous_partial_prefix_control_over_a_shared_purchase_stream(metho
         bad = {k for k in lengths if sum(gains[:k]) <= 0}
         false_adoptions = 0
         for rank in range(ranks):
-            result = run(diff, Ledger(5, source), seed=rank, alpha=alpha)
+            result = run(
+                diff, Ledger(5, source), seed=rank, alpha=alpha, method="joint"
+            )
             eligible = certified_prefixes(
                 diff, result, order, lengths, alpha=alpha, method=method
             )

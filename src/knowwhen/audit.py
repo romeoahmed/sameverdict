@@ -1,6 +1,6 @@
 """Decide whether to switch a whole policy using only purchased unit gains."""
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
 from math import factorial
@@ -8,34 +8,23 @@ from typing import Literal, get_args
 
 from knowwhen.allocation import COSTS, Allocation, select
 from knowwhen.certificates import (
-    Stratified,
     is_stratified,
     pooled_pass,
     stratified_pass,
+    validate_level,
 )
 from knowwhen.diff import Diff
-from knowwhen.ledger import Ledger
+from knowwhen.ledger import Event, Ledger, Observe, purchase_stream
 from knowwhen.sampling import memberships, orders
 from knowwhen.tails import fixed_pass, shifted_pvalue
 
-type FixedDesign = Literal["terminal", "scheduled", "doubling", "pooled", "fixed"]
-type Method = Stratified | Literal["pooled-sign"] | FixedDesign
+type RecommendedMethod = Literal["terminal", "pooled-sign", "directional", "fixed"]
+type ComparisonMethod = Literal[
+    "scheduled", "doubling", "pooled", "joint", "rate", "robust"
+]
+type Method = RecommendedMethod | ComparisonMethod
 type Reason = Literal["census", "certified", "determined", "budget"]
-type Stratum = Literal["S", "P"]
-type Order = tuple[tuple[Stratum, int], ...]
-type Observe = Callable[[int, int], int]
 type Decision = tuple[bool, Reason]
-
-STRATA: tuple[Stratum, Stratum] = ("S", "P")
-
-
-@dataclass(frozen=True, slots=True)
-class Event:
-    """Labels purchased for one indexed difference unit."""
-
-    stratum: Stratum
-    index: int
-    labels: tuple[int, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,7 +115,7 @@ def _checkpoints(draws: _Draws, method: Method, alpha: Fraction) -> Decision:
     return False, "budget"
 
 
-def _decide(
+def decide(
     diff: Diff,
     budget: int,
     seed: int,
@@ -135,16 +124,14 @@ def _decide(
     allocation: Allocation | None,
     observe: Observe,
 ) -> Decision:
+    """Execute the acquisition and stopping design on a purchased-gain stream."""
     sizes = (len(diff.singles), len(diff.pairs))
     if type(seed) is not int or not 0 <= seed < factorial(sum(sizes)):
         value = hex(seed) if type(seed) is int else repr(seed)
         raise ValueError(f"invalid seed {value} for {sum(sizes)} units")
-    if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
-        raise ValueError(f"alpha must be a Fraction in (0, 1), got {alpha!r}")
-    if (
-        not is_stratified(method)
-        and method != "pooled-sign"
-        and method not in get_args(FixedDesign.__value__)
+    validate_level(alpha)
+    if method not in get_args(RecommendedMethod.__value__) + get_args(
+        ComparisonMethod.__value__
     ):
         raise ValueError(f"unknown method {method!r}")
     if allocation is not None:
@@ -181,27 +168,13 @@ def _decide(
     return _checkpoints(draws, method, alpha)
 
 
-def _buyer(diff: Diff, ledger: Ledger, events: list[Event]) -> Observe:
-    groups = diff.singles, diff.pairs
-
-    def observe(h: int, index: int) -> int:
-        unit = groups[h][index]
-        labels = ledger.buy(unit.ids)
-        if diff.binary and any(label > 1 for label in labels):
-            raise ValueError(f"purchased labels {labels!r} contradict binary=True")
-        events.append(Event(STRATA[h], index, labels))
-        return unit.gain(labels)
-
-    return observe
-
-
 def run(
     diff: Diff,
     ledger: Ledger,
     *,
     seed: int,
     alpha: Fraction,
-    method: Method = "joint",
+    method: Method = "terminal",
     allocation: Allocation | None = None,
 ) -> Result:
     """Buy whole units until the frozen decision rule stops or exhausts its budget.
@@ -211,13 +184,13 @@ def run(
     affordable, including the empty difference.
     """
     events: list[Event] = []
-    decision = _decide(
+    decision = decide(
         diff,
         ledger.remaining,
         seed,
         alpha,
         method,
         allocation,
-        _buyer(diff, ledger, events),
+        purchase_stream(diff, ledger, events),
     )
     return Result(tuple(events), *decision)

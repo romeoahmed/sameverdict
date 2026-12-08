@@ -20,6 +20,12 @@ _COMPONENTS: dict[Stratified, tuple[_Predictor, ...]] = {
 }
 
 
+def validate_level(alpha: Fraction) -> None:
+    """Require an exact probability strictly between zero and one."""
+    if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
+        raise ValueError(f"alpha must be a Fraction in (0, 1), got {alpha!r}")
+
+
 def is_stratified(method: str) -> TypeIs[Stratified]:
     """Whether the certificate accepts a predictable choice of stratum."""
     return method in _COMPONENTS
@@ -212,6 +218,7 @@ def stratified_pass(
     binary: bool = False,
 ) -> bool:
     """Test joint nonpositive gain on two within-stratum uniform streams."""
+    validate_level(alpha)
     components = _COMPONENTS[method]
     first = _Sample.observe(s, single, binary)
     second = _Sample.observe(r, paired, False)
@@ -242,6 +249,7 @@ def pooled_pass(
     binary: bool = False,
 ) -> bool:
     """Test a uniform permutation, excluding urns inconsistent with purchased units."""
+    validate_level(alpha)
     first = _Sample.observe(s, single, binary)
     second = _Sample.observe(r, paired, False)
     pooled = _Sample(

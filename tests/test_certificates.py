@@ -8,7 +8,7 @@ from math import comb, factorial
 import pytest
 
 from knowwhen.bounded import bounded_pass
-from knowwhen.certificates import stratified_pass
+from knowwhen.certificates import pooled_pass, stratified_pass
 
 
 def _adaptive_path(single, paired, budget, passed, alpha):
@@ -98,3 +98,11 @@ def test_predeclared_binary_domain_tightens_evidence_on_the_same_path():
     level = F(7, 286)
     assert stratified_pass(14, 2, single, pairs, level, method="joint", binary=True)
     assert not stratified_pass(14, 2, single, pairs, level, method="joint")
+
+
+@pytest.mark.parametrize("alpha", [F(0), F(1), F(-1), 0.05])
+def test_invalid_levels_cannot_certify_even_a_profitable_census(alpha):
+    """Reject out-of-domain levels and inexact inputs before taking shortcuts."""
+    for test in (pooled_pass, partial(stratified_pass, method="directional")):
+        with pytest.raises(ValueError, match="alpha"):
+            test(1, 0, (1,), (), alpha)

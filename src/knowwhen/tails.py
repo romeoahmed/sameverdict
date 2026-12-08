@@ -4,6 +4,8 @@ from collections.abc import Callable, Sequence
 from fractions import Fraction
 from math import comb
 
+from knowwhen.certificates import validate_level
+
 
 def _upper_tail(total: int, successes: int, draws: int, threshold: int) -> Fraction:
     """Sum integer hypergeometric masses with their common denominator."""
@@ -52,8 +54,7 @@ def fixed_pass(
     s: int, r: int, singles: Sequence[int], pairs: Sequence[int], alpha: Fraction
 ) -> bool:
     """Test a fixed allocation by intersecting all compatible null gain splits."""
-    if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
-        raise ValueError("Expected an exact level in (0,1).")
+    validate_level(alpha)
 
     def p(size: int, z: Sequence[int], bound: int) -> Fraction:
         return shifted_pvalue(

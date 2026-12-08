@@ -60,12 +60,22 @@ an approval rate is 0.045.
 
 ## Frozen geographic holdout
 
-All 581,012 feature vectors were unique. Source fitting used
-16,000 rows and local selector calibration used 2,000 other rows from areas
-1 and 3. Four batches from areas 2 and 4 each contained 768 rows, of which each
-policy accepted 614. The protocol and executable were frozen at `cc17463`.
-At `0977640`, before decoding any target outcome, all 20 candidates and
-60 random ranks were sealed. Of 80 candidate–budget cells, 48 met the mixed,
+The screen verified the archive SHA-256, loaded its 54 predictor columns and
+deduplicated by predictors alone. All 581,012 vectors were unique. It used
+the four wilderness indicators to form disjoint splits, then removed them.
+LR, HG and MLP and the LR/MLP scalers used only the 16,000 training plots
+from areas 1 and 3. MLP early stopping used its internal training split.
+The LOCAL selector fitted its scaler and 32-neighbor regression on the
+remaining 2,000 reference plots using LR correctness as the response.
+
+Each of the four target batches from areas 2 and 4 had 768 plots. Target
+features determined predictions and the top 614 scores per policy, with ties
+broken by original row ID. No target label entered fitting, eligibility or
+pairing. The protocol and executable were frozen at `cc17463`. At `0977640`
+the digest of all ordered accepted maps, all 20 candidate screens and 60
+uniform random ranks were sealed. Only after that checkpoint did the evaluator
+decode outcomes for the union of accepted IDs. The audit process received
+labels only on charged requests. Of 80 candidate–budget cells, 48 met the mixed,
 over-budget criterion. Among those, 24 had an unaffordable singleton census.
 Another 16 cells allowed a full mixed census and 16 belonged to one-stratum
 selector comparisons. Every screened cell was evaluated.
@@ -94,11 +104,13 @@ supply two held-out geographic environments. [Blackard (1998), Covertype, UCI Ma
 
 ### Decisions under a binding label budget
 
-Each affordable budget below census defines another decision about the same
-fixed candidate. There are eight positive and eight negative candidates,
-three eligible budgets each and three rank repetitions. This gives 72
-opportunities per sign per method. Each positive opportunity has the same
-weight. The counts below are realized approvals among the 72 positive trials.
+In each of two areas there are two batches. Each batch has two cross-model
+comparisons (LR/HG and MLP/HG), each run in both directions. Exactly one
+direction of each comparison improves on that batch. The 72 improving
+opportunities per method are **four batches × two beneficial directions per
+batch × three eligible budgets × three ranks**. The reverse directions supply
+72 harmful opportunities. The same three ranks recur across budgets and
+methods for each candidate. Each improving opportunity receives equal weight.
 The two regime columns each have denominator 36. Mean labels include all
 144 trials. Net and missed corrections count the same plots again at each
 budget and rank.
@@ -141,7 +153,8 @@ using 110, 128 and 72 labels. The batch gain stayed at +54. Of 24 beneficial
 candidate–budget cells, the three ranks disagreed in six cells for the
 terminal test and in three for directional–variance. The paired counts
 summarize audit randomization. The geographic sign reversals above describe
-variation across batches. Repeated ranks and reverse comparisons all refer to the same two environments.
+variation across batches. Three ranks per candidate give descriptive counts
+of audit outcomes. All four batches share one set of source-fitted models.
 The error guarantee follows from the [sampling and test proofs](theory.md).
 
 ## Exploratory post-outcome analysis
@@ -176,19 +189,32 @@ The 36 harmful decisions in each regime yielded zero approvals for every design.
 | Equal capital mixture | Pooled | 4 | 21 | 80.89 |
 | Equal capital mixture | Variance | 4 | 23 | 80.97 |
 
-The frozen 0 versus 18 contrast changed both the test and the acquisition
-rule. On the same pooled order, fitting one sign predictor and testing one total
-gain raised approvals from 0 to 14. Pooling changes both the predictive
-likelihood and the null optimization at fixed acquisition. All 14 also
-passed at the endpoint. Four more passed only there. On those 36 beneficial trials, early stopping
+Across all **72 improving opportunities**, the one-dimensional anytime test
+(`pooled-sign`) approved **44** (14 + 30), compared with **50** for a single
+pooled endpoint (18 + 32). On the **same pooled draws**, the four stratified
+anytime tests approved **21, 23, 25 and 25** (sign, symmetric, rate, mixture).
+With variance allocation they approved 25, 25, 26 and 27. For conditional
+signs on these draws the larger observed power loss came from fitting two
+predictors and allowing opposing stratum gains under the null (44 to 21).
+Keeping the pooled design and changing from a single endpoint to anytime
+sign evidence cost six approvals. Each contrast changes a test as a whole:
+the separate contributions of the null optimization and predictive likelihood
+remain unidentified.
+
+At $s>B$, the frozen 0 versus 18 comparison also changed acquisition. Holding
+the pooled draws fixed isolates the switch from stratified to pooled sign
+evidence: 0 to 14. All 14 also passed the pooled endpoint. Four more passed
+only there. On those 36 beneficial trials, early stopping
 saved 495 labels (13.75 per decision) and missed 196 more corrections than
 the endpoint. Including the 36 harmful trials reduced mean savings to 6.88.
 Changing only the stratified sign allocator from pooled to variance gave
 0 to 0 at $s>B$ and 21 to 25 at $s\le B$. Changing the predictor on a
 fixed allocator also rescued some approvals. Rate-aware jointly changes
 discordance-rate prediction and the sign tail, so the table does not
-attribute every change to one of those two components. Four batches from
-two areas and three ranks per proposal bound what these contrasts describe.
+attribute every change to one of those two components. Both `pooled-sign`
+and the rate-aware test, including its 3/4 one-sided prior weight, were
+constructed after seeing these outcomes. A prospective study on new data
+is needed to assess how much of the observed advantage generalizes.
 
 **What the zeros changed on the same path.** In Cache la Poudre batch 1,
 MLP to HG, budget 128, the first frozen variance rank ended with counts
@@ -273,4 +299,9 @@ cmp runs/exploratory/cells.csv docs/results/exploratory.csv
 A fresh source refit on the study machine reproduced the pre-reveal screen,
 maps and ranks. All 43,776 frozen controlled outcomes, 1,600 geographic
 decisions and 1,440 geographic purchase transcripts matched their original
-files byte for byte.
+files byte for byte. A separate leakage check made the outcome field
+unparseable on every row outside the 18,000 train/reference IDs. Refitting
+from those masked rows and the source labels reproduced the sealed map digest
+(`4b91011c4a82164a985e87ef5df2293db40bf3dae6013aa7167c6d6aa7daa31e`).
+The train, reference and target partitions also had zero pairwise overlap
+even when comparing only the 50 model predictors.

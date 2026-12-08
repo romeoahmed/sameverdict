@@ -4,17 +4,11 @@ from collections.abc import Mapping
 from fractions import Fraction
 
 from knowwhen.allocation import Allocation
-from knowwhen.audit import (
-    STRATA,
-    Event,
-    Method,
-    Order,
-    Result,
-    _decide,
-)
+from knowwhen.audit import Method, Result, decide
 from knowwhen.certificates import Stratified
 from knowwhen.diff import Diff
-from knowwhen.prefix import PrefixResult, _inspect, certified_prefixes
+from knowwhen.ledger import STRATA, Event
+from knowwhen.prefix import Order, PrefixResult, certified_prefixes, prefix_decision
 
 
 class _Transcript:
@@ -82,7 +76,7 @@ def verify(
     budget: int,
     seed: int,
     alpha: Fraction,
-    method: Method = "joint",
+    method: Method = "terminal",
     allocation: Allocation | None = None,
 ) -> None:
     """Replay a trusted design, checking every purchase, label, cost and stop.
@@ -91,7 +85,7 @@ def verify(
     primitives are shared with execution and checked by definition in tests.
     """
     stream = _Transcript(diff, result.events, truth, budget)
-    approved, reason = _decide(
+    approved, reason = decide(
         diff, budget, seed, alpha, method, allocation, stream.observe
     )
     stream.finish()
@@ -112,7 +106,7 @@ def verify_prefix(
 ) -> None:
     """Verify purchases and the hybrid selected from complete prefix sums."""
     stream = _Transcript(diff, result.events, truth, budget)
-    expected = _inspect(diff, budget, order, best, stream.observe)
+    expected = prefix_decision(diff, budget, order, best, stream.observe)
     stream.finish()
     if (
         result.selected_after_observation is not best

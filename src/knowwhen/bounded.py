@@ -3,6 +3,8 @@
 from collections.abc import Sequence
 from fractions import Fraction
 
+from knowwhen.certificates import validate_level
+
 
 def _upper_capital(
     size: int, observed: Sequence[Fraction], total: Fraction, adaptive: bool
@@ -41,8 +43,7 @@ def bounded_pass(
     adaptive: bool = False,
 ) -> bool:
     """Certify bounded rational gains using a finite cover of the composite null."""
-    if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
-        raise ValueError(f"alpha must be a fraction in (0, 1), got {alpha!r}.")
+    validate_level(alpha)
     if type(boxes) is not int or boxes < 1:
         raise ValueError(f"boxes must be a positive integer, got {boxes!r}.")
     for size, observed in ((s, single), (r, paired)):

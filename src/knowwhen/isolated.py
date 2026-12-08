@@ -8,10 +8,10 @@ from types import TracebackType
 from typing import Self
 
 from knowwhen.allocation import Allocation
-from knowwhen.audit import Method, Order, Result, run
+from knowwhen.audit import Method, Result, run
 from knowwhen.diff import Diff
 from knowwhen.ledger import Ledger
-from knowwhen.prefix import PrefixResult, inspect_prefix
+from knowwhen.prefix import Order, PrefixResult, inspect_prefix
 
 
 def _worker(channel: Connection, diff: Diff) -> None:
@@ -99,7 +99,7 @@ class AuditWorker:
         *,
         seed: int,
         alpha: Fraction,
-        method: Method = "joint",
+        method: Method = "terminal",
         allocation: Allocation | None = None,
     ) -> Result:
         """Run a whole-policy audit with a new balance and permutation rank."""

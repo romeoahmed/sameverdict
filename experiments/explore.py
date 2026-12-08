@@ -10,7 +10,15 @@ from typing import NamedTuple
 from knowwhen import Ledger, run
 from knowwhen.sampling import read_rank
 
-from . import controlled, covertype
+from . import controlled
+from .covertype import (
+    BUDGETS,
+    accepted_errors,
+    field_inputs,
+    policy_changes,
+    screening_role,
+    write_rows,
+)
 
 # Only stratified nulls permit variance-directed acquisition.
 DESIGNS = (
@@ -63,15 +71,15 @@ def cases(archive, plan, ranks):
             controlled.controlled_ranks(),
             gains[-1],
         )
-    plans, sealed, truth = covertype.field_inputs(archive, plan, ranks)
-    for batch, update, old, new, diff in covertype._cases(plans):
+    plans, sealed, truth = field_inputs(archive, plan, ranks)
+    for batch, update, old, new, diff in policy_changes(plans):
         budgets = [
             b
-            for b in covertype.BUDGETS
-            if covertype._role(len(diff.singles), len(diff.pairs), b) == "primary"
+            for b in BUDGETS
+            if screening_role(len(diff.singles), len(diff.pairs), b) == "primary"
         ]
         if budgets:
-            gain = covertype._errors(old, truth) - covertype._errors(new, truth)
+            gain = accepted_errors(old, truth) - accepted_errors(new, truth)
             seeds = [read_rank(rank) for rank in sealed[f"{batch}/{update}"]]
             yield "covertype", batch, update, budgets, diff, truth, seeds, gain
 
@@ -123,7 +131,6 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
-    covertype.check_archive(args.archive)
     tasks = list(cases(args.archive, args.plan, args.ranks))
     args.out.mkdir(parents=True, exist_ok=False)
     totals = {}
@@ -149,7 +156,7 @@ def main():
         dict(zip(groups, key, strict=True), **counts)
         for key, counts in sorted(totals.items())
     ]
-    covertype._write_rows(args.out / "cells.csv", summary)
+    write_rows(args.out / "cells.csv", summary)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,8 @@ as many accepted errors is at most 5% over the random draws on this batch.
 | The budget covers all changed IDs | Every method buys the difference census and switches exactly when it improves the batch. |
 | You can wait until the budget has been spent | Use `method="terminal"`. If the shared changes fit, check them all and test the exchanges once. Otherwise test one uniform mixed-price sample at its endpoint. |
 | You can stop as soon as there is enough evidence, and can draw in uniform mixed order | `method="pooled-sign"` checks after each purchase. It can save labels or miss a change the terminal test detects. Its field comparison is exploratory. |
-| You need to choose which stratum to buy next | Use a stratified certificate with an allocation such as `"variance"`. The frozen `"joint"` and `"directional"` methods use different evidence from zeros. The exploratory `"rate"` and `"robust"` methods use both signs and discordance frequency. |
+| You need to choose whether to inspect a changed prediction or an exchange next | Use `method="directional"` with a predictable allocation. This flexibility can cost power when gains in one group can be offset by unseen losses in the other. |
+| You want independent, prespecified purchase counts in the two groups | Use `method="fixed"` for a single stratified endpoint. |
 
 ## Run an audit
 
@@ -35,15 +36,17 @@ labels = {10: 1, 20: 0, 30: 0}  # owned by the evaluator
 ledger = Ledger(3, lambda ids: tuple(labels[i] for i in ids))
 rank = draw_seed(diff)
 level = Fraction(1, 20)
-result = run(diff, ledger, seed=rank, alpha=level, method="terminal")
-verify(diff, result, truth=labels, budget=3, seed=rank, alpha=level, method="terminal")
+result = run(diff, ledger, seed=rank, alpha=level)
+verify(diff, result, truth=labels, budget=3, seed=rank, alpha=level)
 assert result.approved and result.cost == 3 and result.reason == "census"
 ```
 
-Use `method="pooled"` for a single uniform pooled endpoint at any budget.
-Fixed designs take no allocation argument. A stratified test defaults to
-variance allocation. Save the accepted maps in order, their class domain, the design, permutation
-rank and purchase transcript. For a separate evaluator process use
+The default is `terminal`. Fixed designs take no allocation argument.
+Stratified anytime tests default to variance allocation. For reproducible
+research the package also exposes the `scheduled` and `doubling` schedules,
+the always-pooled endpoint (`pooled`), and three stratified predictors
+(`joint`, `rate`, `robust`). Save the ordered maps, class domain, design,
+rank (`rank_hex` and `read_rank`) and purchase transcript. For a separate evaluator use
 `knowwhen.isolated.AuditWorker`. The audit depends only on the Python 3.15
 standard library. The geographic refit uses the optional experiments group.
 
@@ -52,8 +55,10 @@ standard library. The geographic refit uses the optional experiments group.
 In the frozen geographic study the terminal test approved 50 of 72 improving
 trials and the stratified directional test with variance allocation approved
 25. Both retained the incumbent on all 72 harmful trials. These are repeated
-decisions on four batches in two wilderness areas. The matched, post-outcome
-comparisons in the study record distinguish the sampling design from the test.
+decisions on four batches in two wilderness areas. On the same revealed
+data the exploratory pooled sign test approved 44 of the 72 improvements.
+Pooling allows a single test of total gain whenever the next purchase is
+drawn uniformly from all remaining units.
 
 - [Study results and reproduction](docs/studies.md)
 - [Frozen protocol and eligibility rules](docs/protocol.md)

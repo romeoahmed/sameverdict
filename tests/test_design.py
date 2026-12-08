@@ -7,11 +7,11 @@ from math import comb, factorial
 
 import pytest
 
-from knowwhen.audit import run
+from knowwhen import rank_hex, read_rank, run
 from knowwhen.diff import Diff, Unit, freeze
 from knowwhen.ledger import Ledger
 from knowwhen.replay import verify, verify_design
-from knowwhen.sampling import memberships, orders, rank_hex, read_rank
+from knowwhen.sampling import memberships, orders
 from knowwhen.tails import fixed_pass, shifted_pvalue
 
 
@@ -132,7 +132,7 @@ def test_verify_frozen_pairing_and_predictions():
 
 
 @pytest.mark.parametrize(
-    "a,k,fixed,pooled",
+    ("a", "k", "fixed", "pooled"),
     [(8, 0, Fraction(1, 15), Fraction(5, 143)), (6, 2, Fraction(0), Fraction(21, 572))],
 )
 def test_two_fixed_designs_reverse_their_power_order(a, k, fixed, pooled):

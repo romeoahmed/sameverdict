@@ -1,7 +1,25 @@
 """Budgeted purchases through a label provider owned by the evaluator."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from threading import Lock
+from typing import Literal
+
+from knowwhen.diff import Diff
+
+type Stratum = Literal["S", "P"]
+type Observe = Callable[[int, int], int]
+
+STRATA: tuple[Stratum, Stratum] = ("S", "P")
+
+
+@dataclass(frozen=True, slots=True)
+class Event:
+    """Labels purchased for one indexed difference unit."""
+
+    stratum: Stratum
+    index: int
+    labels: tuple[int, ...]
 
 
 class Ledger:
@@ -46,3 +64,18 @@ class Ledger:
                 raise ValueError(f"Invalid provider labels {labels!r} for IDs {ids!r}.")
             self._seen.update(ids)
             return labels
+
+
+def purchase_stream(diff: Diff, ledger: Ledger, events: list[Event]) -> Observe:
+    """Bind paid observations to an ordered evidence log for a frozen difference."""
+    groups = diff.singles, diff.pairs
+
+    def observe(h: int, index: int) -> int:
+        unit = groups[h][index]
+        labels = ledger.buy(unit.ids)
+        if diff.binary and any(label > 1 for label in labels):
+            raise ValueError(f"purchased labels {labels!r} contradict binary=True")
+        events.append(Event(STRATA[h], index, labels))
+        return unit.gain(labels)
+
+    return observe

@@ -5,13 +5,13 @@ import csv
 import gzip
 import json
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from fractions import Fraction
 from hashlib import file_digest, sha256
 from math import factorial
 from pathlib import Path
 
-from knowwhen.diff import freeze
+from knowwhen.diff import Diff, freeze
 from knowwhen.replay import verify, verify_design
 from knowwhen.sampling import draw_seed, rank_hex, read_rank
 
@@ -42,7 +42,8 @@ def _labels(archive: Path, authorized: set[int]) -> dict[int, int]:
     return labels
 
 
-def _write_rows(path, rows):
+def write_rows(path: Path, rows: Sequence[Mapping[str, object]]) -> None:
+    """Write study rows in the first row's column order to a fresh CSV."""
     with path.open("x", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=rows[0], lineterminator="\n")
         writer.writeheader()
@@ -64,7 +65,10 @@ def _policies(archive):
         ) from exc
 
     x = np.loadtxt(archive, delimiter=",", dtype=np.int16, usecols=range(54))
-    if x.shape != (581012, 54) or not np.all(x[:, 10:14].sum(axis=1) == 1):
+    indicators = x[:, 10:14]
+    if x.shape != (581012, 54) or not (
+        np.isin(indicators, (0, 1)).all() and (indicators.sum(axis=1) == 1).all()
+    ):
         raise ValueError("Unexpected Covertype features or wilderness indicators.")
     _, first = np.unique(x, axis=0, return_index=True)
     first.sort()
@@ -127,41 +131,53 @@ def _policies(archive):
     return plans, len(first)
 
 
-def _cases(plans):
+def policy_changes(
+    plans,
+) -> Iterator[tuple[str, str, dict[int, int], dict[int, int], Diff]]:
+    """Yield every registered directional comparison in batch order."""
     for batch, maps in plans.items():
         for baseline, candidate in UPDATES:
             old, new = dict(maps[baseline]), dict(maps[candidate])
             yield batch, f"{baseline}-{candidate}", old, new, freeze(old, new)
 
 
-def _role(s, r, budget):
+def screening_role(s: int, r: int, budget: int) -> str:
+    """Classify eligibility using stratum sizes and budget alone."""
     if not s or not r:
         return "one-stratum" if s or r else "identical"
     return "mixed-census" if s + 2 * r <= budget else "primary"
 
 
-def screen(archive: Path, out: Path, ranks: Path | None):
+def _sealed_ranks(plans, digest: str, sealed: Path) -> dict[str, list[str]]:
+    manifest = json.loads(sealed.read_text())
+    if manifest["plan_sha256"] != digest:
+        raise ValueError("Accepted maps differ from the frozen screen.")
+    ranks = manifest["ranks"]
+    for batch, update, _, _, diff in policy_changes(plans):
+        key = f"{batch}/{update}"
+        values = ranks.get(key, ())
+        limit = factorial(len(diff.singles) + len(diff.pairs))
+        if len(values) != 3 or any(read_rank(v) >= limit for v in values):
+            raise ValueError(f"Invalid frozen ranks for {key}.")
+    return ranks
+
+
+def screen(archive: Path, out: Path, ranks: Path | None) -> None:
     """Publish frozen maps, label-free eligibility, and exact hexadecimal ranks."""
+    check_archive(archive)
     plans, unique = _policies(archive)
     encoded = json.dumps(plans, separators=(",", ":")).encode()
     digest = sha256(encoded).hexdigest()
-    prior = json.loads(ranks.read_text()) if ranks else None
-    if prior and prior["plan_sha256"] != digest:
-        raise ValueError("New predictions differ from the frozen accepted maps.")
+    prior = _sealed_ranks(plans, digest, ranks) if ranks is not None else None
     seeds, rows = {}, []
-    for batch, update, old, _, diff in _cases(plans):
+    for batch, update, old, _, diff in policy_changes(plans):
         s, r = len(diff.singles), len(diff.pairs)
         case = f"{batch}/{update}"
-        values = (
-            prior["ranks"][case]
-            if prior
+        seeds[case] = (
+            prior[case]
+            if prior is not None
             else [rank_hex(draw_seed(diff)) for _ in range(3)]
         )
-        if len(values) != 3 or any(
-            not 0 <= read_rank(k) < factorial(s + r) for k in values
-        ):
-            raise ValueError("Invalid frozen audit ranks.")
-        seeds[case] = values
         rows.append(
             dict(
                 batch=batch,
@@ -171,7 +187,7 @@ def screen(archive: Path, out: Path, ranks: Path | None):
                 s=s,
                 r=r,
                 census=s + 2 * r,
-                **{f"B{b}": _role(s, r, b) for b in BUDGETS},
+                **{f"B{b}": screening_role(s, r, b) for b in BUDGETS},
             )
         )
     out.mkdir(parents=True)
@@ -179,11 +195,12 @@ def screen(archive: Path, out: Path, ranks: Path | None):
     (out / "ranks.json").write_text(
         json.dumps({"plan_sha256": digest, "ranks": seeds}, indent=2) + "\n"
     )
-    _write_rows(out / "screen.csv", rows)
+    write_rows(out / "screen.csv", rows)
     print(f"Unique rows {unique}, proposals {len(rows)}, map SHA-256 {digest}.")
 
 
-def _errors(policy: Mapping[int, int], truth: Mapping[int, int]) -> int:
+def accepted_errors(policy: Mapping[int, int], truth: Mapping[int, int]) -> int:
+    """Count errors on a policy's accepted IDs during outcome evaluation."""
     return sum(y != truth[i] for i, y in policy.items())
 
 
@@ -202,16 +219,15 @@ def _decision(base, method, rep, approved, cost, reason):
 
 
 def field_inputs(archive: Path, plan: Path, sealed: Path):
-    """Authenticate frozen policies before reading their source labels."""
+    """Authenticate the archive, accepted maps and rank bounds before reveal."""
     frozen = (plan / "maps.json").read_bytes()
-    manifest = json.loads(sealed.read_text())
-    if sha256(frozen).hexdigest() != manifest["plan_sha256"]:
-        raise ValueError("Frozen proposal digest differs from the published screen.")
     plans = json.loads(frozen)
+    ranks = _sealed_ranks(plans, sha256(frozen).hexdigest(), sealed)
+    check_archive(archive)
     authorized = {
         i for maps in plans.values() for entries in maps.values() for i, _ in entries
     }
-    return plans, manifest["ranks"], _labels(archive, authorized)
+    return plans, ranks, _labels(archive, authorized)
 
 
 def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
@@ -223,9 +239,9 @@ def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
     stratum_sizes = {}
     out.mkdir(parents=True)
     with (out / "purchases.jsonl").open("x") as purchases:
-        for batch, update, old, new, diff in _cases(plans):
+        for batch, update, old, new, diff in policy_changes(plans):
             verify_design(diff, old, new)
-            errors = _errors(old, truth), _errors(new, truth)
+            errors = accepted_errors(old, truth), accepted_errors(new, truth)
             gain = errors[0] - errors[1]
             if gain != sum(
                 u.gain(tuple(truth[i] for i in u.ids))
@@ -243,7 +259,7 @@ def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
                         "batch": batch,
                         "update": update,
                         "budget": budget,
-                        "role": _role(s, r, budget),
+                        "role": screening_role(s, r, budget),
                         "old_errors": errors[0],
                         "new_errors": errors[1],
                         "delta": gain,
@@ -296,8 +312,8 @@ def evaluate(archive: Path, plan: Path, sealed: Path, out: Path):
                                 + "\n"
                             )
             print(f"Replayed {batch} {update}", flush=True)
-    _write_rows(out / "decisions.csv", rows)
-    _write_rows(out / "summary.csv", summary(rows, stratum_sizes))
+    write_rows(out / "decisions.csv", rows)
+    write_rows(out / "summary.csv", summary(rows, stratum_sizes))
 
 
 def summary(rows, stratum_sizes):
@@ -356,7 +372,6 @@ def main(args: Sequence[str] | None = None):
     ns = parser.parse_args(args)
     if ns.out.exists():
         parser.error("Choose a fresh output directory.")
-    check_archive(ns.archive)
     if ns.stage == "screen":
         screen(ns.archive, ns.out, ns.ranks)
     else:

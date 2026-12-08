@@ -26,6 +26,16 @@ Keep future draws hidden. A saved hexadecimal rank reproduces the draw.
 
 ## Which information to use
 
+Think of shuffling all changed units face down. A card costs one or two
+labels. With one label left, stop before turning over the next card. Its
+price can predict its gain perfectly and the card is still a uniform draw
+from the remainder. An anytime test of the combined gains can use this
+stopping rule. Choosing which pile to draw from changes the draw law.
+The stratified test then has to allow every way the two piles could add to
+a nonpositive total. If it ignores how often zeros occur, it can explain
+away observed gains by putting many unseen losses in the other pile, even
+after drawing an unusually large number of zeros there.
+
 | Choice | Where the evidence comes from | What it gives up |
 | --- | --- | --- |
 | One terminal look | A sharp conditional upper tail, using the entire level at the planned endpoint | Savings from a favorable early sequence |

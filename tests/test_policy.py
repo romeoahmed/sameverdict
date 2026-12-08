@@ -63,7 +63,8 @@ def test_purchase_is_atomic_even_when_retried_or_contended():
 
     with ThreadPoolExecutor(2) as pool:
         assert set(pool.map(attempt, range(2))) == {(1, 0), None}
-    assert len(calls) == 2 and ledger.remaining == 0
+    assert len(calls) == 2
+    assert ledger.remaining == 0
 
 
 def test_oracle_is_queried_only_for_a_whole_affordable_unit():
@@ -79,14 +80,16 @@ def test_oracle_is_queried_only_for_a_whole_affordable_unit():
     truth = Truth({0: 1, 1: 0, 2: 0})
     with AuditWorker(diff, truth) as worker:
         result = worker.run(1, seed=1, alpha=Fraction(1, 20))
-        assert calls == [0] and result.cost == 1
+        assert calls == [0]
+        assert result.cost == 1
         with pytest.raises(ValueError, match="unaffordable"):
             worker.prefix(1, (("P", 0),))
         assert calls == [0]
         # A new trial purchases the same ID again from the parent.
         truth[0] = 0
         prefix = worker.prefix(1, (("S", 0),))
-        assert calls == [0, 0] and prefix.length == 0
+        assert calls == [0, 0]
+        assert prefix.length == 0
 
 
 def test_prefix_selection_deploys_only_completed_balanced_changes():
@@ -107,7 +110,8 @@ def test_prefix_selection_deploys_only_completed_balanced_changes():
             scores[:3].index(max(scores[:3])),
             max(scores[:3]),
         )
-        assert best.selected_after_observation and len(best.events) == 2
+        assert best.selected_after_observation
+        assert len(best.events) == 2
         fixed = inspect_prefix(diff, ledger(3), order)
         assert (fixed.length, fixed.gain) == (
             3 if scores[3] > 0 else 0,
@@ -129,7 +133,7 @@ def test_freeze_rejects_invalid_contracts_and_owns_its_input():
     assert diff.singles[0].old_prediction == 0
 
 
-@pytest.mark.parametrize("y,approved", [(1, True), (0, False)])
+@pytest.mark.parametrize(("y", "approved"), [(1, True), (0, False)])
 def test_scheduled_census_can_settle_the_sign_before_the_first_pair(y, approved):
     """A known sign bound does not consume an error allowance or another label."""
     from knowwhen.replay import verify

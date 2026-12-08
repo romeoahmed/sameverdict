@@ -42,13 +42,15 @@ def test_purchase_and_decision_tampering():
         replace(result, approved=not result.approved),
         replace(result, reason="budget"),
     ]
-    for changed in (
-        replace(a, index=False),
-        replace(a, labels=(False,)),
-        replace(a, labels=(0,)),
-        replace(a, stratum="P"),
-    ):
-        bad.append(replace(result, events=(changed, *tail)))
+    bad.extend(
+        replace(result, events=(changed, *tail))
+        for changed in (
+            replace(a, index=False),
+            replace(a, labels=(False,)),
+            replace(a, labels=(0,)),
+            replace(a, stratum="P"),
+        )
+    )
     for forged in bad:
         with pytest.raises(ValueError):
             verify(diff, forged, truth=truth, budget=budget, seed=3, alpha=alpha)
@@ -66,13 +68,14 @@ def test_replay_can_use_only_released_truth():
 
     alpha = Fraction(1, 20)
     result = run(diff, Ledger(3, query), seed=8, alpha=alpha)
-    assert len(purchased) < len(truth)
+    # The default terminal design buys all shared disagreements first.
+    assert purchased == {0: 0, 1: 0}
     verify(diff, result, truth=purchased, budget=3, seed=8, alpha=alpha)
     with pytest.raises(ValueError):
         verify(diff, result, truth={}, budget=3, seed=8, alpha=alpha)
 
 
-@pytest.mark.parametrize("best,budget", [(False, 5), (True, 5), (True, 4)])
+@pytest.mark.parametrize(("best", "budget"), [(False, 5), (True, 5), (True, 4)])
 def test_replay_fully_observed_prefix(best, budget):
     """Catch a hybrid selection inconsistent with complete prefix sums."""
     diff = _design()
@@ -104,8 +107,8 @@ def test_replay_certified_prefix_family():
     # The last rank preserves the frozen unit order in this deterministic example.
     seed = factorial(10) - 1
     ledger = Ledger(5, lambda ids: tuple(truth[i] for i in ids))
-    result = run(diff, ledger, seed=seed, alpha=level)
-    verify(diff, result, truth=truth, budget=5, seed=seed, alpha=level)
+    result = run(diff, ledger, seed=seed, alpha=level, method="joint")
+    verify(diff, result, truth=truth, budget=5, seed=seed, alpha=level, method="joint")
     valid = certified_prefixes(diff, result, order, lengths, alpha=level)
     assert valid == (2, 8)
     verify_certified_prefixes(diff, result, order, lengths, valid, alpha=level)
@@ -125,7 +128,8 @@ def test_replay_requires_the_first_crossing_even_for_genuine_source_labels():
         alpha=level,
         method="directional",
     )
-    assert result.approved and len(result.events) == 5
+    assert result.approved
+    assert len(result.events) == 5
     extra = replace(result.events[-1], index=5)
     for forged in (
         replace(result, events=(*result.events, extra)),

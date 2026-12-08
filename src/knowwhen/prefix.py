@@ -4,17 +4,17 @@ from dataclasses import dataclass
 from fractions import Fraction
 
 from knowwhen.allocation import COSTS
-from knowwhen.audit import (
-    STRATA,
-    Event,
-    Observe,
-    Order,
-    Result,
-    _buyer,
+from knowwhen.audit import Result
+from knowwhen.certificates import (
+    Stratified,
+    is_stratified,
+    stratified_pass,
+    validate_level,
 )
-from knowwhen.certificates import Stratified, is_stratified, stratified_pass
 from knowwhen.diff import Diff
-from knowwhen.ledger import Ledger
+from knowwhen.ledger import STRATA, Event, Ledger, Observe, Stratum, purchase_stream
+
+type Order = tuple[tuple[Stratum, int], ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,13 +40,14 @@ def _check_order(diff: Diff, order: Order) -> None:
             raise ValueError(f"unknown prefix unit {(stratum, index)!r}")
 
 
-def _inspect(
+def prefix_decision(
     diff: Diff,
     budget: int,
     order: Order,
     best: bool,
     observe: Observe,
 ) -> tuple[int, int]:
+    """Evaluate a fixed or best completed prefix from purchased unit gains."""
     _check_order(diff, order)
     prices = dict(zip(STRATA, COSTS, strict=True))
     if not best and sum(prices[h] for h, _ in order) > budget:
@@ -73,8 +74,8 @@ def inspect_prefix(
 ) -> PrefixResult:
     """Buy a fixed prefix or deploy the earliest best completed prefix."""
     events: list[Event] = []
-    length, gain = _inspect(
-        diff, ledger.remaining, order, best, _buyer(diff, ledger, events)
+    length, gain = prefix_decision(
+        diff, ledger.remaining, order, best, purchase_stream(diff, ledger, events)
     )
     return PrefixResult(length, gain, tuple(events), best)
 
@@ -97,8 +98,7 @@ def certified_prefixes(
     _check_order(diff, order)
     if not isinstance(result, Result):
         raise TypeError("prefix certification requires a whole-policy result")
-    if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
-        raise ValueError(f"alpha must be a Fraction in (0, 1), got {alpha!r}")
+    validate_level(alpha)
     if not is_stratified(method):
         raise ValueError(
             f"partial prefixes require a stratified certificate, got {method!r}"
