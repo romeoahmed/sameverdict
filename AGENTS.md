@@ -1,40 +1,31 @@
 # Working on KnowWhen
 
-Use English for repository prose, comments, figures, and CLI output. Reply in
-the user's language. Preserve unrelated staged and working-tree changes.
+Use English for repository prose, comments, figures and CLI output. Reply in the
+user's language. Preserve unrelated working-tree changes.
 
-## Choose the protocol
+## Research contract
 
-Start with the [study index](README.md#study-records). For ranking changes, read
-the [original](docs/protocol.md) and [extension](docs/extension-protocol.md)
-protocols. For fixed-batch repair, read the [repair protocol](docs/repair-protocol.md)
-and [certificate proof](docs/repair-theory.md). For same-label retraining and
-exchange size, use the [budget protocol](docs/budget-protocol.md). Candidate order, caps, and
-audit looks are part of the protocol. Version changes to frozen grids or metric
-semantics and update implementation, audit, tests, and descriptions together.
+Study two strategies frozen on one finite batch, with equal positive accepted
+counts. Freeze predictions, matching, prefix order, and candidate eligibility
+before buying deployment labels. Report errors among accepted predictions and
+actual label costs. Explicitly identify any hybrid selected using purchased
+labels. Keep a fixed-batch guarantee separate from future-batch generalization.
 
-- Fit the fixed classifiers, preprocessing, and PCA on Train. For the budget
-  comparators, refit the scaler and classifier on Train plus the purchased rows. Use Reference for errors,
-  residuals, temperature, class support, and the repair error predictor.
-- Choose ranking parameters by Validation AURC and thresholds by Validation
-  coverage. Keep Test scores and labels out of selection. Preserve exact score
-  ties, candidate tie order, and unclipped residual scores. Store undefined
-  risk or error capture as JSON null.
-- Freeze repair proposals and matching before buying Deployment labels. Sample
-  whole pairs without replacement, pass only purchased prefixes to certificates,
-  and charge both endpoints. Preserve the exact accepted count and distinguish
-  an early certificate from a replacement census. Replay post-outcome
-  comparators separately from the fitted protocol.
+Expose only purchased labels to the audit. Commit a whole unit or none, charge
+both endpoints of a pair, and choose the next stratum from the observed history.
+Keep the error guarantee, acquisition design and target inseparable. Prove any
+change to the null, sampling or stopping rule before using it for adoption.
+Use an independently computed reference and exact small-population enumeration.
 
-## Implement and verify
+Preserve negative results, null configurations and unaffordable cases. Freeze a
+new experimental protocol before viewing outcomes. Record post-outcome design
+changes as exploratory. Cite original sources and distinguish published results,
+project derivations and unresolved conjectures. Do not imply priority from a
+limited literature search. The historical studies are archived at v1-studies.
 
-Use small NumPy/SciPy operations and scikit-learn pipelines. Keep fitting,
-randomness, I/O, and rendering explicit. Leave caller-owned arrays unchanged,
-reuse neighbor queries and proposal orderings, and compute local Test scores
-only for selected candidates. See [Architecture](docs/architecture.md) for the
-module boundaries and [Development](docs/development.md) for tooling.
+## Verification
 
-Run from the repository root with Python 3.15 and the committed lockfile:
+Use Python 3.15 and run from the repository root:
 
 ```sh
 uv sync --locked
@@ -44,24 +35,5 @@ uv run ty check
 uv run pytest
 ```
 
-For packaging, also run `uv build --no-sources` and check imports and CLI from
-the installed wheel outside the checkout. Keep strict warnings and the single
-`pytest.toml`. Test numerical rules against independent calculations, including
-ties, odd finite populations, and censuses. Use small fitted trials for
-partition isolation and evidence replay.
-
-## Protect research evidence
-
-Use `rg --files --hidden -g '!.git/**'` to inventory the checkout. Downloads in
-`data/` and raw runs in `runs/` are local. Use fresh destinations. Compare a
-small trial first, then reproduce the affected study for numerical changes.
-Check arrays, choices, and metrics against prior evidence and explain any
-difference. Keep historical manifests attached to their original results.
-[Reproducibility](docs/reproducibility.md) gives the commands and audit limits.
-
-For editorial work, check links, commands, citations, and math rendering.
-Preserve generated table values, negative results, and the order in which
-hypotheses and comparators were introduced. Distinguish overlapping data
-splits from audit repetitions on fixed batches. Record changes motivated by
-results in the [research record](docs/research-direction.md) and source access
-limitations in the [citation audit](docs/references.md).
+Keep strict warnings. For packaging changes build a wheel and check its public
+entry points outside the checkout. Keep raw runs and dataset caches local.

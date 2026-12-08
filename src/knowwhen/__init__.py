@@ -1,1 +1,1 @@
-"""Small, reproducible experiments in knowing when to abstain."""
+"""Certified finite-batch policy updates under label budgets."""
