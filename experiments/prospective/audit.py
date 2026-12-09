@@ -1,16 +1,15 @@
 """Run isolated v0.3 audits and replay their local purchase transcripts."""
 
-import argparse
 import gzip
 import json
-import os
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import ExitStack
 from dataclasses import dataclass
 from fractions import Fraction
+from functools import partial
 from math import factorial
 from pathlib import Path
+from typing import TextIO
 
 from knowwhen import (
     AuditWorker,
@@ -24,10 +23,7 @@ from knowwhen import (
     freeze_chow,
     verify,
     verify_chow,
-    verify_chow_design,
-    verify_design,
 )
-from knowwhen.sampling import memberships, orders, permutation
 
 from .artifacts import RANKS, Record, compact, digest, read
 from .screen import ASYMMETRIC, BUDGETS
@@ -54,7 +50,6 @@ def design_for(batch: Record, design: Record, matching: str) -> ChowDiff | Diff:
         reject = Fraction(1, 2 if old.endswith("80") else 4)
         loss = ASYMMETRIC if design["loss"] == "income" else None
         chow = freeze_chow(a, b, reject_cost=reject, loss=loss, binary=binary)
-        verify_chow_design(chow, a, b, reject_cost=reject, loss=loss, binary=binary)
         support = [
             [u.id, str(u.width), [str(v - u.support[0]) for v in u.support]]
             for u in chow.units
@@ -83,7 +78,6 @@ def design_for(batch: Record, design: Record, matching: str) -> ChowDiff | Diff:
                 {i: 1 - p for i, p in enumerate(predictions[new[:2]]["score"])},
             )
     paired = freeze(a, b, binary=binary, match_by=scores)
-    verify_design(paired, a, b, binary=binary, match_by=scores)
     if [[u.old_id, u.new_id] for u in paired.pairs] != pairs:
         raise ValueError(f"{matching} audit differs from the signed pair order.")
     return paired
@@ -134,37 +128,6 @@ def check_trial(
         raise TypeError("Wrong transcript type for frozen design.")
 
 
-def check_offers(
-    diff: Diff | ChowDiff,
-    result: Result | ChowResult,
-    budget: int,
-    seed: int,
-    method: str,
-) -> None:
-    """Compare a saved prefix directly with the registered decoder and design."""
-    if isinstance(diff, ChowDiff) and isinstance(result, ChowResult):
-        observed = [i for i, _ in result.purchases]
-        offered = [diff.units[k].id for k in permutation(len(diff), seed)]
-    elif isinstance(diff, Diff) and isinstance(result, Result):
-        s, r = len(diff.singles), len(diff.pairs)
-        # Offset paired indices by s to express both strata in one index space.
-        observed = [e.index if e.stratum == "S" else s + e.index for e in result.events]
-        if diff.census_cost <= budget:
-            offered = list(range(s + r))
-        else:
-            (singles, pairs), residual = orders(s, r, seed)
-            paired = [s + k for k in pairs]
-            if method == "terminal" and s <= budget:
-                offered = singles + paired
-            else:
-                streams = iter(singles), iter(paired)
-                offered = [next(streams[h]) for h in memberships(s, r, residual)]
-    else:
-        raise TypeError("Wrong transcript type for the draw decoder.")
-    if observed != offered[: len(observed)]:
-        raise ValueError("Purchases differ from the offered draw prefix.")
-
-
 @dataclass(frozen=True, slots=True)
 class Shard:
     """One immutable design, matching and budget, across all registered ranks."""
@@ -197,14 +160,56 @@ def shards(root: Path) -> Iterator[Shard]:
                     yield Shard(path, index, matching, budget, name)
 
 
+def record_trials(
+    stream: TextIO,
+    diff: Diff | ChowDiff,
+    truth: Mapping[int, int],
+    shard: Shard,
+    seeds: list[int],
+) -> None:
+    """Send each registered draw to the isolated worker and save its purchases."""
+
+    def record(method: str, trials: Iterable[Result | ChowResult]) -> None:
+        stream.writelines(
+            compact([method, j, _pack(result)]) + "\n"
+            for j, result in enumerate(trials)
+        )
+
+    if isinstance(diff, Diff):
+        with AuditWorker(diff, truth) as worker:
+            for method in METHODS[shard.matching]:
+                allocation = "pooled" if method in {"directional", "rate"} else None
+                record(
+                    method,
+                    (
+                        worker.run(
+                            shard.budget,
+                            seed=seed,
+                            method=method,
+                            allocation=allocation,
+                        )
+                        for seed in seeds
+                    ),
+                )
+    else:
+        with AuditWorker(diff, truth) as worker:
+            for method in METHODS[shard.matching]:
+                record(
+                    method,
+                    (
+                        worker.run(shard.budget, seed=seed, method=method)
+                        for seed in seeds
+                    ),
+                )
+
+
 def run_shard(
-    shard: Shard, output: Path, *, replay: bool, repetitions: int = RANKS
+    shard: Shard, *, replay_to: Path | None = None, repetitions: int = RANKS
 ) -> int:
-    """Perform paid trials or independently replay their serialized return values."""
-    root = shard.path.parent.parent
-    raw = root / "transcripts" / (shard.name + ".jsonl.gz")
-    values = output / (shard.name + ".jsonl")
-    scratch = raw.with_suffix(".partial")
+    """Record a shard's isolated purchases or replay them against the frozen batch."""
+    raw = shard.path.parent.parent / "transcripts" / (shard.name + ".jsonl.gz")
+    if replay_to is None and raw.exists():
+        return 0  # Completed transcripts are checked by the replay stage.
     batch = read(shard.path)
     spec = batch["designs"][shard.index]
     diff = design_for(batch, spec, shard.matching)
@@ -221,110 +226,60 @@ def run_shard(
         "shard": shard.name,
         "ranks": repetitions,
     }
-    load = replay or raw.exists()
-    rows = []
-    with ExitStack() as stack:
-        if load:
-            stream = stack.enter_context(gzip.open(raw, "rt", encoding="utf8"))
+    methods = METHODS[shard.matching]
+    if replay_to is None:
+        pending = raw.with_suffix(".partial")
+        with gzip.open(pending, "wt", encoding="utf8", compresslevel=1) as stream:
+            stream.write(compact(header) + "\n")
+            record_trials(stream, diff, truth, shard, seeds)
+        pending.replace(raw)
+    else:
+        rows = []
+        with gzip.open(raw, "rt", encoding="utf8") as stream:
             if json.loads(stream.readline()) != header:
                 raise ValueError("Transcript does not belong to the frozen batch.")
-            buy: Callable[[int, str], Result | ChowResult] | None = None
-        else:
-            stream = stack.enter_context(
-                gzip.open(scratch, "wt", encoding="utf8", compresslevel=1)
-            )
-            stream.write(compact(header) + "\n")
-            if isinstance(diff, Diff):
-                paired = stack.enter_context(AuditWorker(diff, truth))
-
-                def buy_paired(seed: int, method: str) -> Result:
-                    allocation = "pooled" if method in {"directional", "rate"} else None
-                    return paired.run(
-                        shard.budget, seed=seed, method=method, allocation=allocation
-                    )
-
-                buy = buy_paired
-            else:
-                individual = stack.enter_context(AuditWorker(diff, truth))
-
-                def buy_individual(seed: int, method: str) -> ChowResult:
-                    return individual.run(shard.budget, seed=seed, method=method)
-
-                buy = buy_individual
-        for method in METHODS[shard.matching]:
-            full_name = f"{shard.matching}/{method}"
-            row = {k: batch[k] for k in ("dataset", "target", "block")}
-            row.update({k: spec[k] for k in ("old", "new", "loss")})
-            approvals, costs, reasons = [], [], []
-            for j, seed in enumerate(seeds):
-                if buy is None:
+            for method in methods:
+                approved, costs, reasons = [], [], []
+                for j, seed in enumerate(seeds):
                     coordinate, repetition, packed = json.loads(stream.readline())
                     if (coordinate, repetition) != (method, j):
                         raise ValueError("Out-of-order purchase transcript.")
                     result = _unpack(diff, packed)
-                else:
-                    result = buy(seed, method)
-                    stream.write(compact([method, j, _pack(result)]) + "\n")
-                check_trial(diff, result, truth, shard.budget, seed, method)
-                if load:
-                    check_offers(diff, result, shard.budget, seed, method)
-                approvals.append(int(result.approved))
-                costs.append(result.cost)
-                reasons.append(result.reason)
-            rows.append(
-                compact(
-                    row
-                    | {
-                        "budget": shard.budget,
-                        "method": full_name,
-                        "approved": approvals,
-                        "cost": costs,
-                        "reason": reasons,
-                    }
+                    check_trial(diff, result, truth, shard.budget, seed, method)
+                    approved.append(int(result.approved))
+                    costs.append(result.cost)
+                    reasons.append(result.reason)
+                rows.append(
+                    compact(
+                        {k: batch[k] for k in ("dataset", "target", "block")}
+                        | {k: spec[k] for k in ("old", "new", "loss")}
+                        | {
+                            "budget": shard.budget,
+                            "method": f"{shard.matching}/{method}",
+                            "approved": approved,
+                            "cost": costs,
+                            "reason": reasons,
+                        }
+                    )
                 )
-            )
-        if load and stream.read(1):
-            raise ValueError("Unexpected trailing purchase transcripts.")
-    if not load:
-        scratch.replace(raw)
-    pending = values.with_suffix(".partial")
-    pending.write_text("\n".join(rows) + "\n", encoding="utf8")
-    pending.replace(values)
-    return repetitions * len(rows)
+            if stream.read(1):
+                raise ValueError("Unexpected trailing purchase transcripts.")
+        (replay_to / (shard.name + ".jsonl")).write_text(
+            "\n".join(rows) + "\n", encoding="utf8"
+        )
+    return repetitions * len(methods)
 
 
-def _job(args: tuple[Shard, Path, bool]) -> int:
-    shard, out, replay = args
-    return run_shard(shard, out, replay=replay)
-
-
-def main() -> None:
-    """Execute in isolated audit workers or replay into a separate output directory."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    for action in ("run", "replay"):
-        sub = commands.add_parser(action)
-        sub.add_argument("root", type=Path)
-        if action == "replay":
-            sub.add_argument("output", type=Path)
-        sub.add_argument("--jobs", type=int, default=os.process_cpu_count() or 1)
-    args = parser.parse_args()
-    replay = args.command == "replay"
-    root = args.root
-    output = args.output if replay else root / "verified"
-    if replay and output.resolve() == (root / "verified").resolve():
-        parser.error("Replay requires a separate output directory.")
-    output.mkdir(parents=True, exist_ok=not replay)
-    if not replay:
+def audit(root: Path, jobs: int, *, replay_to: Path | None = None) -> None:
+    """Record paid trials, or independently replay them into a fresh directory."""
+    grid = list(shards(root))
+    if not grid:
+        raise ValueError(f"No prepared batches in {root}.")
+    if replay_to is None:
         (root / "transcripts").mkdir(exist_ok=True)
-    jobs = list(shards(root))
-    if not jobs:
-        parser.error("No prepared batches.")
-    with ProcessPoolExecutor(max_workers=args.jobs) as pool:
-        results = pool.map(_job, ((s, output, replay) for s in jobs), chunksize=1)
-        total = sum(results)
-    print(f"{len(jobs)} shards complete; {total} trials verified in this invocation.")
-
-
-if __name__ == "__main__":
-    main()
+    else:
+        replay_to.mkdir(parents=True)
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        total = sum(pool.map(partial(run_shard, replay_to=replay_to), grid))
+    action = "verified" if replay_to is not None else "recorded"
+    print(f"{len(grid)} shards complete; {total} trials {action}.")

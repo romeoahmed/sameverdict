@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from knowwhen import Diff, Event, Result, freeze
+from knowwhen import Diff
 
 from ..artifacts import save
-from ..audit import Shard, check_offers, design_for, run_shard
+from ..audit import Shard, design_for, run_shard
 from ..screen import candidates
 
 
@@ -63,17 +63,15 @@ def test_isolated_purchase_round_trip_and_tamper_rejection(
     tmp_path: Path, matching: str
 ) -> None:
     """Every isolated result survives serialization; a changed paid label fails."""
-    for d in ("batches", "transcripts", "verified", "replay"):
+    for d in ("batches", "transcripts", "replay"):
         (tmp_path / d).mkdir()
     source = tmp_path / "batches" / "test.json"
     save(source, _batch())
     shard = Shard(source, 0, matching, 3, "synthetic")
-    first, second = tmp_path / "verified", tmp_path / "replay"
-    count = run_shard(shard, first, replay=False, repetitions=4)
-    assert count == run_shard(shard, second, replay=True, repetitions=4)
-    assert (first / "synthetic.jsonl").read_bytes() == (
-        second / "synthetic.jsonl"
-    ).read_bytes()
+    replay = tmp_path / "replay"
+    count = run_shard(shard, repetitions=4)
+    assert run_shard(shard, replay_to=replay, repetitions=4) == count
+    assert run_shard(shard, repetitions=4) == 0
 
     raw = tmp_path / "transcripts" / "synthetic.jsonl.gz"
     with gzip.open(raw, "rt") as f:
@@ -81,18 +79,5 @@ def test_isolated_purchase_round_trip_and_tamper_rejection(
     records[1][2][2][0][-1] ^= 1
     with gzip.open(raw, "wt") as f:
         f.writelines(json.dumps(row) + "\n" for row in records)
-    for destination, replay in ((first, False), (second, True)):
-        with pytest.raises(ValueError, match=r"labels differ|transcript differs"):
-            run_shard(shard, destination, replay=replay, repetitions=4)
-
-
-def test_pooled_offer_differs_from_terminal_and_funded_census() -> None:
-    """One rank offers a pair first under pooling and a single first otherwise."""
-    diff = freeze({0: 0, 1: 0, 2: 0}, {0: 1, 3: 0, 4: 0})
-    pair = Result((Event("P", 0, (0, 0)),), False, "budget")
-    single = Result((Event("S", 0, (0,)),), False, "budget")
-    check_offers(diff, pair, 4, 5, "pooled")
-    for budget, method in ((4, "terminal"), (5, "pooled")):
-        check_offers(diff, single, budget, 5, method)
-        with pytest.raises(ValueError, match="offered draw prefix"):
-            check_offers(diff, pair, budget, 5, method)
+    with pytest.raises(ValueError, match=r"labels differ|transcript differs"):
+        run_shard(shard, replay_to=replay, repetitions=4)

@@ -2,13 +2,15 @@
 
 import csv
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from hashlib import file_digest
 from pathlib import Path
 from typing import Any
 
 type Record = dict[str, Any]
 RANKS = 512
+PUBLISHED = Path("docs/results")
 
 
 def read(path: Path) -> Any:
@@ -38,18 +40,41 @@ def read_rows(path: Path) -> list[dict[str, str]]:
         return list(csv.DictReader(file))
 
 
-def write_rows(
-    path: Path, rows: Iterable[dict], *, columns: Sequence[str] | None = None
-) -> None:
-    """Write an LF-terminated CSV, preserving the schema even for an empty screen."""
+def write_rows(path: Path, rows: Iterable[dict]) -> None:
+    """Write a nonempty study table with its first row's column order."""
     iterator = iter(rows)
-    first = next(iterator, None)
-    if columns is None and first is None:
-        raise ValueError(f"No rows or column names for {path}.")
-    names = columns if columns is not None else tuple(first or ())
+    first = next(iterator)
     with path.open("w", newline="", encoding="utf8") as file:
-        writer = csv.DictWriter(file, names, lineterminator="\n")
+        writer = csv.DictWriter(file, first.keys(), lineterminator="\n")
         writer.writeheader()
-        if first is not None:
-            writer.writerow(first)
+        writer.writerow(first)
         writer.writerows(iterator)
+
+
+@dataclass(frozen=True, slots=True, order=True)
+class Candidate:
+    """Unique directional policy and loss on a geographic or temporal batch."""
+
+    dataset: str
+    target: str
+    block: int
+    old: str
+    new: str
+    loss: str
+
+    @classmethod
+    def parse(cls, row: Mapping) -> Candidate:
+        """Normalize JSON and CSV representations of the signed key."""
+        return cls(
+            row["dataset"],
+            str(row["target"]),
+            int(row["block"]),
+            row["old"],
+            row["new"],
+            row["loss"],
+        )
+
+    @property
+    def equal(self) -> bool:
+        """Identify the equal-coverage arm of the registered grid."""
+        return self.old.endswith("80")

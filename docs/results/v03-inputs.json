@@ -1,0 +1,34 @@
+{
+  "archives": {
+    "csv_pca.zip": {
+      "url": "https://www2.census.gov/programs-surveys/acs/data/pums/2018/1-Year/csv_pca.zip",
+      "sha256": "6194ade52892ddb0e41903f7d3b49399842f08eeebd42e6b19ee8e417affbf79"
+    },
+    "csv_pfl.zip": {
+      "url": "https://www2.census.gov/programs-surveys/acs/data/pums/2018/1-Year/csv_pfl.zip",
+      "sha256": "3a5bf5862db3a6b4988d36b7ed7da33fb7772bfd06cd7c731896baa2d7e9f2e1"
+    },
+    "csv_pny.zip": {
+      "url": "https://www2.census.gov/programs-surveys/acs/data/pums/2018/1-Year/csv_pny.zip",
+      "sha256": "e7ff5ef8cf81e6422a216dbb33b8d7fc9ecc4df49252cccd4e82f6784db3e80a"
+    },
+    "csv_poh.zip": {
+      "url": "https://www2.census.gov/programs-surveys/acs/data/pums/2018/1-Year/csv_poh.zip",
+      "sha256": "3286e0f6a0947fd49e46656da5fd8885a59e83a92364597980e8937432cd72bc"
+    },
+    "csv_ptx.zip": {
+      "url": "https://www2.census.gov/programs-surveys/acs/data/pums/2018/1-Year/csv_ptx.zip",
+      "sha256": "4a337dd96f2b54ece03934a0125c493627abe3b6e6a4de766f96ccc802e8dfa9"
+    },
+    "csv_pwa.zip": {
+      "url": "https://www2.census.gov/programs-surveys/acs/data/pums/2018/1-Year/csv_pwa.zip",
+      "sha256": "d4636db8e0ac80475e9b84b62d6517394802b1c90d5eacc99ab27bb1b28731e0"
+    },
+    "gas.zip": {
+      "url": "https://archive.ics.uci.edu/static/public/224/gas+sensor+array+drift+dataset.zip",
+      "sha256": "91e8f466f202e7a093d657673ce47311c3e90416f7df3057966058961c351fe4"
+    }
+  },
+  "master": "5eae00be7facc33419061acb42ccae5ba83274fd5ab0a573ce0bd387f2c80a93",
+  "design_sha256": "a52ed54fb321ca2ff7f39ebf8dbb66f87cebee57d1b316d3130e135c76fc0922"
+}

@@ -1,6 +1,5 @@
 """Summarize verified prospective audits using the signed candidate and rank grid."""
 
-import argparse
 import json
 from collections import defaultdict
 from collections.abc import Iterator, Mapping, Sequence
@@ -11,7 +10,7 @@ from itertools import combinations
 from math import ceil, floor, log, sqrt
 from pathlib import Path
 
-from .artifacts import RANKS, read_rows, write_rows
+from .artifacts import PUBLISHED, RANKS, Candidate, read_rows, write_rows
 from .screen import BUDGETS
 
 SCALE = 1_000_000
@@ -25,35 +24,6 @@ EQUAL = (
     "id/rate",
 )
 CONTROLS = ("retain", "switch")
-
-
-@dataclass(frozen=True, slots=True, order=True)
-class Candidate:
-    """Unique directional policy and loss on a geographic or temporal batch."""
-
-    dataset: str
-    target: str
-    block: int
-    old: str
-    new: str
-    loss: str
-
-    @classmethod
-    def parse(cls, row: Mapping) -> Candidate:
-        """Normalize JSON and CSV representations of the signed key."""
-        return cls(
-            row["dataset"],
-            str(row["target"]),
-            int(row["block"]),
-            row["old"],
-            row["new"],
-            row["loss"],
-        )
-
-    @property
-    def equal(self) -> bool:
-        """Identify the equal-coverage arm of the registered grid."""
-        return self.old.endswith("80")
 
 
 @dataclass(frozen=True, slots=True)
@@ -316,7 +286,12 @@ def _contrasts(equal: bool) -> Iterator[tuple[str, str, str]]:
         yield "Q3", *INDIVIDUAL
 
 
-def summarize(verified: Path, baseline: Path, output: Path, screen_path: Path) -> None:
+def summarize(
+    verified: Path,
+    baseline: Path,
+    output: Path,
+    screen_path: Path = PUBLISHED / "v03-screen.csv",
+) -> None:
     """Write the complete registered grid and paired contrasts in canonical order."""
     screen, baselines = _index(screen_path), _index(baseline)
     if screen.keys() != baselines.keys():
@@ -326,7 +301,7 @@ def summarize(verified: Path, baseline: Path, output: Path, screen_path: Path) -
     data = _load(verified, screen)
     zero = bytes(RANKS)
     controls = {"retain": Trial(zero, zero), "switch": Trial(bytes([1]) * RANKS, zero)}
-    cells, risk, contrasts = [], [], []
+    cells, contrasts = [], []
     pooled = defaultdict(list)
     pairs = defaultdict(list)
     side = defaultdict(dict)
@@ -335,20 +310,13 @@ def summarize(verified: Path, baseline: Path, output: Path, screen_path: Path) -
         for field in ("q_old", "q_new", "n"):
             if int(base[field]) != int(row[field]):
                 raise ValueError(f"Baseline and screen disagree on {field} for {k}.")
-        n = int(row["n"])
-        gain = Fraction(base["gain"]) / n
-        if gain * n != Fraction(base["old_loss"]) - Fraction(base["new_loss"]):
-            raise ValueError(f"Baseline losses disagree with signed gain for {k}.")
-        margins = {}
-        for role in ("old", "new"):
-            q = int(row[f"q_{role}"])
-            margins[f"{role}_coverage"] = str(Fraction(q, n))
-            margins[f"{role}_error_rate"] = str(
-                Fraction(int(base[f"{role}_errors"]), q)
-            )
-            margins[f"{role}_mean_loss"] = str(Fraction(base[f"{role}_loss"]) / n)
+        gain = Fraction(base["mean_gain"])
+        margins = {
+            f"{role}_{measure}": base[f"{role}_{measure}"]
+            for role in ("old", "new")
+            for measure in ("coverage", "error_rate", "mean_loss")
+        }
         support = "two-point" if int(row["two_point"]) else "heterogeneous"
-        risk.append(base | margins | {"mean_gain": str(gain)})
         for budget in BUDGETS:
             status = row[f"B{budget}"]
             for method in (*(EQUAL if k.equal else INDIVIDUAL), *CONTROLS):
@@ -455,7 +423,7 @@ def summarize(verified: Path, baseline: Path, output: Path, screen_path: Path) -
             | paired(members)
         )
     output.mkdir(parents=True, exist_ok=True)
-    write_rows(output / "v03-baseline.csv", risk)
+    write_rows(output / "v03-baseline.csv", (baselines[k] for k in sorted(baselines)))
     write_rows(output / "v03-cells.csv", cells)
     fields = ("dataset", "target", "family", "status", "sign", "method")
     write_rows(
@@ -474,18 +442,3 @@ def summarize(verified: Path, baseline: Path, output: Path, screen_path: Path) -
             for group, arms in sorted(side.items())
         ),
     )
-
-
-def main() -> None:
-    """Summarize either the original verified ranks or an independent full replay."""
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("verified", type=Path)
-    p.add_argument("baseline", type=Path)
-    p.add_argument("output", type=Path)
-    p.add_argument("--screen", type=Path, default=Path("docs/results/v03-screen.csv"))
-    args = p.parse_args()
-    summarize(args.verified, args.baseline, args.output, args.screen)
-
-
-if __name__ == "__main__":
-    main()

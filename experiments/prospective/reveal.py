@@ -1,104 +1,107 @@
 """Check the signed v0.3 design and decode selected outcomes in the evaluator."""
 
-import argparse
+import json
 from fractions import Fraction
 from hashlib import sha256
+from itertools import groupby
+from math import factorial
+from operator import itemgetter
 from pathlib import Path
 from zipfile import ZipFile
 
-from knowwhen import freeze_chow
+from knowwhen import derive_rank, freeze_chow
+from knowwhen.sampling import permutation
 
-from .artifacts import compact, digest, read, save, write_rows
+from .artifacts import (
+    PUBLISHED,
+    Candidate,
+    Record,
+    compact,
+    digest,
+    read,
+    read_rows,
+    save,
+    write_rows,
+)
 from .inputs import (
     SOURCE_STATES,
     STATES,
     acs_file,
     acs_member,
-    archive_members,
-    gas_members,
+    gas_member,
     projector,
 )
 from .screen import ASYMMETRIC
-from .seal import identical, schedule
-
-RECORD = Path("docs/results")
-SEAL_SHA256 = "22ee91b4ac3f0ee60e07739d7da98d1094d3db3e2bffd74d7d463795a5e87dd2"
 
 
-def require(condition: bool, message: str) -> None:
-    """Reject a mismatch before using the corresponding evidence."""
-    if not condition:
-        raise ValueError(message)
+def random_matching(
+    accepted: dict[str, list[int]],
+    dataset: str,
+    target: str | int,
+    block: int,
+    master: str,
+) -> dict[str, list[tuple[int, int]]]:
+    """Draw the registered bijection once and invert it for the reverse switch."""
+    lr, rf = set(accepted["LR80"]), set(accepted["RF80"])
+    outgoing, incoming = sorted(lr - rf), sorted(rf - lr)
+    size = len(outgoing)
+    domain = compact(["match", dataset, target, block, "LR80-RF80", size])
+    order = permutation(size, derive_rank(master, domain, factorial(size)))
+    pairs = [(i, incoming[j]) for i, j in zip(outgoing, order, strict=True)]
+    return {"LR80-RF80": pairs, "RF80-LR80": sorted((j, i) for i, j in pairs)}
 
 
-def preflight(
-    data: Path, screen: Path, rebuild: Path, *, restore: bool = False
-) -> tuple[dict, dict]:
-    """Check acquisition, signed design, blinded rebuild and all draw domains."""
-    manifest = RECORD / "v03-seal.json"
-    require(digest(manifest) == SEAL_SHA256, "Published design seal mismatch.")
-    seal = read(manifest)
-    require(
-        digest(Path("docs/protocol-v0.3.md")) == seal["protocol_sha256"],
-        "Protocol digest mismatch.",
-    )
-    receipt = read(data / "sources.json")
-    require(receipt.keys() == seal["acquisition"].keys(), "Archive inventory mismatch.")
-    for state in (*STATES, None):
-        name = acs_file(state) if state else "gas.zip"
-        source = seal["acquisition"][name]
-        require(
-            all(
-                receipt[name][k] == source[k]
-                for k in ("url", "release", "members", "sha256")
-            )
-            and digest(data / name) == source["sha256"]
-            and archive_members(data / name, state) == source["members"],
-            f"Archive or member mismatch: {name}",
+def verified_batches(data: Path, screen: Path) -> list[dict]:
+    """Check the external inputs and the reconstructed design before label release."""
+    manifest = read(PUBLISHED / "v03-inputs.json")
+    for name, source in manifest["archives"].items():
+        if digest(data / name) != source["sha256"]:
+            raise ValueError(f"Archive differs from the published input: {name}")
+    eligibility = PUBLISHED / "v03-screen.csv"
+    if (screen / "screen.csv").read_bytes() != eligibility.read_bytes():
+        raise ValueError("Eligibility differs from the published screen.")
+
+    keys = {
+        (r["dataset"], r["target"], int(r["block"])) for r in read_rows(eligibility)
+    }
+    batches, matching, fingerprints = [], {}, {}
+    for dataset, domain, block in sorted(keys):
+        name = f"{dataset}-{domain}-{block}"
+        target = domain if dataset == "acs2018" else int(domain)
+        batch: Record = {
+            "dataset": dataset,
+            "target": target,
+            "block": block,
+            "master": manifest["master"],
+        }
+        for directory, field in (("plans", "plan"), ("designs", "designs")):
+            path = f"{directory}/{name}.json"
+            payload = (screen / path).read_bytes()
+            fingerprints[path] = sha256(payload).hexdigest()
+            batch[field] = json.loads(payload)
+        matching[name] = random_matching(
+            batch["plan"]["accepted"], dataset, target, block, manifest["master"]
         )
-    files = identical(screen, rebuild)
-    require(
-        len(files) == seal["identical_files"]
-        and {k: v for k, v in files.items() if k.startswith(("plans/", "designs/"))}
-        == seal["batch_digests"]
-        and files["screen.csv"]
-        == digest(RECORD / "v03-screen.csv")
-        == seal["screen_sha256"],
-        "Rebuilt screen or predictions differ from the design seal.",
-    )
-    matching, counts = schedule(screen, seal["master"])
-    require(counts == seal["schedule_checks"], "Draw domains differ from the seal.")
-    keydir = screen.with_name(screen.name + "-seal")
-    artifacts = (
-        ("files.json", files, seal["files_sha256"]),
-        ("matching.json", matching, seal["random_matching_sha256"]),
-    )
-    for filename, value, expected in artifacts:
-        encoded = (compact(value) + "\n").encode("utf8")
-        require(
-            sha256(encoded).hexdigest() == expected,
-            f"Reconstructed seal mismatch: {filename}",
+        batch["matching"] = matching[name]
+        batches.append(batch)
+    fingerprints["matching.json"] = sha256(
+        (compact(matching) + "\n").encode()
+    ).hexdigest()
+    if sha256(compact(fingerprints).encode()).hexdigest() != manifest["design_sha256"]:
+        raise ValueError(
+            "Rebuilt plans, designs or random matchings differ from registration."
         )
-    if restore:
-        keydir.mkdir(exist_ok=False)
-        save(keydir / "master.json", seal["master"])
-        for filename, value, _ in artifacts:
-            save(keydir / filename, value)
-    require(read(keydir / "master.json") == seal["master"], "Master key mismatch.")
-    for filename, _, expected in artifacts:
-        require(
-            digest(keydir / filename) == expected, f"Local seal mismatch: {filename}"
-        )
-    return seal, matching
+    return batches
 
 
 def acs_labels(data: Path, state: str, ids: set[tuple]) -> dict[tuple, int]:
     """Release thresholded income only for selected IDs in one target state."""
-    require(state in STATES and state not in SOURCE_STATES, "Expected a target state.")
+    if state not in STATES or state in SOURCE_STATES:
+        raise ValueError(f"Expected a target state, got {state}.")
     found = {}
     with (
         ZipFile(data / acs_file(state)) as archive,
-        archive.open(acs_member(archive, state)) as stream,
+        archive.open(acs_member(state)) as stream,
     ):
         header = stream.readline()
         identity = projector(header, ("SERIALNO", "SPORDER"))
@@ -113,17 +116,19 @@ def acs_labels(data: Path, state: str, ids: set[tuple]) -> dict[tuple, int]:
                         f"Missing income or repeated selected ID in {state}."
                     )
                 found[key] = int(int(value) > 50_000)
-    require(found.keys() == ids, f"Missing selected IDs in {state}.")
+    if found.keys() != ids:
+        raise ValueError(f"Missing selected IDs in {state}.")
     return found
 
 
 def sensor_labels(data: Path, period: int, ids: set[tuple]) -> dict[tuple, int]:
     """Release one registered integer class per selected line in a target period."""
-    require(period in range(6, 11), "Expected a target sensor period.")
+    if period not in range(6, 11):
+        raise ValueError(f"Expected a target sensor period, got {period}.")
     found = {}
     with (
-        gas_members(data / "gas.zip") as (archive, members, _),
-        archive.open(members[period]) as stream,
+        ZipFile(data / "gas.zip") as archive,
+        archive.open(gas_member(period)) as stream,
     ):
         for i, line in enumerate(stream, 1):
             key = (period, i)
@@ -134,7 +139,8 @@ def sensor_labels(data: Path, period: int, ids: set[tuple]) -> dict[tuple, int]:
                         f"Missing or invalid selected class in period {period}."
                     )
                 found[key] = int(parts[0])
-    require(found.keys() == ids, f"Missing selected IDs in period {period}.")
+    if found.keys() != ids:
+        raise ValueError(f"Missing selected IDs in period {period}.")
     return found
 
 
@@ -155,6 +161,7 @@ def covariance(
 def baseline(batch: dict) -> list[dict]:
     """Evaluate whole policies directly and compare every difference census."""
     plan, truth = batch["plan"], batch["truth"]
+    n = len(truth)
     records = []
     for design in batch["designs"]:
         lhs, rhs, loss = (design[k] for k in ("old", "new", "loss"))
@@ -176,59 +183,56 @@ def baseline(batch: dict) -> list[dict]:
             loss=matrix,
         )
         totals, errors = [], []
-        for policy in (old, new):
+        margins = {}
+        for role, policy in (("old", old), ("new", new)):
             errors.append(sum(truth[i] != p for i, p in policy.items()))
             classification = (
                 sum(matrix[truth[i]][p] for i, p in policy.items())
                 if matrix is not None
                 else errors[-1]
             )
-            totals.append(classification + price * (len(truth) - len(policy)))
+            q = len(policy)
+            totals.append(classification + price * (n - q))
+            margins[role + "_coverage"] = Fraction(q, n)
+            margins[role + "_error_rate"] = Fraction(errors[-1], q) if q else ""
+            margins[role + "_mean_loss"] = totals[-1] / n
         gain = totals[0] - totals[1]
-        # Folded rows have the same gain for every label, including class zero.
-        folded = (old.keys() | new.keys()) - {u.id for u in diff.units}
+        # The cap is rounded down to the attainable lattice. Compare the exact
+        # gain using all row floors, and compare the decision using the frozen cap.
+        constant_ids = (old.keys() | new.keys()) - {u.id for u in diff.units}
         constant = sum(
-            diff.loss.at(old.get(i), 0) - diff.loss.at(new.get(i), 0) for i in folded
+            diff.loss.at(old.get(i), 0) - diff.loss.at(new.get(i), 0)
+            for i in constant_ids
         )
         variable = sum((u.gain(truth[u.id], diff.loss) for u in diff.units), Fraction())
-        census = constant + variable
         shifted = variable - sum(u.support[0] for u in diff.units)
-        require(
-            (shifted > diff.null_total) == (gain > 0),
-            "Census decision disagrees with batch loss.",
-        )
-        require(census == gain, "Full-batch loss and individual census disagree.")
-        covs = {}
-        for matching in ("id", "random", "difficulty"):
-            value = ""
-            if equal:
-                pairs = (
-                    batch["matching"][f"{lhs}-{rhs}"]
-                    if matching == "random"
-                    else design[matching]
-                )
-                shared = sum(
-                    (old[i] != truth[i]) - (new[i] != truth[i])
-                    for i in old.keys() & new.keys()
-                )
+        if constant + variable != gain or (shifted > diff.null_total) != (gain > 0):
+            raise ValueError("Difference census disagrees with whole-batch loss.")
+        covs = dict.fromkeys(("id_cov", "random_cov", "difficulty_cov"), "")
+        if equal:
+            shared = sum(
+                (old[i] != truth[i]) - (new[i] != truth[i])
+                for i in old.keys() & new.keys()
+            )
+            for name, pairs in (
+                ("id_cov", design["id"]),
+                ("random_cov", batch["matching"][f"{lhs}-{rhs}"]),
+                ("difficulty_cov", design["difficulty"]),
+            ):
                 exchange = sum(
                     (old[i] != truth[i]) - (new[j] != truth[j]) for i, j in pairs
                 )
-                require(
-                    exchange + shared == gain,
-                    "Paired census and full-batch losses disagree.",
-                )
-                value = (
-                    str(covariance(pairs, old, new, truth)) if len(pairs) > 1 else ""
-                )
-            covs[matching + "_cov"] = value
+                if shared + exchange != gain:
+                    raise ValueError("Paired census disagrees with whole-batch loss.")
+                if len(pairs) > 1:
+                    covs[name] = str(covariance(pairs, old, new, truth))
         records.append(
             {k: batch[k] for k in ("dataset", "target", "block")}
             | {
                 "old": lhs,
                 "new": rhs,
                 "loss": loss,
-                "n": len(truth),
+                "n": n,
                 "q_old": len(old),
                 "q_new": len(new),
                 "old_errors": errors[0],
@@ -237,60 +241,31 @@ def baseline(batch: dict) -> list[dict]:
                 "new_loss": totals[1],
                 "gain": gain,
                 **covs,
+                **margins,
+                "mean_gain": gain / n,
             }
         )
     return records
 
 
-def prepare(
-    data: Path, screen: Path, rebuilt: Path, work: Path, *, restore: bool = False
-) -> None:
+def prepare(data: Path, screen: Path, work: Path) -> None:
     """Freeze evaluator-only inputs after all pre-reveal checks succeed."""
-    seal, matching = preflight(data, screen, rebuilt, restore=restore)
+    batches = verified_batches(data, screen)
     work.mkdir(mode=0o700, parents=True, exist_ok=False)
-    batches = work / "batches"
-    batches.mkdir()
+    (work / "batches").mkdir()
     records = []
-    for tag, domain in sorted(seal["cohorts"].items()):
-        if domain["role"] != "target":
-            continue
-        ds, target_text = tag.split("-")
-        target = target_text if ds == "acs2018" else int(target_text)
-        plans = [
-            read(screen / "plans" / f"{tag}-{i}.json")
-            for i in range(len(domain["batches"]))
-        ]
-        ids = {tuple(key) for plan in plans for key in plan["ids"]}
+    for (dataset, target), group in groupby(
+        batches, key=itemgetter("dataset", "target")
+    ):
+        domain = list(group)
+        ids = {tuple(key) for batch in domain for key in batch["plan"]["ids"]}
         labels = (
-            acs_labels(data, target_text, ids)
-            if ds == "acs2018"
-            else sensor_labels(data, int(target_text), ids)
+            acs_labels(data, target, ids)
+            if dataset == "acs2018"
+            else sensor_labels(data, target, ids)
         )
-        for block, plan in enumerate(plans):
-            name = f"{tag}-{block}"
-            batch = {
-                "dataset": ds,
-                "target": target,
-                "block": block,
-                "master": seal["master"],
-                "plan": plan,
-                "truth": [labels[tuple(i)] for i in plan["ids"]],
-                "matching": matching[name],
-                "designs": read(screen / "designs" / (name + ".json")),
-            }
+        for batch in domain:
+            batch["truth"] = [labels[tuple(i)] for i in batch["plan"]["ids"]]
             records.extend(baseline(batch))
-            save(batches / (name + ".json"), batch)
-    write_rows(work / "baseline.csv", records)
-
-
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("data", "screen", "rebuilt", "work"):
-        parser.add_argument(name, type=Path)
-    parser.add_argument(
-        "--restore-seal",
-        action="store_true",
-        help="Restore private seal files from the signed master in a fresh checkout.",
-    )
-    args = parser.parse_args()
-    prepare(args.data, args.screen, args.rebuilt, args.work, restore=args.restore_seal)
+            save(work / "batches" / f"{dataset}-{target}-{batch['block']}.json", batch)
+    write_rows(work / "baseline.csv", sorted(records, key=Candidate.parse))

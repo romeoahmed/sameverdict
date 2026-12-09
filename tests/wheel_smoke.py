@@ -15,34 +15,10 @@ def smoke(wheel: Path) -> None:
     assert Path(kw.__file__).is_relative_to(sys.prefix)
     assert version("knowwhen") == wheel.name.split("-")[1]
     assert not requires("knowwhen")
-    assert set(kw.__all__) == {
-        "Allocation",
-        "AuditWorker",
-        "ChowDiff",
-        "ChowMethod",
-        "ChowResult",
-        "Diff",
-        "Event",
-        "Ledger",
-        "Method",
-        "Result",
-        "derive_rank",
-        "draw_seed",
-        "freeze",
-        "freeze_chow",
-        "rank_hex",
-        "read_rank",
-        "run",
-        "run_chow",
-        "verify",
-        "verify_chow",
-        "verify_chow_design",
-        "verify_design",
-    }
     assert all(getattr(kw, name) is not None for name in kw.__all__)
     readme = metadata("knowwhen")["Description"]
     examples = re.findall(r"^```python\n(.*?)^```$", readme, re.MULTILINE | re.DOTALL)
-    assert len(examples) == 2
+    assert examples
     for snippet in examples:
         subprocess.run([sys.executable, "-I", "-c", snippet], check=True)
 

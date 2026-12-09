@@ -2,11 +2,9 @@
 
 import os
 import warnings
-from collections import Counter
 from collections.abc import Sequence
 from fractions import Fraction
-from importlib.metadata import version
-from itertools import batched, combinations
+from itertools import batched
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -21,12 +19,10 @@ if TYPE_CHECKING:
 from knowwhen import freeze, freeze_chow
 
 from .inputs import (
-    FEATURES,
     ID,
     SOURCE_STATES,
     STATES,
     Cohort,
-    Vector,
     acs_cohort,
     gas_cohorts,
 )
@@ -39,7 +35,7 @@ type Transform = ColumnTransformer | StandardScaler
 type Models = dict[str, LogisticRegression | RandomForestClassifier]
 
 
-def fit(dataset: str, sources: list[Cohort]) -> tuple[Transform, Models, Record]:
+def fit(dataset: str, sources: list[Cohort]) -> tuple[Transform, Models]:
     """Fit the source-only transformation and both registered classifiers."""
     import numpy as np
     from sklearn.compose import ColumnTransformer
@@ -83,21 +79,7 @@ def fit(dataset: str, sources: list[Cohort]) -> tuple[Transform, Models, Record]
                 model.fit(x, labels)
             except (ValueError, Warning) as error:
                 raise RuntimeError(f"{dataset} {name} fit failed: {error}") from error
-    info = {
-        "sklearn_version": version("scikit-learn"),
-        "classes": list(map(int, models["LR"].classes_)),
-        "models": {k: m.get_params() for k, m in models.items()},
-        "iterations_lr": models["LR"].n_iter_.tolist(),
-        "fit_warnings": 0,
-        "features": list(FEATURES) if acs else list(range(1, 129)),
-        "transformation": (
-            "standardize AGEP/WKHP; one-hot lexical string codes; ignore unknown"
-            if acs
-            else "standardize all columns"
-        ),
-        "training_rows": len(rows),
-    }
-    return transform, models, info
+    return transform, models
 
 
 def diag_counts(sizes: tuple[int, int, int]) -> list[int]:
@@ -203,7 +185,7 @@ def screen_batch(
     ids: Sequence[ID],
     transform: Transform,
     models: Models,
-) -> tuple[list[Record], dict]:
+) -> list[Record]:
     """Rank source-fitted predictions and freeze every candidate on one batch."""
     import numpy as np
 
@@ -214,28 +196,18 @@ def screen_batch(
         )
     )
     n = len(ids)
-    policies, predictions, ties, difficulties = {}, {}, {}, {}
+    policies, predictions, difficulties = {}, {}, {}
     for name, model in models.items():
         probabilities = model.predict_proba(x)
         classes = model.classes_[np.argmax(probabilities, axis=1)].tolist()
         confidence = probabilities.max(axis=1).tolist()
-        max_ties = (probabilities == probabilities.max(axis=1, keepdims=True)).sum(
-            axis=1
-        )
         predictions[name] = {"class": classes, "score": confidence}
-        ties[name] = {"max_class_ties": int(np.count_nonzero(max_ties > 1))}
         difficulties[name] = {i: 1 - p for i, p in enumerate(confidence)}
         order = sorted(range(n), key=lambda i: (-confidence[i], i))
         for pct in (65, 80) if name == "LR" else (65, 80, 85):
             q = n * pct // 100
             chosen = sorted(order[:q])
             policies[f"{name}{pct}"] = {i: classes[i] for i in chosen}
-            cutoff = confidence[order[q - 1]]
-            ties[name][str(pct)] = {
-                "score": cutoff,
-                "at_cutoff": confidence.count(cutoff),
-                "accepted_at_cutoff": sum(confidence[i] == cutoff for i in chosen),
-            }
     tag = f"{dataset}-{target}-{block}.json"
     save(
         out / "plans" / tag,
@@ -247,98 +219,44 @@ def screen_batch(
     )
     summaries, designs = candidates(dataset, target, block, n, policies, difficulties)
     save(out / "designs" / tag, designs)
-    return summaries, ties
-
-
-def overlaps(counts: dict[str, Counter[Vector]]) -> list[Record]:
-    """Count distinct common covariates and cross-state person pairs, before pooling."""
-    result = []
-    for a, b in combinations(counts, 2):
-        common = counts[a].keys() & counts[b].keys()
-        result.append(
-            {
-                "states": [a, b],
-                "vectors": len(common),
-                "person_pairs": sum(counts[a][v] * counts[b][v] for v in common),
-            }
-        )
-    return result
+    return summaries
 
 
 def screen(data: Path, output: Path) -> None:
-    """Build one complete deterministic feature-only trace in a fresh directory."""
+    """Rebuild the plans, designs and eligibility table from target features."""
     for name in THREADS:
         if os.environ.get(name) != "1":
             raise ValueError(f"Set {name}=1 before starting Python.")
     output.mkdir(parents=True, exist_ok=False)
-    for name in ("traces", "plans", "designs", "selections"):
-        (output / name).mkdir()
-    domains: Record = {}
-    fits, ties, summary = {}, {}, []
-    retained, selected = {}, {}
+    (output / "plans").mkdir()
+    (output / "designs").mkdir()
+    summary = []
     for dataset in ("acs2018", "uci224"):
         cohorts: dict[str | int, Cohort] = {}
         if dataset == "acs2018":
-            for state in STATES:
-                cohort, retained[state] = acs_cohort(
-                    data, state, output / "traces" / f"{dataset}-{state}.jsonl"
-                )
-                cohorts[state] = cohort
-                selected[state] = Counter(cohort.rows.values())
+            cohorts.update((state, acs_cohort(data, state)) for state in STATES)
+            source_ids = set(SOURCE_STATES)
         else:
-            cohorts.update(gas_cohorts(data, output / "traces"))
-        sources = [
-            c for t, c in cohorts.items() if t in (*SOURCE_STATES, 1, 2, 3, 4, 5)
-        ]
-        transform, models, fits[dataset] = fit(dataset, sources)
+            cohorts.update(gas_cohorts(data))
+            source_ids = set(range(1, 6))
+        transform, models = fit(
+            dataset, [c for t, c in cohorts.items() if t in source_ids]
+        )
         for target, cohort in cohorts.items():
-            source = target in (*SOURCE_STATES, 1, 2, 3, 4, 5)
-            ids = list(cohort.rows)
-            tag = f"{dataset}-{target}"
-            save(output / "selections" / f"{tag}.json", ids)
-            blocks = [] if source else list(batched(ids, 512, strict=False))
-            short = len(blocks.pop()) if blocks and len(blocks[-1]) < 128 else 0
-            domains[tag] = dict(
-                cohort.counts,
-                role="source" if source else "target",
-                batches=[len(b) for b in blocks],
-                short_remainder=short,
-            )
-            for number, batch in enumerate(blocks):
-                rows, ties[f"{tag}-{number}"] = screen_batch(
-                    output, dataset, target, number, cohort, batch, transform, models
-                )
-                summary.extend(rows)
-    save(output / "domains.json", domains)
-    save(output / "fit.json", fits)
-    save(output / "ties.json", ties)
-    save(
-        output / "overlap.json",
-        {
-            "household_representatives": overlaps(retained),
-            "selected": overlaps(selected),
-        },
-    )
-    write_rows(
-        output / "screen.csv",
-        summary,
-        columns=(
-            "dataset",
-            "target",
-            "block",
-            "old",
-            "new",
-            "loss",
-            "n",
-            "q_old",
-            "q_new",
-            "S",
-            "O",
-            "I",
-            "N",
-            "null_cap",
-            "two_point",
-            *(f"B{b}" for b in BUDGETS),
-            "diag8",
-        ),
-    )
+            if target in source_ids:
+                continue
+            for number, batch in enumerate(batched(cohort.rows, 512, strict=False)):
+                if len(batch) >= 128:
+                    summary.extend(
+                        screen_batch(
+                            output,
+                            dataset,
+                            target,
+                            number,
+                            cohort,
+                            batch,
+                            transform,
+                            models,
+                        )
+                    )
+    write_rows(output / "screen.csv", summary)

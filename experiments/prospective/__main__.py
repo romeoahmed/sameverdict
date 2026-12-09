@@ -1,40 +1,47 @@
-"""Acquire archives, screen features and record the prospective design seal."""
+"""Reproduce the prospective study from its published design and raw archives."""
 
 import argparse
+import os
 from pathlib import Path
 
-from .artifacts import digest, read
-from .inputs import STATES, acquire, acs_file
+from .audit import audit
+from .inputs import acquire
+from .results import summarize
+from .reveal import prepare
 from .screen import screen
-from .seal import seal
 
 
 def main() -> None:
-    """Acquire, screen twice in fresh directories, then seal the matching and draws."""
+    """Dispatch one stage of acquisition, screening, audit or replay."""
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest="action", required=True)
-    for name in ("acquire", "screen", "seal"):
-        cmd = actions.add_parser(name)
-        cmd.add_argument("data", type=Path)
-        if name != "acquire":
-            cmd.add_argument("output", type=Path)
-        if name == "seal":
-            cmd.add_argument("repeat", type=Path)
-            cmd.add_argument("results", type=Path)
-    args = parser.parse_args()
-    if args.action == "acquire":
-        acquire(args.data)
-        return
-    receipt = read(args.data / "sources.json")
-    expected = {acs_file(s) for s in STATES} | {"gas.zip"}
-    if set(receipt) != expected or any(
-        digest(args.data / n) != receipt[n]["sha256"] for n in expected
+    for name, paths, help_text in (
+        ("acquire", ("data",), "Download the study archives."),
+        ("screen", ("data", "screen"), "Fit models and screen features."),
+        ("reveal", ("data", "screen", "work"), "Check designs and decode outcomes."),
+        ("audit", ("work",), "Record isolated purchases."),
+        ("replay", ("work", "output"), "Verify saved purchases and decisions."),
+        ("results", ("verified", "baseline", "output"), "Write the study tables."),
     ):
-        raise ValueError("Incomplete or mismatched acquisition receipt.")
-    if args.action == "screen":
-        screen(args.data, args.output)
-    else:
-        seal(args.output, args.repeat, args.results, receipt)
+        cmd = actions.add_parser(name, help=help_text, description=help_text)
+        for path in paths:
+            cmd.add_argument(path, type=Path)
+        if name in {"audit", "replay"}:
+            cmd.add_argument("--jobs", type=int, default=os.process_cpu_count() or 1)
+    args = parser.parse_args()
+    match args.action:
+        case "acquire":
+            acquire(args.data)
+        case "screen":
+            screen(args.data, args.screen)
+        case "reveal":
+            prepare(args.data, args.screen, args.work)
+        case "audit":
+            audit(args.work, args.jobs)
+        case "replay":
+            audit(args.work, args.jobs, replay_to=args.output)
+        case "results":
+            summarize(args.verified, args.baseline, args.output)
 
 
 if __name__ == "__main__":

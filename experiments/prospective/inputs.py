@@ -1,22 +1,17 @@
 """Evaluator-side acquisition, feature projection and source-label release for v0.3."""
 
 import re
-from collections import Counter
-from collections.abc import Callable, Generator, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from decimal import Decimal
-from hashlib import file_digest, sha256
-from io import BytesIO
+from hashlib import sha256
 from math import isfinite
 from pathlib import Path
 from shutil import copyfileobj
-from typing import cast
 from urllib.request import urlopen
-from zipfile import ZipExtFile, ZipFile
+from zipfile import ZipFile
 
-from .artifacts import compact, digest, save
+from .artifacts import PUBLISHED, compact, read
 
 STATES = {"CA": "06", "TX": "48", "FL": "12", "NY": "36", "OH": "39", "WA": "53"}
 FEATURES = (
@@ -32,10 +27,6 @@ FEATURES = (
     "RAC1P",
 )
 SOURCE_STATES = ("CA", "TX")
-CENSUS = "https://www2.census.gov/programs-surveys/acs/data/pums/2018/1-Year/"
-GAS_URL = (
-    "https://archive.ics.uci.edu/static/public/224/gas+sensor+array+drift+dataset.zip"
-)
 type ID = tuple[str, str, int] | tuple[int, int]
 type Vector = tuple[int | str | float, ...]
 type Rows = dict[ID, Vector]
@@ -51,80 +42,25 @@ def acs_file(state: str) -> str:
     return f"csv_p{state.lower()}.zip"
 
 
-def acs_member(archive: ZipFile, state: str) -> str:
-    """Require exactly the official person member for the named state."""
-    (member,) = [
-        n
-        for n in archive.namelist()
-        if Path(n).name.lower() == f"psam_p{STATES[state]}.csv"
-    ]
-    return member
+def acs_member(state: str) -> str:
+    """Name the state person file in the registered ACS release."""
+    return f"psam_p{STATES[state]}.csv"
 
 
-@contextmanager
-def gas_members(
-    path: Path,
-) -> Generator[tuple[ZipFile, dict[int, str], dict[str, str]]]:
-    """Open the ten period members, including a nested distribution ZIP if present."""
-
-    def periods(archive: ZipFile) -> dict[int, str]:
-        names = [
-            n
-            for n in archive.namelist()
-            if re.fullmatch(r"batch(?:10|[1-9])\.dat", Path(n).name, re.IGNORECASE)
-        ]
-        found = {int(Path(n).stem[5:]): n for n in names}
-        if len(names) != 10 or set(found) != set(range(1, 11)):
-            raise ValueError("Expected one member per sensor period, 1 through 10.")
-        return found
-
-    with ZipFile(path) as outer:
-        inner = [n for n in outer.namelist() if n.lower().endswith(".zip")]
-        if not inner:
-            yield outer, periods(outer), {}
-        else:
-            (name,) = inner
-            payload = outer.read(name)
-            with ZipFile(BytesIO(payload)) as nested:
-                yield nested, periods(nested), {name: sha256(payload).hexdigest()}
-
-
-def archive_members(path: Path, state: str | None) -> dict[str, str]:
-    """Hash opaque uncompressed bytes, without interpreting any data field."""
-
-    def checksum(archive: ZipFile, name: str) -> str:
-        with archive.open(name) as member:
-            return file_digest(cast(ZipExtFile, member), "sha256").hexdigest()
-
-    if state is not None:
-        with ZipFile(path) as archive:
-            name = acs_member(archive, state)
-            return {name: checksum(archive, name)}
-    with gas_members(path) as (archive, periods, hashes):
-        return hashes | {name: checksum(archive, name) for name in periods.values()}
+def gas_member(period: int) -> str:
+    """Name the measurement file in the registered sensor release."""
+    return f"Dataset/batch{period}.dat"
 
 
 def acquire(data: Path) -> None:
-    """Fetch official archives once and record acquisition times and byte digests."""
-    data.mkdir(parents=True, exist_ok=True)
-    if any(data.iterdir()):
-        raise FileExistsError("Acquisition requires an empty directory.")
-    sources = [(acs_file(s), CENSUS + acs_file(s), s) for s in STATES]
-    receipt = {}
-    for name, url, state in [*sources, ("gas.zip", GAS_URL, None)]:
-        path = data / name
-        with urlopen(url, timeout=180) as response, path.open("xb") as output:
+    """Download the published study inputs to a fresh directory."""
+    data.mkdir(parents=True, exist_ok=False)
+    for name, source in read(PUBLISHED / "v03-inputs.json")["archives"].items():
+        with (
+            urlopen(source["url"], timeout=180) as response,
+            (data / name).open("xb") as output,
+        ):
             copyfileobj(response, output)
-        receipt[name] = {
-            "url": url,
-            "retrieved_utc": datetime.now(UTC).isoformat(timespec="seconds"),
-            "release": "2018 ACS 1-year person PUMS"
-            if state
-            else "UCI 224 (2013 batch 10 correction)",
-            "sha256": digest(path),
-            "members": archive_members(path, state),
-        }
-        save(data / "sources.json", receipt)
 
 
 @dataclass
@@ -133,7 +69,6 @@ class Cohort:
 
     rows: Rows
     labels: dict[ID, int]
-    counts: dict[str, int]
 
 
 def projector(header: bytes, names: tuple[str, ...]) -> Callable[[bytes], list[bytes]]:
@@ -163,17 +98,13 @@ def projector(header: bytes, names: tuple[str, ...]) -> Callable[[bytes], list[b
     return project
 
 
-def acs_cohort(data: Path, state: str, trace: Path) -> tuple[Cohort, Counter[Vector]]:
+def acs_cohort(data: Path, state: str) -> Cohort:
     """Select household representatives and release only prescribed source labels."""
     seen = set()
     houses: dict[str, tuple[bytes, tuple[str, str, int], Vector]] = {}
-    eligible = 0
     with ZipFile(data / acs_file(state)) as archive:
-        member = acs_member(archive, state)
-        with (
-            archive.open(member) as stream,
-            trace.open("x", encoding="utf8", newline="\n") as log,
-        ):
+        member = acs_member(state)
+        with archive.open(member) as stream:
             header = stream.readline()
             features = projector(
                 header, ("ST", "SERIALNO", "SPORDER", "PWGTP", *FEATURES)
@@ -199,11 +130,7 @@ def acs_cohort(data: Path, state: str, trace: Path) -> tuple[Cohort, Counter[Vec
                     and bool(wt)
                     and int(wt) >= 1
                 )
-                log.write(
-                    compact([ident, values, int(wt) if wt else None, keep]) + "\n"
-                )
                 if keep:
-                    eligible += 1
                     candidate = (key("knowwhen-v03", "acs2018", *ident), ident, values)
                     if house not in houses or candidate[:2] < houses[house][:2]:
                         houses[house] = candidate
@@ -230,13 +157,7 @@ def acs_cohort(data: Path, state: str, trace: Path) -> tuple[Cohort, Counter[Vec
                                 f"Missing required source income in {state}."
                             )
                         labels[ident] = int(int(value) > 50000)
-        counts = {
-            "raw": len(seen),
-            "eligible": eligible,
-            "retained": len(houses),
-            "selected": len(rows),
-        }
-        return Cohort(rows, labels, counts), Counter(v for _, _, v in houses.values())
+        return Cohort(rows, labels)
 
 
 def sensor_features(line: bytes) -> tuple[Decimal, ...]:
@@ -260,32 +181,24 @@ def sensor_features(line: bytes) -> tuple[Decimal, ...]:
     return tuple(vector)
 
 
-def gas_cohorts(data: Path, out: Path) -> Iterator[tuple[int, Cohort]]:
+def gas_cohorts(data: Path) -> Iterator[tuple[int, Cohort]]:
     """Deduplicate chronologically; release labels only on retained source IDs."""
-    seen: dict[tuple[Decimal, ...], tuple[int, int]] = {}
-    with gas_members(data / "gas.zip") as (archive, members, _):
+    seen: set[tuple[Decimal, ...]] = set()
+    with ZipFile(data / "gas.zip") as archive:
         for period in range(1, 11):
             source = period <= 5
             rows: Rows = {}
-            raw_count = 0
-            with (
-                archive.open(members[period]) as stream,
-                (out / f"uci224-{period}.jsonl").open(
-                    "x", encoding="utf8", newline="\n"
-                ) as log,
-            ):
-                for raw_count, line in enumerate(stream, 1):
-                    ident = (period, raw_count)
+            with archive.open(gas_member(period)) as stream:
+                for n, line in enumerate(stream, 1):
                     features = sensor_features(line)
-                    first = seen.setdefault(features, ident)
-                    log.write(compact([ident, first]) + "\n")
-                    if first == ident:
-                        rows[ident] = tuple(map(float, features))
+                    if features not in seen:
+                        seen.add(features)
+                        rows[period, n] = tuple(map(float, features))
             ranked = sorted(rows, key=lambda i: (key("knowwhen-v03", "uci224", *i), i))
             selected = {i: rows[i] for i in (ranked if source else ranked[:1024])}
             labels: dict[ID, int] = {}
             if source:
-                with archive.open(members[period]) as stream:
+                with archive.open(gas_member(period)) as stream:
                     for n, line in enumerate(stream, 1):
                         if (period, n) in selected:
                             label = int(line.split(None, 1)[0])
@@ -294,10 +207,4 @@ def gas_cohorts(data: Path, out: Path) -> Iterator[tuple[int, Cohort]]:
                                     f"Invalid required source class in period {period}."
                                 )
                             labels[period, n] = label
-            counts = {
-                "raw": raw_count,
-                "duplicates": raw_count - len(rows),
-                "retained": len(rows),
-                "selected": len(selected),
-            }
-            yield period, Cohort(selected, labels, counts)
+            yield period, Cohort(selected, labels)

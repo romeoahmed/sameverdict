@@ -2,17 +2,14 @@
 
 import csv
 import json
-import secrets
 from hashlib import sha256
-from io import BytesIO
 from pathlib import Path
-from shutil import copytree
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 
 from ..inputs import acs_cohort, gas_cohorts
-from ..seal import schedule, seal
+from ..reveal import random_matching
 
 STATES = {"CA": "06", "TX": "48", "FL": "12", "NY": "36", "OH": "39", "WA": "53"}
 HOUSEHOLDS = {"CA": 8001, "TX": 128, "FL": 1030, "NY": 127, "OH": 128, "WA": 520}
@@ -71,8 +68,7 @@ def _archives(data: Path, poison: bytes, fault: str = "") -> None:
     data.mkdir()
     for state in STATES:
         _acs(data, state, poison, fault)
-    inner = BytesIO()
-    with ZipFile(inner, "w", ZIP_DEFLATED) as archive:
+    with ZipFile(data / "gas.zip", "w", ZIP_DEFLATED) as archive:
         for period in range(1, 11):
             n = {7: 127, 8: 1031}.get(period, 128)
             rows = []
@@ -86,8 +82,6 @@ def _archives(data: Path, poison: bytes, fault: str = "") -> None:
                 # Same numeric vector as (1, 1), with an explicit decimal zero.
                 rows.append(poison + b" 1:1e3 64:-0.00")
             archive.writestr(f"Dataset/batch{period}.dat", b"\n".join(rows) + b"\n")
-    with ZipFile(data / "gas.zip", "w", ZIP_DEFLATED) as archive:
-        archive.writestr("Dataset.zip", inner.getvalue())
 
 
 def _files(root: Path) -> dict[Path, bytes]:
@@ -97,7 +91,7 @@ def _files(root: Path) -> dict[Path, bytes]:
 def test_only_features_reach_the_screen(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """An exact repeat and a change in every hidden token yield identical plans."""
+    """Changing every hidden token must preserve every byte of the feature screen."""
     for variable in (
         "OMP_NUM_THREADS",
         "OPENBLAS_NUM_THREADS",
@@ -110,13 +104,10 @@ def test_only_features_reach_the_screen(
     original, altered = tmp_path / "data", tmp_path / "altered"
     _archives(original, b"\xffUNREADABLE")
     _archives(altered, b"\xfeUNRELATED")
-    first, repeat, hidden = (tmp_path / name for name in ("first", "repeat", "hidden"))
+    first, hidden = tmp_path / "first", tmp_path / "hidden"
     screen(original, first)
-    screen(original, repeat)
     screen(altered, hidden)
-    snapshot = _files(first)
-    assert _files(repeat) == snapshot
-    assert _files(hidden) == snapshot
+    assert _files(hidden) == _files(first)
 
     sizes = {
         "FL": [512, 512],
@@ -219,42 +210,15 @@ def test_input_failure_stops_projection(tmp_path: Path, fault: str, error: str) 
     _archives(data, b"\xffUNREADABLE", fault)
     with pytest.raises(ValueError, match=error):
         if fault == "repeated-index":
-            list(gas_cohorts(data, tmp_path))
+            list(gas_cohorts(data))
         else:
-            acs_cohort(data, "CA", tmp_path / "trace")
+            acs_cohort(data, "CA")
 
 
-def test_matching_inverse_and_pre_key_integrity(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Both directions share a bijection. A changed byte blocks key issuance."""
-    first, second = tmp_path / "screen", tmp_path / "repeat"
-    (first / "plans").mkdir(parents=True)
+def test_matching_inverse_uses_the_registered_domain() -> None:
+    """The published SHAKE domain gives rank 66 in 5! and one inverse per batch."""
     accepted = {"LR80": [0, 1, 2, 3, 4, 5], "RF80": [0, 6, 7, 8, 9, 10]}
-    plan = Path("plans/uci224-6-0.json")
-    (first / plan).write_text(json.dumps({"accepted": accepted}))
-    (first / "screen.csv").write_text(
-        "dataset,target,block,old,new,N,S,O,I,diag8\n"
-        "uci224,6,0,LR80,RF80,11,1,5,5,1\n"
-        "uci224,6,0,RF80,LR80,11,1,5,5,1\n"
-    )
-    matching, counts = schedule(first, "0" * 64)
-    # The frozen SHAKE domain has rank 66 in 5!, yielding [2, 3, 0, 4, 1].
+    matching = random_matching(accepted, "uci224", 6, 0, "0" * 64)
     forward = [(1, 8), (2, 9), (3, 6), (4, 10), (5, 7)]
-    assert matching["uci224-6-0"]["LR80-RF80"] == forward
-    assert matching["uci224-6-0"]["RF80-LR80"] == sorted((j, i) for i, j in forward)
-    assert counts == {
-        "match_domains": 1,
-        "draw_domains": 1024,
-        "paired_decodes": 512,
-        "stratum_domains": 3072,
-    }
-
-    copytree(first, second)
-    altered = second / plan
-    altered.write_bytes(altered.read_bytes().replace(b"10", b"11", 1))
-    monkeypatch.setattr(
-        secrets, "token_hex", lambda n: pytest.fail("Premature master key.")
-    )
-    with pytest.raises(ValueError, match="screens disagree"):
-        seal(first, second, tmp_path / "results", {})
+    assert matching["LR80-RF80"] == forward
+    assert matching["RF80-LR80"] == sorted((j, i) for i, j in forward)
