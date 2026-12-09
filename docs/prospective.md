@@ -5,8 +5,8 @@ the two-stratum directional audit in **both** datasets. The difference was
 5.43 percentage points on ACS income and 34.13 points on UCI sensor drift.
 Only the sensor interval excluded zero. On both datasets, waiting for a
 single pooled endpoint approved more beneficial switches and cost more
-labels on average. With unequal coverage, the choice of stopping rule had
-a different consequence in each study.
+labels on average. At unequal coverage, early stopping saved labels in
+both datasets and approved fewer improvements on income.
 
 The 128 directional designs produced 384 candidate–budget cells. Of these,
 320 qualified for the primary analysis and 64 could fund a census. No design
@@ -22,12 +22,13 @@ negates its gain, so the positive and negative cell counts match.
 
 ## 1. Does the pooled sign result replicate?
 
-The signed replication criterion was a positive difference in both
-datasets. It was met descriptively. On the 17 beneficial ACS cells,
+The preregistered criterion was a higher approval rate for `pooled-sign`
+than for `directional` on beneficial primary cells in each dataset. Both
+observed differences were positive. On the 17 beneficial ACS cells,
 `pooled-sign` approved 22.44% of trials, `directional` 17.00% and the
 pooled endpoint 29.99%. On the 22 beneficial sensor cells the corresponding
-rates were 69.58%, 35.45% and 80.12%. All three methods used ID matching
-and the same offered units.
+rates were 69.58%, 35.45% and 80.12%. All three used ID matching and the
+same pooled order of offered units (`allocation="pooled"` for `directional`).
 
 | Dataset | Pooled sign minus comparator | Approval difference on beneficial cells, pp [95%] | Sign only / comparator only on beneficial cells | Label difference on all primary equal cells [95%] |
 | --- | --- | ---: | ---: | ---: |
@@ -64,8 +65,8 @@ in reverse order. Covariances use denominator $r-1$.
 
 Difficulty and ID matching had identical aggregate beneficial approvals on
 ACS, with 559 decisions unique to each. On UCI, difficulty had 607 unique
-approvals and ID had 598. Across all primary cells the change from ID to
-difficulty saved 0.04 labels on ACS and 0.12 on UCI. Evidence for a
+approvals and ID had 598. Across primary equal-coverage cells, switching
+from ID to difficulty matching saved 0.04 labels on ACS and 0.12 on UCI. Evidence for a
 practical advantage of difficulty matching was weak.
 
 The comparison with individual purchases also depended on the test.
@@ -96,11 +97,12 @@ terminal-only approvals. On beneficial sensor trials there were 510 and
 out of 40,960 each. Exact early retention saved 85,964 labels in 6,376 of
 the harmful anytime trials. On UCI both methods retained all 19,968 harmful
 proposals. Exact early retention saved 151,801 labels in 6,306 trials.
-Mean realized gain on beneficial cells was 0.01056 versus 0.01241 loss
-units per person on ACS and 0.14190 versus 0.13893 per sensor measurement.
+On beneficial cells, `anytime` and `terminal` realized mean gains of 0.01056
+and 0.01241 loss units per person on ACS, respectively. On UCI the gains
+were 0.14190 and 0.13893 per measurement, in the same order.
 
-Expanding acceptance from 65% to 85% worsened ordinary zero–one loss in
-every batch for both the LR-to-RF switch and the RF threshold change.
+Expanding acceptance from 65% to 85% increased full-batch loss under 0–1 classification
+costs in every batch for both the LR-to-RF switch and the RF threshold change.
 With asymmetric income costs, the RF expansion improved three ACS batches
 while the LR-to-RF expansion still worsened all eight. The threshold-only
 change had exact two-point support under ordinary loss. Under asymmetric
@@ -148,17 +150,15 @@ both policies and all accepted IDs stay fixed.
 ## Populations, loss and verification
 
 Before releasing labels, the evaluator checked seven original archives and
-sixteen consumed members, refitted both source models and matched all 69
-screen files byte for byte before decoding the selected outcomes. ACS used
+sixteen consumed members. Refitting the source models reproduced all 69
+files from the original blind screen byte for byte. ACS used
 4,096 working individuals, one per eligible household, in four held-out
 states. The gas study used 3,836 measurements in five later periods on one
 apparatus. Each dataset supplied eight batches.
-[Protocol](protocol-v0.3.md) · [Design seal](results/v03-seal.json) ·
-[Eligibility](results/v03-screen.csv)
+[Protocol](protocol-v0.3.md) · [Eligibility](results/v03-screen.csv)
 
 Gain is incumbent loss minus challenger loss, divided by **all rows in the
-batch**. Retained policies realize zero gain. An erroneous switch realizes
-the negative gain. Missed gain counts beneficial switches declined. The
+batch**. Retained policies realize zero gain. A harmful switch realizes a negative gain and a tie realizes zero. Missed gain counts beneficial switches declined. The
 acceptance sets came from source-trained LR and RF models. Equal-coverage
 comparisons used 80% acceptance. The two changes from 65% to 85% and their
 reverses used a rejection price of 1/4. Under the ACS asymmetric loss a
@@ -167,12 +167,11 @@ directional design passed direct whole-batch accounting and a difference
 census. At equal coverage all three matchings gave the same census gain.
 
 Every audited method had a fresh ledger in a spawned `AuditWorker`.
-The evaluator supplied only complete purchased units. It archived all
-835,584 ordered purchase transcripts locally and verified the first
-eligible stop for each. A second pass reconstructed each archived result,
-checked its offered prefix against the registered decoder and replayed it
-through the public verifier. Equal-size draw domains share a rank. Paired
-and individual designs use their respective decoders. The default paired
+The evaluator supplied only complete purchased units. It recorded the purchases for
+835,584 trials. The public verifier reconstructed each draw and checked the
+purchased labels, their order and the first eligible stop. Equal-size draw
+domains share a rank. Paired and individual designs use their respective
+decoders. The default paired
 terminal method can purchase shared disagreements first, and a funded
 paired census uses fixed order.
 
@@ -201,31 +200,34 @@ None supplies an independent estimate of performance on future populations.
   cross-model switches on the same batch, loss, direction, budget and method.
   Each switch changes its own set of accepted rows.
 
-The protocol and methods were frozen at `b80a728`, the designs and master
-key at `ab7cfd8`, and the original reveal and tables at `383a790`.
-The `v0.3.0` commands below reproduce those records from their SHA-256
-digests. A copy of the repository source, including `docs/` and
-`experiments/`, is sufficient without Git history.
+One blind screen rebuilds the plans, designs and eligibility table. Before
+releasing labels, `reveal` compares eligibility directly with the published
+CSV. The reproduction manifest identifies the seven ZIP archives and the seed.
+A single checksum binds the private plans, designs and random matchings
+to the records fixed before reveal. The original fit, cohort and tie
+diagnostics are available with the registered design.
+[Reproduction inputs](results/v03-inputs.json) · [Registration record](protocol-v0.3.md#signature-record)
 
-From the repository root, use the locked Python 3.15 experiment environment.
-Keep the archives, reconstructed seal, evaluator inputs and transcripts local.
-The two screen directories and output directories below must be fresh.
+Run from the repository root with Python 3.15. Use fresh output directories.
+Skip `acquire` if the original archives are already in `data/v03`.
 
 ```sh
 uv sync --locked --group experiments
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
-uv run --locked --group experiments python -m experiments.prospective acquire data/v03
-uv run --locked --group experiments python -m experiments.prospective screen data/v03 runs/screen
-uv run --locked --group experiments python -m experiments.prospective screen data/v03 runs/refit
-uv run --locked python -m experiments.prospective.reveal data/v03 runs/screen runs/refit runs/field-v03 --restore-seal
-uv run --locked python -m experiments.prospective.audit run runs/field-v03 --jobs 10
-uv run --locked python -m experiments.prospective.audit replay runs/field-v03 runs/replayed-v03 --jobs 10
-uv run --locked python -m experiments.prospective.results runs/field-v03/verified runs/field-v03/baseline.csv runs/tables-v03
-uv run --locked python -m experiments.prospective.results runs/replayed-v03 runs/field-v03/baseline.csv runs/replayed-tables-v03
-diff -qr runs/tables-v03 runs/replayed-tables-v03
+study() { uv run --locked --group experiments python -m experiments.prospective "$@"; }
+
+study acquire data/v03
+study screen data/v03 runs/screen
+study reveal data/v03 runs/screen runs/field-v03
+cmp runs/field-v03/baseline.csv docs/results/v03-baseline.csv
+study audit runs/field-v03 --jobs 10
+study replay runs/field-v03 runs/replayed-v03 --jobs 10
+study results runs/replayed-v03 runs/field-v03/baseline.csv runs/tables-v03
 for table in runs/tables-v03/*.csv; do cmp "$table" "docs/results/${table##*/}"; done
 ```
 
-With the original archives, screen and private seal present, skip acquisition,
-refit into a fresh directory and omit `--restore-seal`. Restoration uses the
-published master key. It checks every reconstructed digest before reveal.
+To verify saved transcripts, place their directory at
+`runs/field-v03/transcripts` and start with `replay` after `reveal`. Each
+shard identifies its frozen batch. The verifier reconstructs the draw and
+compares the recorded purchases, labels and first stopping decision. Keep
+archives, predictions, target labels and transcripts local.

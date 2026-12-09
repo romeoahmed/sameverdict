@@ -1,9 +1,8 @@
 # Prospective validation of budgeted policy changes
 
-**Awaiting the study owner's signature.** Step 2 starts only after the owner
-signs this protocol and the code revision. No target data from either study
-were acquired during development. A separate design seal fixes the batches,
-policies, matching and draw schedule before target outcomes are decoded.
+**Completed study.** The owner signed the protocol before data acquisition.
+The batches, policies and randomization were fixed before target labels were
+decoded. [Results](prospective.md)
 
 ## Questions and populations
 
@@ -250,10 +249,8 @@ per prespecified candidate. Each method is evaluated as a separate
 deployment decision. Complete every registered cell, including zero approvals and
 adverse shifts. No stopping or method selection uses interim results.
 
-### Signature gate
+### Signature record
 
-The cohorts, four directional unequal-coverage candidates per dataset and
-loss, budgets, rank count and primary contrasts above are settled. The
-outstanding action is the study owner's signature on the methods and
-protocol. The design seal follows feature screening. Version any amendments
-before acquisition and identify any analyses introduced after outcome reveal.
+[Signed pre-acquisition protocol](https://github.com/romeoahmed/knowwhen/blob/b80a728cecc529e0896715fac2b1fe8fef75f82e/docs/protocol-v0.3.md) ·
+[Sealed designs and draw key](https://github.com/romeoahmed/knowwhen/blob/ab7cfd8e40cfe0c2544eaf4c1633552228592e35/docs/results/v03-seal.json) ·
+[First outcome report](https://github.com/romeoahmed/knowwhen/blob/383a790d70b17ae72e9e47d01ea10ac16ef10921/docs/prospective.md)

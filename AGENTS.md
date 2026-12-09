@@ -5,30 +5,26 @@ user's language. Preserve unrelated working-tree changes.
 
 ## Research contract
 
-Study two strategies frozen on one finite batch. For the equal-coverage
-audit require equal positive accepted counts. For the unpaired audit,
-freeze the rejection price and common classification loss at any coverage.
-Normalize reject-option loss over the entire batch. Fold label-independent
-gains into the null cap before drawing IDs. Freeze predictions, matching and
-eligibility before buying deployment labels. Report total loss, accepted
-errors and actual label costs. Identify any policy selected using purchased
-labels. Keep fixed-batch guarantees separate from future-batch generalization.
+Freeze both policies, their predictions, matching and eligibility on the
+same finite batch before buying labels. The paired audit requires equal,
+positive accepted counts. At any coverage, freeze the rejection price and
+classification loss, average loss over the whole batch, and fold constant
+gains into the null cap. Report loss, accepted errors and actual cost.
 
-Expose only purchased labels to the audit. Commit a whole unit or none, charge
-both endpoints of a pair, and choose the next stratum from the observed history.
-Keep the error guarantee, acquisition design and target inseparable. Prove any
-change to the null, sampling or stopping rule before using it for adoption.
-Verify likelihoods, tails and crossing decisions by definition on small
-populations in the tests. Runtime replay may share the tested sampling and
-decision rules. It checks the transcript against the frozen maps, source
-labels, budget and first eligible stop.
+Release labels only for purchased IDs. Charge both endpoints of a pair
+atomically. Choose strata from the purchased history. Prove changes to the
+null, sampling or stopping rule before using them to approve a switch.
+Check likelihoods, tails and first crossings by definition on small
+populations. Replay may share these tested rules and must check purchases,
+source labels, budget and the first eligible stop against the frozen design.
 
-Preserve negative results, null configurations and unaffordable cases. Freeze a
-new experimental protocol before viewing outcomes. Record post-outcome design
-changes as exploratory. Cite original sources and distinguish published results,
-project derivations and unresolved conjectures. Do not imply priority from a
-limited literature search. The historical studies are archived at
-`v1-studies` and `v0.2.0`.
+Preregister experiments before viewing outcomes. Keep published outcomes
+reproducible and the original protocol accessible in signed Git history.
+Report negative, null and unaffordable cases. Identify policies selected
+using purchased labels and mark post-outcome analyses as exploratory. State the
+fixed-batch scope of each guarantee. Cite original sources and distinguish
+published results, project derivations and conjectures. Substantiate claims
+of novelty. Keep raw data and purchase records local.
 
 ## Verification
 
@@ -44,6 +40,6 @@ uv run --locked --group experiments pytest
 uv build
 ```
 
-Keep strict warnings. For packaging changes build a wheel and check its public
-entry points outside the checkout with `tests/wheel_smoke.py` and the built
-wheel path. Keep raw runs and dataset caches local.
+Treat warnings as errors. For packaging changes, install the wheel in an
+empty environment outside the checkout and run `tests/wheel_smoke.py`
+with the wheel path.

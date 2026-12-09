@@ -2,46 +2,43 @@
 
 ## What a label buys
 
-Two frozen policies each accept $q>0$ IDs. Let $R_i$ be the fraction of
-accepted predictions that are wrong. Shared accepted IDs with the same
-prediction cancel. A shared ID with different predictions contributes one
-unit to $S$. Pair each outgoing ID with an incoming ID in a frozen order to
-form $P$. Write $s=|S|$, $r=|P|$ and $Z=$ old error minus new error for a
-whole unit. The identity
+Two frozen policies each accept $q>0$ IDs. Write $e_j$ for the number of
+wrong predictions made by policy $j$ divided by $q$. This accepted error
+rate uses a different denominator from full-batch reject-option risk.
+[Full-batch loss](policy-loss.md)
 
-$$q(R_0-R_1)=\sum_{S}Z+\sum_{P}Z=D_S+D_P$$
+Identical accepted predictions cancel. Let $S$ contain shared accepted IDs
+whose predictions differ. Freeze a bijection from outgoing to incoming IDs
+and let $P$ contain those exchange pairs. For either unit, write $Z$ for
+old error minus new error. With $s=|S|$ and $r=|P|$,
 
-holds for every labeling and every such matching. Each $Z$ is $-1,0,+1$.
-A binary singleton has no zero outcome. An exchange requires two labels.
-A census costs $s+2r$ and gives the exact decision, including retention at
-a tie. Matching affects the power of a sample.
+$$q(e_0-e_1)=\sum_S Z+\sum_P Z=D_S+D_P.$$
 
-The guarantee concerns one candidate and this batch. Freeze the maps, class
-domain, matching, budget, allocation and test before purchases. Draw a rank
-uniformly below $(s+r)!$. Its two low-order factorial ranks give independent
-uniform within-stratum permutations. Its remaining rank chooses one of the
-$\binom{s+r}{s}$ interleavings uniformly. Together they encode a uniform
-pooled permutation. The allocation may see past purchases and unit prices.
-Keep future draws hidden. A saved hexadecimal rank reproduces the draw.
+This holds for every labeling and matching. A **discordant** unit has
+$Z\ne0$. A shared prediction disagreement can yield zero if both predictions
+are wrong, while a binary singleton always has nonzero gain. At one label
+per singleton and two per pair, a census costs $s+2r$ and settles ties.
+
+Freeze the maps, class domain, matching, budget, allocation rule and test.
+A uniform rank below $(s+r)!$ encodes two independent within-stratum
+permutations and one of $\binom{s+r}{s}$ uniform interleavings. Together they
+give a uniform permutation of the pooled units. Adaptive allocation uses
+only known stratum prices and the purchased history.
 
 ## Which information to use
 
-Think of shuffling all changed units face down. A card costs one or two
-labels. With one label left, stop before turning over the next card. Its
-price can predict its gain perfectly and the card is still a uniform draw
-from the remainder. An anytime test of the combined gains can use this
-stopping rule. Choosing which pile to draw from changes the draw law.
-The stratified test then has to allow every way the two piles could add to
-a nonpositive total. If it ignores how often zeros occur, it can explain
-away observed gains by putting many unseen losses in the other pile, even
-after drawing an unusually large number of zeros there.
+In a uniform pooled draw, stop when fewer than two labels remain, before
+learning the next unit's price. The next unit is uniform on those remaining
+even if price perfectly predicts gain. An anytime test can use this stopping
+rule. Choosing the next stratum changes the sampling law. A stratified test
+must then allow gains in one stratum to offset losses in the other.
 
-| Choice | Where the evidence comes from | What it gives up |
+| Method | Evidence | Tradeoff |
 | --- | --- | --- |
-| One terminal look | A sharp conditional upper tail, using the entire level at the planned endpoint | Savings from a favorable early sequence |
-| Uniform pooled sign process | One predictive law for the signs in the combined urn, checked after every purchase | Freedom to choose the next stratum and much of the information in price or zero frequency |
-| Stratified sign process | Separate sign bets and support restrictions, with a joint null allowing gains in one layer to offset losses in the other | Evidence against implausible discordance frequencies |
-| Stratified full histogram | Predict signs and the appearance of zeros jointly. The rate-aware test scores the full histogram | Capital spent learning the discordance frequency |
+| One endpoint (`terminal`, `pooled`) | Exact conditional tail at one budget | No statistical approval before the endpoint |
+| Pooled signs (`pooled-sign`) | Signs of nonzero gains in one uniform draw | Requires pooled sampling |
+| Stratified signs (`directional`) | Sign evidence within each stratum | A null can explain away gains by assigning losses to unseen units in the other stratum |
+| Stratified counts (`rate`) | Signs and frequency of nonzero gains | Learning the frequency also costs statistical power |
 
 **A discrete endpoint can leave level unused.** At level $1/20$, after 8
 of 16 exchanges with no observed zeros, the ordinary upper tail is $283/4290$
@@ -112,8 +109,10 @@ Q_+=2\binom{h}{a}\int_{1/2}^1 p^a(1-p)^b\,dp
 \qquad L_0(T,K)=\frac{\binom{K}{a}\binom{T-K}{b}}{\binom{T}{h}} .
 $$
 
-The integral identity follows by differentiating the binomial partial sum
-with respect to its cutoff. For the pooled test, maximize $L_0$ over
+This is the beta–binomial tail identity. For fixed $a$ and $h$, differentiate
+$\Pr\{\operatorname{Bin}(h+1,x)\le a\}$ with respect to the probability $x$.
+The derivative is $-(h+1)\binom ha x^a(1-x)^b$. Integrating from $1/2$ to
+$1$ leaves the CDF at $x=1/2$. For the pooled test, maximize $L_0$ over
 $a\le K\le T-b$, $2K\le T$, $h\le T\le N-z$. At fixed $T$ and $h>0$ the
 ratio of adjacent masses reaches its upper mode at
 $\lfloor a(T+1)/h\rfloor$, clipped to the permitted range. Scan compatible
@@ -155,12 +154,13 @@ Q_r=\frac{3Q_++1/(h+1)}{4(m+1)},\qquad
 L_r=\frac{\binom K a\binom{T-K} b\binom{N-T}z}{\binom N m}.
 $$
 
-The uniform beta-binomial histogram mass for $h$ of $m$ is $1/(m+1)$.
+The uniform beta–binomial histogram mass for $h$ of $m$ is $1/(m+1)$.
 Omit that factor for binary singletons, whose discordance is deterministic.
 Learning both rates can still cost two factors when $h$ grows with $m$.
 The guarded sign mass is at least $1/[4(h+1)]$ and at least $3Q_+/4$.
 On $h$ negative signs the half prior assigns $2^{-h}/(h+1)$ to the
-observed histogram, a factor $2^{-h}$ below the full uniform sign prior. The mixture weights were chosen in the exploratory analysis.
+observed histogram, a factor $2^{-h}$ below the full uniform sign prior. The mixture weights
+come from the exploratory study.
 
 For the rate-aware predictor, at fixed gain $d$ let $k$ be the negative
 count and $w=N-2k-d$ the zero count. The null numerator is
@@ -250,9 +250,11 @@ pooled endpoint in either budget regime. Both give precedence to a funded census
 let $p_S(d),p_P(-d)$ be the marginal shifted tails. Under each null rectangle
 these are independent superuniform p-values. Put $t=\alpha/4$ and
 $u=t+\sqrt{\alpha-2t+t^2}$. Reject if $\min p_h\le t$ or $\max p_h\le u$.
-The lower rejection set has area $2t-t^2+(u-t)^2=\alpha$ for independent
-uniforms, an upper bound for superuniforms by quantile coupling. Require
-rejection for every split $|d|\le\min(s,r)$, covering every joint null.
+In the $(p_S,p_P)$ unit square the rejection set is
+$([0,t]\times[0,1])\cup([0,1]\times[0,t])\cup([0,u]^2)$.
+Its area $2t-t^2+(u-t)^2=\alpha$ is the rejection probability for
+independent uniforms and an upper bound for independent superuniforms
+by quantile coupling. Require rejection for every split $|d|\le\min(s,r)$, covering every joint null.
 If either stratum is censused, use its exact offset at the full level.
 The interval where both p-values exceed $t$ is found by monotonicity and
 binary search. Check its two endpoints against $u$ by squaring exactly.
@@ -279,7 +281,8 @@ fixed count $m_h>0$, the unbiased total estimate has variance
 $\sum_h N_h^2V_h(1/m_h-1/N_h)$. Its one-draw variance reduction per label
 is $N_h^2V_h/[c_hm_h(m_h+1)]$. The variance allocator regularizes with
 one positive and one negative sign and ranks strata using denominators
-$c_h(m_h+1)(m_h+2)$. These observations never enter the evidence.
+$c_h(m_h+1)(m_h+2)$. The two pseudo-observations only guide stratum selection.
+The certificate uses the purchased observations alone.
 
 For unequal coverage and general bounded losses, see the
 [one-label audit and its proofs](policy-loss.md).

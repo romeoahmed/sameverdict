@@ -1,22 +1,22 @@
 # KnowWhen
 
-Should you switch from one prediction policy to another on the batch in front
-of you? Both policies can predict a class or decline to answer. Freeze their
-decisions, set a label budget, and buy labels only where the answer could
-affect the comparison. Keep the incumbent unless the audit approves.
+KnowWhen tests whether switching prediction policies would reduce loss on
+one fixed batch. Each policy predicts a class or declines to answer. Freeze
+both policies, set a label budget, and buy labels where the outcome can
+change the comparison.
 
-At the default 5% level, a challenger that ties or increases loss on this
-batch has at most a 5% chance of approval under the specified random draw.
-The guarantee covers one frozen switch. It makes no prediction about the next
-batch. The core uses only the Python 3.15 standard library.
+At the default level, a challenger that ties or increases batch loss has at
+most a 5% chance of approval under the audit's random draw. The library
+uses only the Python 3.15 standard library.
 
-| What matters on this batch? | Freeze and run | Which method? |
+| Decision | API | Method |
 | --- | --- | --- |
-| Total loss, including the cost of declining. The policies can accept different numbers of rows. | `freeze_chow` → `run_chow`. Set the rejection cost and optionally a truth-by-prediction loss matrix. Each informative row costs one label. | Default `terminal` for one fixed-budget decision. Use `anytime` to stop buying when the evidence suffices or improvement becomes impossible. |
-| Errors among accepted predictions. Both policies accept the same positive number of rows. | `freeze` → `run`. Buy one label for a shared disagreement or two for an exchange of accepted IDs. | Default `terminal` for one decision. Use `pooled-sign` for early stopping on uniform draws, `directional` for adaptive choice of stratum, or `fixed` for prespecified stratum counts. |
+| Reduce loss over all rows, at any coverage. Set a rejection price and optionally a classification loss matrix. | `freeze_chow` → `run_chow`, one label per informative row | Default `terminal` for one fixed-budget decision. Use `anytime` to stop early. |
+| Reduce accepted errors when both policies accept the same positive number of rows. | `freeze` → `run`, one label per shared disagreement and two per exchange | Default `terminal` for one decision. Use `pooled-sign` for early stopping, `directional` for adaptive allocation, or `fixed` for prespecified stratum counts. |
 
-Both designs give an exact decision when the budget covers the informative
-differences. The general audit can also settle a switch from the loss alone.
+Both audits decide exactly when the difference census is affordable. The
+general audit can also decide with zero labels when frozen loss bounds
+establish improvement or rule it out for every possible labeling.
 
 ## Two runnable examples
 
@@ -59,7 +59,12 @@ evaluator and auditor need separate processes.
 
 ## Study records
 
-- **v0.3.0**. Start with the [prospective results and reproduction commands](docs/prospective.md). The [registered protocol](docs/protocol-v0.3.md) covers income across US states and sensor drift across periods. For the mathematical guarantees, see [individual losses and matching](docs/policy-loss.md) and [paired audits](docs/theory.md).
-- **v0.2.0**. [Equal-coverage archive](docs/v0.2-archive.md), including controlled populations and the Covertype holdouts.
-- **v1-studies**. [Ranking, repair and retraining archive](docs/v1-archive.md).
-- [Engineering rules and verification commands](AGENTS.md).
+On the income and sensor batches at equal coverage, the pooled endpoint
+approved more improvements than `pooled-sign`, which spent fewer labels.
+When coverage changed, `anytime` saved labels on both datasets and approved
+fewer improvements than `terminal` on income and slightly more on sensor drift.
+
+- **v0.3.0** · [Study and reproduction commands](docs/prospective.md) · [Protocol](docs/protocol-v0.3.md) · [Any-coverage theory](docs/policy-loss.md) · [Paired theory](docs/theory.md)
+- **v0.2.0** · [Controlled experiments and Covertype holdouts](docs/v0.2-archive.md)
+- **v1-studies** · [Ranking, repair and retraining](docs/v1-archive.md)
+- [Development and verification](AGENTS.md)

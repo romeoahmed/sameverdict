@@ -3,16 +3,19 @@
 ## What one label can tell you
 
 Suppose a challenger rejects four more rows than the incumbent and avoids one
-error. Under zero-one classification loss it saves $1-4\lambda$ units of
+error. Under 0–1 classification loss it saves $1-4\lambda$ units of
 loss. At a rejection price of $1/8$ it improves the batch, at $1/4$ it ties,
 and at $1/2$ it makes the batch worse.
 
 Freeze both policies, a price $0<\lambda<1$ and a common classification loss
-$0\le\ell(y,f)\le1$. Risk is total loss divided by the size $n>0$ of the
-**entire batch**. Shared rejections and identical predictions cancel. For
-any labeling, $n(R_0-R_1)$ equals the sum of the following gains. [Chow (1970)](https://doi.org/10.1109/TIT.1970.1054406)
+$0\le\ell(y,f)\le1$. For policy $j$, let $L_j(i)$ be its classification loss on
+an accepted row and $\lambda$ on a rejected row. Its reject-option risk is
+$R_j=\sum_i L_j(i)/n$ over **all** $n>0$ rows. The row gain is
+$Z_i=L_0(i)-L_1(i)$, so $n(R_0-R_1)=\sum_i Z_i$ for every labeling.
+Shared rejections and identical predictions contribute zero. The paired
+audit instead measures errors per accepted prediction. [Paired risk](theory.md) · [Chow (1970)](https://doi.org/10.1109/TIT.1970.1054406)
 
-| Changed action | Old loss minus new loss | Under zero-one loss |
+| Changed action | Old loss minus new loss | Under 0–1 loss |
 | --- | --- | --- |
 | $S$, both accept with different predictions | $\ell(y,f_0)-\ell(y,f_1)$ | $-1,0,1$ (only $-1,1$ for binary classes) |
 | $O$, only incumbent accepts | $\ell(y,f_0)-\lambda$ | $-\lambda,1-\lambda$ |
@@ -33,9 +36,10 @@ Use $H=d\lfloor H_0/d\rfloor$ as the null cap. A draw is uniform over the
 $N$ informative IDs, so a budget $B$ buys up to $\min(B,N)$ labels.
 
 At equal coverage, centering outgoing and incoming rows at any common price
-$c$ leaves their shifted gains and total cap unchanged. Under zero-one loss
-they become the outgoing error and incoming correctness indicators. With
-no shared disagreements the exact null is a binary urn with at most
+$c$ leaves their shifted gains and total cap unchanged. Under 0–1 loss
+they become the outgoing error and incoming correctness indicators. More
+generally, with no shared disagreements and possibly unequal coverage, the
+exact null is a binary urn with at most
 $\lfloor\lambda |O|+(1-\lambda)|I|\rfloor$ successes. Unequal coverage
 makes the price part of the scientific question.
 
@@ -43,8 +47,9 @@ Check the identity and folded gains with `uv run pytest tests/test_chow.py`.
 
 ## One decision at a fixed budget
 
-A null population that concentrates as much gain as possible on the widest
-rows gives the largest stop-loss moments for a uniform sample. For a feasible cap $H\ge0$,
+Among populations satisfying the width and total bounds, concentrating gain
+on the widest rows maximizes the *stop-loss moments*, the expected excesses
+$\mathbb E[(X-t)_+]$ of a uniform sample sum $X$ above threshold $t$. For $H\ge0$,
 fill widths in decreasing order to $h=\min(H,\sum w_i)$, leaving at
 most one partial entry. Call this vector $y^*$ and its size-$m$ sample sum
 $X^*$. For observed sum $x$, use
@@ -55,14 +60,13 @@ $$
 
 **Why it controls error.** Increase any feasible null vector within its row
 bounds to total $h$. Its $k$ largest entries sum to at most
-$\min(h,\sum_{j\le k}w_{(j)})$, the corresponding sum for $y^*$. Hence it
-lies in the convex hull of the permutations of $y^*$. Averaging an increasing
-convex function of a subset sum over uniform subsets gives a symmetric,
-increasing, convex function of the population. Jensen's inequality bounds
-each stop-loss moment by that of $y^*$. A discrete row may lack the partial
-value of this box extremizer. Finally, $(X-t)_+/(x-t)$ dominates
-the upper-tail indicator. For global two-point support $\{0,W\}$ use the
-exact hypergeometric tail under $K=\lfloor H/W\rfloor$ on a live design.
+$\min(h,\sum_{j\le k}w_{(j)})$, the corresponding sum for $y^*$. Thus $y^*$
+**majorizes** the augmented vector. The expected excess over uniform subsets
+is symmetric and convex in the population, hence **Schur-convex**. It also
+increases weakly in each coordinate. Its value at $y^*$ therefore bounds
+its value at the original vector, even if the partial entry is unattainable.
+Dividing the excess by $x-t$ bounds the upper-tail indicator. For global two-point support $\{0,W\}$ use the
+exact hypergeometric tail under $K=\lfloor H/W\rfloor$ when $0\le H<\sum_i w_i$.
 [Related finite-population bounds](https://arxiv.org/abs/1507.08298)
 
 The moment bound need not equal the worst tail. At widths $(1,3/4,1/2,1/4)$,
@@ -94,19 +98,20 @@ Even positive-width rows need that veto. Of 100 outgoing rows, two have
 width 1 and 98 have width $1/196$. Let $H=3/2$ and buy the two wide rows,
 observing 0 and 1. The sample-sum bound is at most $3/100$ (use $t=0$),
 but $g+V=1+98/196=3/2$. The batch can at best tie. On eight outgoing
-zero-one rows with rejection price $3/4$ and budget seven, mean labels
+0–1 rows with rejection price $3/4$ and budget seven, mean labels
 over every order are $2,18/7,23/4$ at zero, two and six errors respectively,
 with zero approvals. Six errors is the tie.
 
-**General bounded gains.** At a live prefix, $M=|R|$, $U=\max_{i\in R}w_i$,
-and $b=\min(U,(H-g)/M)$ bounds the conditional mean of a uniform next draw.
-For $b>0$, each account multiplies its wealth by $1-f+fY/b$. Its stake
+**General bounded gains.** While $g\le H<g+V$, let $M=|R|$ and $U=\max_{i\in R}w_i$.
+Under the null, the conditional mean of the next uniform draw is at most
+$\mu=\min(U,(H-g)/M)$.
+For $\mu>0$, each account multiplies its wealth by $1-f+fY/\mu$. Its stake
 is fixed before the next ID is seen, so the factor is nonnegative with
-null conditional mean at most one. At $b=0$ a positive draw disproves the
+null conditional mean at most one. At $\mu=0$ a positive draw disproves the
 null. Split capital equally over $f=1/16,1/8,1/4,1/2,3/4$. Ville's inequality
 bounds the chance of ever reaching $1/\alpha$ by $\alpha$. All five accounts
 survive a zero, and their mean is at least one fifth of the best account.
-At a live prefix $H-g<V\le MU$, so clipping at $U$ alone adds no power.
+Since $H-g<V\le MU$, clipping the mean bound at $U$ adds no power.
 [Waudby-Smith and Ramdas, author preprint](https://arxiv.org/abs/2010.09686)
 
 **Two-point gains.** For $Y\in\{0,W\}$, put $k=\lfloor H/W\rfloor$.
@@ -153,11 +158,12 @@ shifted totals are 86, 96 and 128 against cap 80.
 The two-point likelihood used fewer labels than the five-stake grid in
 all 12 binary cells. It won nine approval comparisons, tied two and lost
 at moderate signal with budget 128 (186 versus 189, at mean cost 84.66
-versus 87.77). On asymmetric gains at that budget and signal, a wider grid
-approved 152 and discretized ONS starting at $1/16$ approved 132, against
-161 for five stakes. At strong signal and budget 12 the older four stakes
-led **105 to 71**. At weak signal and budget 128 they led **28 to 26**.
-These six populations show why the choice depends on signal and horizon.
+versus 87.77). At the same budget and signal on asymmetric gains, the eight
+stakes $\{1/64,1/32,1/16,1/8,1/4,1/2,3/4,7/8\}$ approved 152 switches.
+Discretized online Newton step starting at $1/16$ approved 132, against
+161 for five stakes. The four stakes $\{1/4,1/2,3/4,1\}$ beat five stakes
+**105 to 71** at strong signal and budget 12, and **28 to 26** at weak signal
+and budget 128.
 
 On a harmful 144-row population with 72 widths each of 1 and $1/3$, seven
 hits per width and $H=48$, exact futility cut mean cost from 128 to 80.20
@@ -192,6 +198,8 @@ new_scores))`. Actual batch covariance can have either sign.
 
 For a uniform sample of $2k$ individual IDs the centered gains $x_i-c,c-y_j$
 sum to the same total. The variance is $2r^2(1/k-1/r)V_{\rm pool}$, where
+$V_{\rm pool}$ is the sample variance of all $2r$ centered gains, with
+denominator $2r-1$. In particular,
 $(2r-1)V_{\rm pool}=(r-1)(V_x+V_y)+(r/2)(\bar x+\bar y-2c)^2$ by the
 within- and between-group decomposition. The label-dependent minimizing
 center is unavailable before purchase. Row-minimum shifting removes the
@@ -224,9 +232,9 @@ the stratum sizes and alphabets. At eight pairs, outgoing/incoming counts
 $(6,8),(7,7),(8,6)$ give powers $11/14,5/8,13/28$. At six pairs the counts
 $(4,6),(5,5),(6,4)$ give $1/5,1/6,1/15$.
 
-At unequal coverage, take shifted populations $(2,2,0),(1,1,1,0,0),(1,0)$
-and $\lambda=1/4$. The raw cap is $23/4$ and the true gain $9/4$. With
-seven labels the row-width terminal bound has power $8/15$. Stratified
+At unequal coverage under 0–1 loss, take the shifted gains in strata
+$S,O,I$ to be $(2,2,0),(1,1,1,0,0),(1,0)$ respectively, with $\lambda=1/4$. The raw cap is
+$23/4$ and the true gain $9/4$. With seven labels the row-width terminal bound has power $8/15$. Stratified
 counts $(2,3,2)$ and $(3,3,1)$ yield $2/5$ and $17/20$. With eight labels
 the pooled power is $4/5$, versus $3/5$ and $1$ at $(2,4,2)$ and $(3,4,1)$.
 Run `uv run python -m experiments.matching` to enumerate all comparisons.
