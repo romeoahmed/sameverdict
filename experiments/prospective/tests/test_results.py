@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from .prospective_results import (
+from ..results import (
     INDIVIDUAL,
     RANKS,
     EarlyStops,
@@ -179,4 +179,10 @@ def test_exact_savings_require_a_cheaper_determined_stop() -> None:
         bytes([0, 1, 0, 1, 0]), bytes([1, 2, 3, 1, 5]), bytes([1, 1, 1, 0, 1])
     )
     terminal = Trial(bytes(5), bytes([4, 5, 3, 4, 7]))
-    assert EarlyStops.compare(anytime, terminal) == (2, 1, 5, 3)
+    assert EarlyStops.compare(anytime, terminal) == EarlyStops(2, 1, 5, 3)
+
+
+def test_rank_costs_above_one_byte() -> None:
+    """Label counts keep their full integer precision across all repetitions."""
+    row = {"approved": [1] * RANKS, "cost": [512] * RANKS, "reason": ["census"] * RANKS}
+    assert Trial.parse(row, 512).cost == (512,) * RANKS

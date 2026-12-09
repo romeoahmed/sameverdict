@@ -6,7 +6,8 @@ from zipfile import ZipFile
 
 import pytest
 
-from .prospective_reveal import acs_labels, covariance, sensor_labels
+from .. import reveal
+from ..reveal import acs_labels, covariance, sensor_labels
 
 
 def test_selected_income_only(tmp_path: Path) -> None:
@@ -41,3 +42,30 @@ def test_sampling_covariance_changes_with_matching() -> None:
     old, new = {0: 1, 1: 0, 2: 0}, {3: 1, 4: 0, 5: 0}
     assert covariance([(0, 3), (1, 4), (2, 5)], old, new, truth) == Fraction(1, 3)
     assert covariance([(0, 4), (1, 5), (2, 3)], old, new, truth) == Fraction(-1, 6)
+
+
+@pytest.mark.parametrize("pairs", [[], [(0, 1)]])
+def test_covariance_requires_two_pairs(pairs: list[tuple[int, int]]) -> None:
+    """A sample covariance is undefined for fewer than two pairs."""
+    with pytest.raises(ValueError, match="two pairs"):
+        covariance(pairs, {0: 1}, {1: 0}, [0, 0])
+
+
+def test_census_includes_label_independent_changes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """One accepted action has constant loss; another still needs a label."""
+    monkeypatch.setattr(reveal, "ASYMMETRIC", ((0, 1), (0, 0)))
+    batch = {
+        "dataset": "acs2018",
+        "target": "FL",
+        "block": 0,
+        "truth": [0, 0],
+        "plan": {
+            "accepted": {"LR65": [], "RF85": [0, 1]},
+            "predictions": {"LR": {"class": [0, 1]}, "RF": {"class": [0, 1]}},
+        },
+        "designs": [{"old": "LR65", "new": "RF85", "loss": "income"}],
+    }
+    (row,) = reveal.baseline(batch)
+    assert row["gain"] == Fraction(-1, 2)

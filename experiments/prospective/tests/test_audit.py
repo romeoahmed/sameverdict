@@ -8,9 +8,9 @@ import pytest
 
 from knowwhen import Diff, Event, Result, freeze
 
-from .prospective import candidates
-from .prospective_audit import Shard, check_offers, design_for, run_shard
-from .prospective_inputs import save
+from ..artifacts import save
+from ..audit import Shard, check_offers, design_for, run_shard
+from ..screen import candidates
 
 
 def _batch() -> dict:

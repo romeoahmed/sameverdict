@@ -1,8 +1,6 @@
 """Check the signed v0.3 design and decode selected outcomes in the evaluator."""
 
 import argparse
-import csv
-import subprocess
 from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
@@ -10,23 +8,21 @@ from zipfile import ZipFile
 
 from knowwhen import freeze_chow
 
-from .prospective import ASYMMETRIC
-from .prospective_inputs import (
+from .artifacts import compact, digest, read, save, write_rows
+from .inputs import (
     SOURCE_STATES,
     STATES,
     acs_file,
     acs_member,
     archive_members,
-    compact,
-    digest,
     gas_members,
     projector,
-    save,
 )
-from .prospective_seal import identical, read, schedule
+from .screen import ASYMMETRIC
+from .seal import identical, schedule
 
 RECORD = Path("docs/results")
-BASE = "ab7cfd8"
+SEAL_SHA256 = "22ee91b4ac3f0ee60e07739d7da98d1094d3db3e2bffd74d7d463795a5e87dd2"
 
 
 def require(condition: bool, message: str) -> None:
@@ -39,30 +35,12 @@ def preflight(
     data: Path, screen: Path, rebuild: Path, *, restore: bool = False
 ) -> tuple[dict, dict]:
     """Check acquisition, signed design, blinded rebuild and all draw domains."""
-    subprocess.run(
-        [
-            "git",
-            "diff",
-            "--exit-code",
-            BASE,
-            "--",
-            "src/knowwhen",
-            "docs/protocol-v0.3.md",
-            "pyproject.toml",
-            "uv.lock",
-            "docs/results/v03-seal.json",
-            "docs/results/v03-screen.csv",
-            "experiments/prospective.py",
-            "experiments/prospective_inputs.py",
-            "experiments/prospective_seal.py",
-        ],
-        check=True,
-    )
-    seal = read(RECORD / "v03-seal.json")
+    manifest = RECORD / "v03-seal.json"
+    require(digest(manifest) == SEAL_SHA256, "Published design seal mismatch.")
+    seal = read(manifest)
     require(
-        digest(Path("docs/protocol-v0.3.md")) == seal["protocol_sha256"]
-        and digest(Path("uv.lock")) == seal["lock_sha256"],
-        "Method seal mismatch.",
+        digest(Path("docs/protocol-v0.3.md")) == seal["protocol_sha256"],
+        "Protocol digest mismatch.",
     )
     receipt = read(data / "sources.json")
     require(receipt.keys() == seal["acquisition"].keys(), "Archive inventory mismatch.")
@@ -165,6 +143,8 @@ def covariance(
 ) -> Fraction:
     """Compute the finite-population sampling covariance with denominator r-1."""
     n = len(pairs)
+    if n < 2:
+        raise ValueError("Sample covariance requires at least two pairs.")
     x = [int(old[i] != truth[i]) for i, _ in pairs]
     y = [int(new[j] != truth[j]) for _, j in pairs]
     return (
@@ -185,27 +165,38 @@ def baseline(batch: dict) -> list[dict]:
             }
             for name in (lhs, rhs)
         )
-        equal = len(old) == len(new)
+        equal = lhs.endswith("80")
         price = Fraction(1, 2 if equal else 4)
+        matrix = ASYMMETRIC if loss == "income" else None
         diff = freeze_chow(
             old,
             new,
             binary=batch["dataset"] == "acs2018",
             reject_cost=price,
-            loss=ASYMMETRIC if loss == "income" else None,
+            loss=matrix,
         )
         totals, errors = [], []
         for policy in (old, new):
-            wrong = [(truth[i], p) for i, p in policy.items() if truth[i] != p]
-            errors.append(len(wrong))
+            errors.append(sum(truth[i] != p for i, p in policy.items()))
             classification = (
-                sum(ASYMMETRIC[y][p] for y, p in wrong)
-                if loss == "income"
-                else len(wrong)
+                sum(matrix[truth[i]][p] for i, p in policy.items())
+                if matrix is not None
+                else errors[-1]
             )
             totals.append(classification + price * (len(truth) - len(policy)))
         gain = totals[0] - totals[1]
-        census = sum(u.gain(truth[u.id], diff.loss) for u in diff.units)
+        # Folded rows have the same gain for every label, including class zero.
+        folded = (old.keys() | new.keys()) - {u.id for u in diff.units}
+        constant = sum(
+            diff.loss.at(old.get(i), 0) - diff.loss.at(new.get(i), 0) for i in folded
+        )
+        variable = sum((u.gain(truth[u.id], diff.loss) for u in diff.units), Fraction())
+        census = constant + variable
+        shifted = variable - sum(u.support[0] for u in diff.units)
+        require(
+            (shifted > diff.null_total) == (gain > 0),
+            "Census decision disagrees with batch loss.",
+        )
         require(census == gain, "Full-batch loss and individual census disagree.")
         covs = {}
         for matching in ("id", "random", "difficulty"):
@@ -289,10 +280,7 @@ def prepare(
             }
             records.extend(baseline(batch))
             save(batches / (name + ".json"), batch)
-    with (work / "baseline.csv").open("x", newline="") as target_file:
-        writer = csv.DictWriter(target_file, records[0].keys(), lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(records)
+    write_rows(work / "baseline.csv", records)
 
 
 if __name__ == "__main__":

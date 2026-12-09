@@ -1,41 +1,45 @@
 """Run the v0.3 feature screen. No target-label reader is part of this experiment."""
 
-import argparse
-import csv
-import json
 import os
 import warnings
 from collections import Counter
+from collections.abc import Sequence
 from fractions import Fraction
 from importlib.metadata import version
-from itertools import combinations
+from itertools import batched, combinations
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING
+
+from .artifacts import Record, save, write_rows
+
+if TYPE_CHECKING:
+    from sklearn.compose import ColumnTransformer
+    from sklearn.ensemble import RandomForestClassifier
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.preprocessing import StandardScaler
 
 from knowwhen import freeze, freeze_chow
 
-from .prospective_inputs import (
+from .inputs import (
     FEATURES,
     ID,
     SOURCE_STATES,
     STATES,
     Cohort,
     Vector,
-    acquire,
     acs_cohort,
-    digest,
     gas_cohorts,
-    save,
 )
 
 BUDGETS = (32, 64, 128)
 PAIRS = (("LR80", "RF80"), ("LR65", "RF85"), ("RF65", "RF85"))
 ASYMMETRIC = ((0, Fraction(1, 3)), (1, 0))
 THREADS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
-type Record = dict[str, Any]
+type Transform = ColumnTransformer | StandardScaler
+type Models = dict[str, LogisticRegression | RandomForestClassifier]
 
 
-def fit(dataset: str, sources: list[Cohort]):
+def fit(dataset: str, sources: list[Cohort]) -> tuple[Transform, Models, Record]:
     """Fit the source-only transformation and both registered classifiers."""
     import numpy as np
     from sklearn.compose import ColumnTransformer
@@ -61,7 +65,7 @@ def fit(dataset: str, sources: list[Cohort]):
         if acs
         else StandardScaler()
     )
-    models = {
+    models: Models = {
         "LR": LogisticRegression(C=1, solver="lbfgs", max_iter=2000),
         "RF": RandomForestClassifier(
             n_estimators=128,
@@ -196,9 +200,9 @@ def screen_batch(
     target: str | int,
     block: int,
     cohort: Cohort,
-    ids: list[ID],
-    transform,
-    models: dict,
+    ids: Sequence[ID],
+    transform: Transform,
+    models: Models,
 ) -> tuple[list[Record], dict]:
     """Rank source-fitted predictions and freeze every candidate on one batch."""
     import numpy as np
@@ -292,9 +296,7 @@ def screen(data: Path, output: Path) -> None:
             ids = list(cohort.rows)
             tag = f"{dataset}-{target}"
             save(output / "selections" / f"{tag}.json", ids)
-            blocks = (
-                [] if source else [ids[i : i + 512] for i in range(0, len(ids), 512)]
-            )
+            blocks = [] if source else list(batched(ids, 512, strict=False))
             short = len(blocks.pop()) if blocks and len(blocks[-1]) < 128 else 0
             domains[tag] = dict(
                 cohort.counts,
@@ -317,8 +319,10 @@ def screen(data: Path, output: Path) -> None:
             "selected": overlaps(selected),
         },
     )
-    with (output / "screen.csv").open("x", newline="", encoding="utf8") as stream:
-        fields = (
+    write_rows(
+        output / "screen.csv",
+        summary,
+        columns=(
             "dataset",
             "target",
             "block",
@@ -336,41 +340,5 @@ def screen(data: Path, output: Path) -> None:
             "two_point",
             *(f"B{b}" for b in BUDGETS),
             "diag8",
-        )
-        writer = csv.DictWriter(stream, fields, lineterminator="\n")
-        writer.writeheader()
-        writer.writerows(summary)
-
-
-def main() -> None:
-    """Acquire, screen twice in fresh directories, then seal the matching and draws."""
-    parser = argparse.ArgumentParser(description=__doc__)
-    actions = parser.add_subparsers(dest="action", required=True)
-    for name in ("acquire", "screen", "seal"):
-        cmd = actions.add_parser(name)
-        cmd.add_argument("data", type=Path)
-        if name != "acquire":
-            cmd.add_argument("output", type=Path)
-        if name == "seal":
-            cmd.add_argument("repeat", type=Path)
-            cmd.add_argument("results", type=Path)
-    args = parser.parse_args()
-    if args.action == "acquire":
-        acquire(args.data)
-        return
-    receipt = json.loads((args.data / "sources.json").read_bytes())
-    expected = {"csv_p" + s.lower() + ".zip" for s in STATES} | {"gas.zip"}
-    if set(receipt) != expected or any(
-        digest(args.data / n) != receipt[n]["sha256"] for n in expected
-    ):
-        raise ValueError("Incomplete or mismatched acquisition receipt.")
-    if args.action == "screen":
-        screen(args.data, args.output)
-    else:
-        from .prospective_seal import seal
-
-        seal(args.output, args.repeat, args.results, receipt)
-
-
-if __name__ == "__main__":
-    main()
+        ),
+    )

@@ -1,6 +1,5 @@
 """Compare independent screens, then bind the matching and 512 draws to one key."""
 
-import csv
 import json
 import secrets
 import subprocess
@@ -11,12 +10,7 @@ from pathlib import Path
 from knowwhen import derive_rank
 from knowwhen.sampling import memberships, orders, permutation
 
-from .prospective_inputs import compact, digest, save
-
-
-def read(path: Path):
-    """Read a canonical screen artifact."""
-    return json.loads(path.read_bytes())
+from .artifacts import RANKS, compact, digest, read, read_rows, save
 
 
 def identical(first: Path, second: Path) -> dict[str, str]:
@@ -51,8 +45,7 @@ def schedule(screen: Path, master: str) -> tuple[dict, dict]:
         "match_domains": 0,
     }
     matching = {}
-    with (screen / "screen.csv").open(newline="") as file:
-        rows = list(csv.DictReader(file))
+    rows = read_rows(screen / "screen.csv")
     seen, splits = set(), set()
     for row in rows:
         dataset = row["dataset"]
@@ -94,7 +87,7 @@ def schedule(screen: Path, master: str) -> tuple[dict, dict]:
             verify_split = paired and (batch, s, r) not in splits
             if domain in seen and not verify_split:
                 continue
-            for j in range(512):
+            for j in range(RANKS):
                 rank = derive_rank(master, compact([*domain, j]), limit)
                 if domain not in seen:
                     if sorted(permutation(size, rank)) != list(range(size)):
@@ -146,7 +139,7 @@ def seal(first: Path, repeat: Path, results: Path, receipt: dict) -> None:
         "protocol_sha256": digest(Path("docs/protocol-v0.3.md")),
         "lock_sha256": digest(Path("uv.lock")),
         "master": master,
-        "ranks": 512,
+        "ranks": RANKS,
         "rank_schema": "knowwhen.rank.v1",
         "acquisition": receipt,
         "cohorts": read(first / "domains.json"),

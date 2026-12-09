@@ -1,6 +1,5 @@
 """Evaluator-side acquisition, feature projection and source-label release for v0.3."""
 
-import json
 import re
 from collections import Counter
 from collections.abc import Callable, Generator, Iterator
@@ -13,9 +12,11 @@ from io import BytesIO
 from math import isfinite
 from pathlib import Path
 from shutil import copyfileobj
-from typing import IO
+from typing import cast
 from urllib.request import urlopen
-from zipfile import ZipFile
+from zipfile import ZipExtFile, ZipFile
+
+from .artifacts import compact, digest, save
 
 STATES = {"CA": "06", "TX": "48", "FL": "12", "NY": "36", "OH": "39", "WA": "53"}
 FEATURES = (
@@ -38,22 +39,6 @@ GAS_URL = (
 type ID = tuple[str, str, int] | tuple[int, int]
 type Vector = tuple[int | str | float, ...]
 type Rows = dict[ID, Vector]
-
-
-def compact(value: object) -> str:
-    """Serialize a JSON value canonically, including SHAKE domains and hash keys."""
-    return json.dumps(value, separators=(",", ":"), sort_keys=True, allow_nan=False)
-
-
-def save(path: Path, value: object) -> None:
-    """Write one canonical UTF-8 JSON record with its terminating LF."""
-    path.write_text(compact(value) + "\n", encoding="utf8")
-
-
-def digest(path: Path) -> str:
-    """Hash a local artifact without interpreting its contents."""
-    with path.open("rb") as stream:
-        return file_digest(stream, "sha256").hexdigest()
 
 
 def key(*parts: object) -> bytes:
@@ -107,22 +92,16 @@ def gas_members(
 def archive_members(path: Path, state: str | None) -> dict[str, str]:
     """Hash opaque uncompressed bytes, without interpreting any data field."""
 
-    def checksum(stream: IO[bytes]) -> str:
-        h = sha256()
-        while chunk := stream.read(1 << 20):
-            h.update(chunk)
-        return h.hexdigest()
+    def checksum(archive: ZipFile, name: str) -> str:
+        with archive.open(name) as member:
+            return file_digest(cast(ZipExtFile, member), "sha256").hexdigest()
 
     if state is not None:
         with ZipFile(path) as archive:
             name = acs_member(archive, state)
-            with archive.open(name) as member:
-                return {name: checksum(member)}
+            return {name: checksum(archive, name)}
     with gas_members(path) as (archive, periods, hashes):
-        for name in periods.values():
-            with archive.open(name) as member:
-                hashes[name] = checksum(member)
-        return hashes
+        return hashes | {name: checksum(archive, name) for name in periods.values()}
 
 
 def acquire(data: Path) -> None:
@@ -191,7 +170,10 @@ def acs_cohort(data: Path, state: str, trace: Path) -> tuple[Cohort, Counter[Vec
     eligible = 0
     with ZipFile(data / acs_file(state)) as archive:
         member = acs_member(archive, state)
-        with archive.open(member) as stream, trace.open("x", encoding="utf8") as log:
+        with (
+            archive.open(member) as stream,
+            trace.open("x", encoding="utf8", newline="\n") as log,
+        ):
             header = stream.readline()
             features = projector(
                 header, ("ST", "SERIALNO", "SPORDER", "PWGTP", *FEATURES)
@@ -288,7 +270,9 @@ def gas_cohorts(data: Path, out: Path) -> Iterator[tuple[int, Cohort]]:
             raw_count = 0
             with (
                 archive.open(members[period]) as stream,
-                (out / f"uci224-{period}.jsonl").open("x", encoding="utf8") as log,
+                (out / f"uci224-{period}.jsonl").open(
+                    "x", encoding="utf8", newline="\n"
+                ) as log,
             ):
                 for raw_count, line in enumerate(stream, 1):
                     ident = (period, raw_count)

@@ -1,21 +1,19 @@
 """Summarize verified prospective audits using the signed candidate and rank grid."""
 
 import argparse
-import csv
 import json
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import asdict, dataclass, fields
 from fractions import Fraction
 from functools import cache
 from itertools import combinations
 from math import ceil, floor, log, sqrt
 from pathlib import Path
-from typing import NamedTuple
 
-from .prospective import BUDGETS
+from .artifacts import RANKS, read_rows, write_rows
+from .screen import BUDGETS
 
-RANKS = 512
 SCALE = 1_000_000
 INDIVIDUAL = ("individual/anytime", "individual/terminal")
 MATCHES = ("difficulty", "random", "id")
@@ -29,7 +27,8 @@ EQUAL = (
 CONTROLS = ("retain", "switch")
 
 
-class Candidate(NamedTuple):
+@dataclass(frozen=True, slots=True, order=True)
+class Candidate:
     """Unique directional policy and loss on a geographic or temporal batch."""
 
     dataset: str
@@ -57,15 +56,44 @@ class Candidate(NamedTuple):
         return self.old.endswith("80")
 
 
-class Trial(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class Trial:
     """Rank-aligned approvals and label costs."""
 
     approved: bytes
-    cost: bytes
+    cost: Sequence[int]
     determined: bytes = b""
 
+    @classmethod
+    def parse(cls, row: Mapping, budget: int) -> Trial:
+        """Validate the rank-aligned decisions, integer costs and stopping reasons."""
+        reasons = row["reason"]
+        if len(reasons) != RANKS or not set(reasons) <= {
+            "determined",
+            "census",
+            "certified",
+            "budget",
+        }:
+            raise ValueError(f"Invalid stop reasons for budget {budget}.")
+        trial = cls(
+            bytes(row["approved"]),
+            tuple(row["cost"]),
+            bytes(reason == "determined" for reason in reasons),
+        )
+        if (
+            len(trial.approved) != RANKS
+            or len(trial.cost) != RANKS
+            or max(trial.approved) > 1
+            or any(
+                type(cost) is not int or not 0 <= cost <= budget for cost in trial.cost
+            )
+        ):
+            raise ValueError(f"Invalid rank series for budget {budget}.")
+        return trial
 
-class Pair(NamedTuple):
+
+@dataclass(frozen=True, slots=True)
+class Pair:
     """The two methods and budget of one paired candidate-budget cell."""
 
     a: Trial
@@ -73,27 +101,12 @@ class Pair(NamedTuple):
     budget: int
 
 
-def _rows(path: Path) -> list[dict[str, str]]:
-    with path.open(newline="", encoding="utf8") as file:
-        return list(csv.DictReader(file))
-
-
 def _index(path: Path) -> dict[Candidate, dict[str, str]]:
-    rows = _rows(path)
+    rows = read_rows(path)
     result = {Candidate.parse(row): row for row in rows}
     if not result or len(result) != len(rows):
         raise ValueError(f"Empty or duplicate candidate inventory: {path}.")
     return result
-
-
-def _write(path: Path, rows: Iterable[dict]) -> None:
-    tail = iter(rows)
-    first = next(tail)
-    with path.open("w", newline="", encoding="utf8") as file:
-        writer = csv.DictWriter(file, first.keys(), lineterminator="\n")
-        writer.writeheader()
-        writer.writerow(first)
-        writer.writerows(tail)
 
 
 @cache
@@ -154,7 +167,8 @@ def paired(cells: Sequence[Pair]) -> dict:
     n = len(cells[0].a.cost)
     choices, costs = [0] * n, [0] * n
     only_a = only_b = 0
-    for a, b, _ in cells:
+    for cell in cells:
+        a, b = cell.a, cell.b
         for j, (aa, bb, ac, bc) in enumerate(
             zip(a.approved, b.approved, a.cost, b.cost, strict=True)
         ):
@@ -193,27 +207,7 @@ def _load(directory: Path, screen: dict[Candidate, dict]) -> dict:
                     raise ValueError(f"Unexpected or duplicate verified cell: {key}.")
                 if method not in (EQUAL if k.equal else INDIVIDUAL):
                     raise ValueError(f"Unregistered method in {key}.")
-                reasons = row["reason"]
-                if len(reasons) != RANKS or not set(reasons) <= {
-                    "determined",
-                    "census",
-                    "certified",
-                    "budget",
-                }:
-                    raise ValueError(f"Invalid stop reasons for {key}.")
-                t = Trial(
-                    bytes(row["approved"]),
-                    bytes(row["cost"]),
-                    bytes(reason == "determined" for reason in reasons),
-                )
-                if (
-                    len(t.approved) != RANKS
-                    or len(t.cost) != RANKS
-                    or max(t.approved) > 1
-                    or max(t.cost) > budget
-                ):
-                    raise ValueError(f"Invalid rank series for {key}.")
-                trials[key] = t
+                trials[key] = Trial.parse(row, budget)
     expected = sum(len(EQUAL if k.equal else INDIVIDUAL) * len(BUDGETS) for k in screen)
     if len(trials) != expected:
         raise ValueError(f"Expected {expected} verified cells, received {len(trials)}.")
@@ -226,7 +220,8 @@ def _sign(gain: Fraction) -> str:
     return "negative" if gain < 0 else "tie"
 
 
-class EarlyStops(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class EarlyStops:
     """Exact stops that bought fewer labels than the same-rank individual endpoint."""
 
     exact_early_retains: int
@@ -271,9 +266,9 @@ class Metrics:
             "missed_gain": _decimal(max(self.gain, 0) * (1 - approval)),
             "false_approvals": self.approved if self.gain <= 0 else 0,
             **(
-                self.early._asdict()
+                asdict(self.early)
                 if self.early is not None
-                else dict.fromkeys(EarlyStops._fields, "")
+                else {f.name: "" for f in fields(EarlyStops)}
             ),
         }
 
@@ -299,10 +294,12 @@ def _pool(cells: Sequence[Metrics]) -> dict:
         ),
         "false_approvals": sum(v.approved for v in cells if v.gain <= 0),
         **{
-            field: sum(v.early[i] for v in cells if v.early is not None)
+            field.name: sum(
+                getattr(v.early, field.name) for v in cells if v.early is not None
+            )
             if cells[0].early is not None
             else ""
-            for i, field in enumerate(EarlyStops._fields)
+            for field in fields(EarlyStops)
         },
     }
 
@@ -366,7 +363,7 @@ def summarize(verified: Path, baseline: Path, output: Path, screen_path: Path) -
                 v = Metrics(gain, sum(trial.approved), sum(trial.cost), early)
                 lo, hi = clopper_pearson(v.approved, RANKS)
                 cells.append(
-                    k._asdict()
+                    asdict(k)
                     | {
                         "budget": budget,
                         "method": method,
@@ -458,19 +455,19 @@ def summarize(verified: Path, baseline: Path, output: Path, screen_path: Path) -
             | paired(members)
         )
     output.mkdir(parents=True, exist_ok=True)
-    _write(output / "v03-baseline.csv", risk)
-    _write(output / "v03-cells.csv", cells)
+    write_rows(output / "v03-baseline.csv", risk)
+    write_rows(output / "v03-cells.csv", cells)
     fields = ("dataset", "target", "family", "status", "sign", "method")
-    _write(
+    write_rows(
         output / "v03-groups.csv",
         (
             dict(zip(fields, group, strict=True)) | _pool(members)
             for group, members in sorted(pooled.items())
         ),
     )
-    _write(output / "v03-pairs.csv", contrasts)
+    write_rows(output / "v03-pairs.csv", contrasts)
     fields = ("dataset", "target", "block", "loss", "budget", "direction", "method")
-    _write(
+    write_rows(
         output / "v03-coverage.csv",
         (
             dict(zip(fields, group, strict=True)) | arms["cross"] | arms["threshold"]

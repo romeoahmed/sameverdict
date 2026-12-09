@@ -32,7 +32,7 @@ extend-select = [
 convention = "numpy"
 
 [[tool.ty.overrides]]
-include = ["experiments/*.py"]
+include = ["experiments/**/*.py"]
 analysis.allowed-unresolved-imports = ["numpy", "sklearn.*"]
 
 [tool.pytest]

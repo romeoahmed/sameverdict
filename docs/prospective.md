@@ -17,6 +17,9 @@ met the eight-label diagnostic's requirement of 9–24 informative IDs.
 | ACS income | 17 / 4 / 17 | 80 / 0 / 80 | 42 |
 | UCI sensor drift | 22 / 0 / 22 | 39 / 0 / 39 | 22 |
 
+Each candidate pair was registered in both directions. Reversing the switch
+negates its gain, so the positive and negative cell counts match.
+
 ## 1. Does the pooled sign result replicate?
 
 The signed replication criterion was a positive difference in both
@@ -144,8 +147,7 @@ both policies and all accepted IDs stay fixed.
 
 ## Populations, loss and verification
 
-The methods and protocol were signed at `b80a728` and the feature-only
-design at `ab7cfd8`. The evaluator checked seven original archives and
+Before releasing labels, the evaluator checked seven original archives and
 sixteen consumed members, refitted both source models and matched all 69
 screen files byte for byte before decoding the selected outcomes. ACS used
 4,096 working individuals, one per eligible household, in four held-out
@@ -199,7 +201,13 @@ None supplies an independent estimate of performance on future populations.
   cross-model switches on the same batch, loss, direction, budget and method.
   Each switch changes its own set of accepted rows.
 
-From a fresh checkout, use the locked Python 3.15 experiment environment.
+The protocol and methods were frozen at `b80a728`, the designs and master
+key at `ab7cfd8`, and the original reveal and tables at `383a790`.
+The `v0.3.0` commands below reproduce those records from their SHA-256
+digests. A copy of the repository source, including `docs/` and
+`experiments/`, is sufficient without Git history.
+
+From the repository root, use the locked Python 3.15 experiment environment.
 Keep the archives, reconstructed seal, evaluator inputs and transcripts local.
 The two screen directories and output directories below must be fresh.
 
@@ -209,11 +217,11 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 VECLIB_MAXIMUM_THREADS=1
 uv run --locked --group experiments python -m experiments.prospective acquire data/v03
 uv run --locked --group experiments python -m experiments.prospective screen data/v03 runs/screen
 uv run --locked --group experiments python -m experiments.prospective screen data/v03 runs/refit
-uv run --locked python -m experiments.prospective_reveal data/v03 runs/screen runs/refit runs/field-v03 --restore-seal
-uv run --locked python -m experiments.prospective_audit run runs/field-v03 --jobs 10
-uv run --locked python -m experiments.prospective_audit replay runs/field-v03 runs/replayed-v03 --jobs 10
-uv run --locked python -m experiments.prospective_results runs/field-v03/verified runs/field-v03/baseline.csv runs/tables-v03
-uv run --locked python -m experiments.prospective_results runs/replayed-v03 runs/field-v03/baseline.csv runs/replayed-tables-v03
+uv run --locked python -m experiments.prospective.reveal data/v03 runs/screen runs/refit runs/field-v03 --restore-seal
+uv run --locked python -m experiments.prospective.audit run runs/field-v03 --jobs 10
+uv run --locked python -m experiments.prospective.audit replay runs/field-v03 runs/replayed-v03 --jobs 10
+uv run --locked python -m experiments.prospective.results runs/field-v03/verified runs/field-v03/baseline.csv runs/tables-v03
+uv run --locked python -m experiments.prospective.results runs/replayed-v03 runs/field-v03/baseline.csv runs/replayed-tables-v03
 diff -qr runs/tables-v03 runs/replayed-tables-v03
 for table in runs/tables-v03/*.csv; do cmp "$table" "docs/results/${table##*/}"; done
 ```

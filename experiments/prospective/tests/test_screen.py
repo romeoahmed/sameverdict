@@ -11,8 +11,8 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 
-from .prospective_inputs import acs_cohort, gas_cohorts
-from .prospective_seal import schedule, seal
+from ..inputs import acs_cohort, gas_cohorts
+from ..seal import schedule, seal
 
 STATES = {"CA": "06", "TX": "48", "FL": "12", "NY": "36", "OH": "39", "WA": "53"}
 HOUSEHOLDS = {"CA": 8001, "TX": 128, "FL": 1030, "NY": 127, "OH": 128, "WA": 520}
@@ -105,7 +105,7 @@ def test_only_features_reach_the_screen(
     ):
         monkeypatch.setenv(variable, "1")
     pytest.importorskip("sklearn")
-    from .prospective import screen
+    from ..screen import screen
 
     original, altered = tmp_path / "data", tmp_path / "altered"
     _archives(original, b"\xffUNREADABLE")

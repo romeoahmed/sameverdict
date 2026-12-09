@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from fractions import Fraction
 from math import factorial
 from pathlib import Path
-from typing import Any
 
 from knowwhen import (
     AuditWorker,
@@ -30,8 +29,8 @@ from knowwhen import (
 )
 from knowwhen.sampling import memberships, orders, permutation
 
-from .prospective import ASYMMETRIC, BUDGETS
-from .prospective_inputs import compact, digest
+from .artifacts import RANKS, Record, compact, digest, read
+from .screen import ASYMMETRIC, BUDGETS
 
 METHODS = {
     "id": ("pooled-sign", "directional", "pooled", "terminal", "rate"),
@@ -39,8 +38,6 @@ METHODS = {
     "difficulty": ("pooled-sign", "pooled"),
     "individual": ("terminal", "anytime"),
 }
-RANKS = 512
-type Record = dict[str, Any]
 
 
 def design_for(batch: Record, design: Record, matching: str) -> ChowDiff | Diff:
@@ -168,7 +165,7 @@ def check_offers(
         raise ValueError("Purchases differ from the offered draw prefix.")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Shard:
     """One immutable design, matching and budget, across all registered ranks."""
 
@@ -182,7 +179,7 @@ class Shard:
 def shards(root: Path) -> Iterator[Shard]:
     """Enumerate the registered grid in a deterministic order."""
     for path in sorted((root / "batches").glob("*.json")):
-        batch = json.loads(path.read_bytes())
+        batch = read(path)
         for index, design in enumerate(batch["designs"]):
             matchings = METHODS if design["old"].endswith("80") else ("individual",)
             for matching in matchings:
@@ -208,7 +205,7 @@ def run_shard(
     raw = root / "transcripts" / (shard.name + ".jsonl.gz")
     values = output / (shard.name + ".jsonl")
     scratch = raw.with_suffix(".partial")
-    batch = json.loads(shard.path.read_bytes())
+    batch = read(shard.path)
     spec = batch["designs"][shard.index]
     diff = design_for(batch, spec, shard.matching)
     truth = dict(enumerate(batch["truth"]))
