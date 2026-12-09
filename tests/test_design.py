@@ -8,7 +8,7 @@ from math import comb, factorial
 
 import pytest
 
-from knowwhen import rank_hex, read_rank, run
+from knowwhen import Allocation, Method, rank_hex, read_rank, run
 from knowwhen.diff import Diff, Unit, freeze
 from knowwhen.ledger import Ledger
 from knowwhen.replay import verify, verify_design
@@ -80,21 +80,7 @@ def test_fixed_threshold_matches_every_null_rectangle():
             assert fixed_pass(s, r, x, y, level) == expected
 
 
-@pytest.mark.parametrize(
-    "method",
-    [
-        "scheduled",
-        "terminal",
-        "doubling",
-        "pooled",
-        "fixed",
-        "joint",
-        "directional",
-        "pooled-sign",
-        "rate",
-        "robust",
-    ],
-)
+@pytest.mark.parametrize("method", list(Method))
 def test_both_budget_regimes_replay_purchases_and_stops(method):
     """Replay the pooled fallback and both cost strata against trusted unit labels."""
     diff = Diff(
@@ -102,11 +88,7 @@ def test_both_budget_regimes_replay_purchases_and_stops(method):
         tuple(Unit(5 + i, 10 + i, 0, 1) for i in range(5)),
     )
     truth = {i: (i % 3) for i in range(15)}
-    allocations = (
-        ("pooled", "information", "single", "proportional", "variance")
-        if method in {"joint", "directional", "rate", "robust"}
-        else (None,)
-    )
+    allocations = tuple(Allocation) if method in {"directional", "rate"} else (None,)
     for budget, allocation in product((0, 1, 4, 5, 10, 15), allocations):
         args = {
             "seed": 19313,
@@ -188,3 +170,16 @@ def test_design_replay_rejects_equal_looking_nonnumeric_types():
     assert bad == diff
     with pytest.raises(ValueError, match="frozen difference"):
         verify_design(bad, old, new)
+
+
+@pytest.mark.parametrize("rank", [True, -1, 2, 1000000])
+@pytest.mark.parametrize("budget", [0, 3])
+def test_invalid_paired_ranks_fail_before_any_purchase(rank, budget):
+    """Check the mixed-radix overflow even on the fixed-order census path."""
+    diff = freeze({0: 0, 1: 0}, {0: 1, 2: 0})
+    with pytest.raises(ValueError, match=r"[Rr]ank"):
+        run(
+            diff,
+            Ledger(budget, lambda _: pytest.fail("unexpected purchase")),
+            seed=rank,
+        )

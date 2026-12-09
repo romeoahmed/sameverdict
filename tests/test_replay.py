@@ -1,5 +1,6 @@
 """Verify audit evidence independently from policy decisions and purchased labels."""
 
+from collections import defaultdict
 from dataclasses import replace
 from fractions import Fraction
 from math import factorial
@@ -9,8 +10,7 @@ import pytest
 from knowwhen.audit import run
 from knowwhen.diff import Diff, Unit
 from knowwhen.ledger import Ledger
-from knowwhen.prefix import certified_prefixes, inspect_prefix
-from knowwhen.replay import verify, verify_certified_prefixes, verify_prefix
+from knowwhen.replay import verify
 
 
 def _design():
@@ -71,49 +71,17 @@ def test_replay_can_use_only_released_truth():
     # The default terminal design buys all shared disagreements first.
     assert purchased == {0: 0, 1: 0}
     verify(diff, result, truth=purchased, budget=3, seed=8, alpha=alpha)
-    with pytest.raises(ValueError):
-        verify(diff, result, truth={}, budget=3, seed=8, alpha=alpha)
 
+    class Unreleased(dict):
+        def __getitem__(self, key):
+            pytest.fail(f"source was asked for unreleased ID {key}")
 
-@pytest.mark.parametrize(("best", "budget"), [(False, 5), (True, 5), (True, 4)])
-def test_replay_fully_observed_prefix(best, budget):
-    """Catch a hybrid selection inconsistent with complete prefix sums."""
-    diff = _design()
-    truth = dict(enumerate((1, 0, 0, 1, 0, 0, 1, 0)))
-    # +1 then -1 then +1: best chooses the first maximal gain.
-    order = (("S", 0), ("P", 0), ("P", 2))
-    result = inspect_prefix(
-        diff, Ledger(budget, lambda ids: tuple(truth[i] for i in ids)), order, best=best
-    )
-    verify_prefix(diff, result, truth=truth, budget=budget, order=order, best=best)
-    with pytest.raises(ValueError):
-        verify_prefix(
-            diff,
-            replace(result, gain=result.gain + 1),
-            truth=truth,
-            budget=budget,
-            order=order,
-            best=best,
-        )
-
-
-def test_replay_certified_prefix_family():
-    """Check a full and a partial projection against the final released purchases."""
-    diff = Diff(tuple(Unit(i, i, 0, 1) for i in range(10)), (), binary=True)
-    truth = dict.fromkeys(range(10), 1)
-    order = tuple(("S", i) for i in range(10))
-    lengths = (2, 8, 10)
-    level = Fraction(1, 20)
-    # The last rank preserves the frozen unit order in this deterministic example.
-    seed = factorial(10) - 1
-    ledger = Ledger(5, lambda ids: tuple(truth[i] for i in ids))
-    result = run(diff, ledger, seed=seed, alpha=level, method="joint")
-    verify(diff, result, truth=truth, budget=5, seed=seed, alpha=level, method="joint")
-    valid = certified_prefixes(diff, result, order, lengths)
-    assert valid == (2, 8)
-    verify_certified_prefixes(diff, result, order, lengths, valid)
-    with pytest.raises(ValueError):
-        verify_certified_prefixes(diff, result, order, lengths, (2, 8, 10), alpha=level)
+    with pytest.raises(ValueError, match="transcript"):
+        verify(diff, replace(result, events=()), truth=Unreleased(), budget=3, seed=8)
+    missing = defaultdict(int)
+    with pytest.raises(ValueError, match="Missing source label"):
+        verify(diff, result, truth=missing, budget=3, seed=8, alpha=alpha)
+    assert not missing
 
 
 def test_replay_requires_the_first_crossing_even_for_genuine_source_labels():

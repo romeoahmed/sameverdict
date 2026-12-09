@@ -27,7 +27,7 @@ def as_fraction(value: Fraction | int) -> Fraction:
 
 def validate_level(alpha: Fraction, name: str = "alpha") -> None:
     """Require an exact probability strictly between zero and one."""
-    if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
+    if type(alpha) is not Fraction or not 0 < alpha < 1:
         raise ValueError(f"{name} must be a Fraction in (0, 1), got {alpha!r}")
 
 

@@ -1,15 +1,13 @@
 """Budgeted purchases through a label provider owned by the evaluator."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from threading import Lock
 from typing import Literal
 
-from knowwhen.diff import Diff
 from knowwhen.validation import is_natural
 
 type Stratum = Literal["S", "P"]
-type Observe = Callable[[int, int], int]
 
 STRATA: tuple[Stratum, Stratum] = ("S", "P")
 
@@ -67,16 +65,18 @@ class Ledger:
             return labels
 
 
-def purchase_stream(diff: Diff, ledger: Ledger, events: list[Event]) -> Observe:
-    """Bind paid observations to an ordered evidence log for a frozen difference."""
-    groups = diff.singles, diff.pairs
+def replay_ledger(
+    budget: int, truth: Mapping[int, int], purchases: Iterable[tuple[int, ...]]
+) -> Ledger:
+    """Release source labels only for the next archived purchase in replay."""
+    released = iter(purchases)
 
-    def observe(h: int, index: int) -> int:
-        unit = groups[h][index]
-        labels = ledger.buy(unit.ids)
-        if diff.binary and any(label > 1 for label in labels):
-            raise ValueError(f"purchased labels {labels!r} contradict binary=True")
-        events.append(Event(STRATA[h], index, labels))
-        return unit.gain(labels)
+    def fetch(ids: tuple[int, ...]) -> tuple[int, ...]:
+        recorded = next(released, ())
+        if ids != recorded or any(type(i) is not int for i in recorded):
+            raise ValueError("Requested IDs differ from the purchase transcript.")
+        if any(i not in truth for i in ids):
+            raise ValueError(f"Missing source label for purchase {ids!r}.")
+        return tuple(truth[i] for i in ids)
 
-    return observe
+    return Ledger(budget, fetch)

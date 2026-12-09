@@ -1,4 +1,4 @@
-"""Ordered-path oracles for pooled signs and stratified mixtures."""
+"""Ordered-path oracles for pooled signs and stratified sign and rate tests."""
 
 from fractions import Fraction as F
 from functools import partial
@@ -23,13 +23,12 @@ def _prior(a: int, b: int) -> F:
 
 def _capitals(
     population: tuple[int, ...], observed: tuple[int, ...], binary: bool
-) -> tuple[F, F, F] | None:
+) -> tuple[F, F] | None:
     left = list(population)
-    sign_null = full_null = dirichlet = F(1)
-    for i, value in enumerate(observed):
+    sign_null = full_null = F(1)
+    for value in observed:
         if value not in left:
             return None
-        dirichlet *= F(1 + observed[:i].count(value), (2 if binary else 3) + i)
         matches = left.count(value)
         full_null *= F(matches, len(left))
         if value:
@@ -40,11 +39,11 @@ def _capitals(
     uniform = F(1, (a + b + 1) * comb(a + b, a))
     guarded = (3 * half + uniform) / 4
     indicator = 1 if binary else F(1, (len(observed) + 1) * comb(len(observed), a + b))
-    return half / sign_null, guarded * indicator / full_null, dirichlet / full_null
+    return half / sign_null, guarded * indicator / full_null
 
 
 @pytest.mark.parametrize("binary", [False, True])
-def test_infimal_capitals_and_mixture_at_attainable_thresholds(binary):
+def test_infimal_capitals_at_attainable_thresholds(binary):
     """Exhaust every compatible labeled urn and price-supported pooled margin."""
     for s, r in product(range(4), repeat=2):
         signs = (-1, 1) if binary else (-1, 0, 1)
@@ -62,7 +61,6 @@ def test_infimal_capitals_and_mixture_at_attainable_thresholds(binary):
                 combinations_with_replacement(signs, i),
                 combinations_with_replacement(values, j),
             ):
-                symmetric: list[F] = []
                 neutral: list[F] = []
                 rate: list[F] = []
                 pooled: list[F] = []
@@ -71,30 +69,19 @@ def test_infimal_capitals_and_mixture_at_attainable_thresholds(binary):
                     second = _capitals(v, y, False)
                     if first is None or second is None:
                         continue
-                    symmetric.append(first[2] * second[2])
                     neutral.append(first[0] * second[0])
                     rate.append(first[1] * second[1])
                     combined = _capitals(u + v, x + y, False)
                     assert combined is not None
                     pooled.append(combined[0])
                 expected = (
-                    (
-                        min(symmetric),
-                        min(neutral),
-                        min(pooled),
-                        min(rate),
-                        (min(neutral) + min(rate)) / 2,
-                    )
-                    if rate
-                    else (None,) * 5
+                    (min(neutral), min(pooled), min(rate)) if rate else (None,) * 3
                 )
                 for test, e in zip(
                     (
-                        partial(stratified_pass, method="joint"),
                         partial(stratified_pass, method="directional"),
                         pooled_pass,
                         partial(stratified_pass, method="rate"),
-                        partial(stratified_pass, method="robust"),
                     ),
                     expected,
                     strict=True,
@@ -119,7 +106,7 @@ def test_pooled_binary_support_uses_observed_exchange_discordance():
 
 
 def test_anytime_under_price_dependent_stopping():
-    """Enumerate optional crossings of all three kernels on opposing nulls."""
+    """Enumerate optional crossings of both kernels on opposing nulls."""
     for single_gain in (-1, 1):
         units = ((1, single_gain),) * 3 + ((2, -single_gain),) * 3
         orders = set(permutations(units))
@@ -128,7 +115,6 @@ def test_anytime_under_price_dependent_stopping():
                 for test in (
                     pooled_pass,
                     partial(stratified_pass, method="rate"),
-                    partial(stratified_pass, method="robust"),
                 ):
                     crosses = 0
                     for order in orders:

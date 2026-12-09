@@ -85,8 +85,12 @@ def permutation(size: int, rank: int) -> list[int]:
 
 def orders(s: int, r: int, rank: int) -> tuple[tuple[list[int], list[int]], int]:
     """Decode the two low-order permutations and the residual membership rank."""
+    if not is_natural(rank):
+        raise ValueError("Expected a nonnegative integer rank.")
     single, rank = _unrank(s, rank)
     paired, rank = _unrank(r, rank)
+    if rank >= comb(s + r, s):
+        raise ValueError(f"Rank exceeds the permutation space of {s + r} units.")
     return (single, paired), rank
 
 

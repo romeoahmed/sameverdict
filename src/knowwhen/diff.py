@@ -75,8 +75,8 @@ def exclusive_ids(
     if scores is None:
         return ids
     for i in ids:
-        if i not in scores or not isfinite(scores[i]):
-            raise ValueError(f"Missing or nonfinite difficulty for ID {i}.")
+        if i not in scores or isinstance(scores[i], bool) or not isfinite(scores[i]):
+            raise ValueError(f"Invalid difficulty for ID {i}.")
     return sorted(ids, key=lambda i: (scores[i], i))
 
 

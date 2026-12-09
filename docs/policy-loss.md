@@ -231,4 +231,4 @@ counts $(2,3,2)$ and $(3,3,1)$ yield $2/5$ and $17/20$. With eight labels
 the pooled power is $4/5$, versus $3/5$ and $1$ at $(2,4,2)$ and $(3,4,1)$.
 Run `uv run python -m experiments.matching` to enumerate all comparisons.
 
-The earlier bounded-loss prototype and its controls are archived at `a69cfa2`.
+For paired endpoint and sequential certificates, see the [equal-coverage theory](theory.md).

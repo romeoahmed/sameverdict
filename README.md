@@ -59,7 +59,7 @@ evaluator and auditor need separate processes.
 
 ## Study records
 
-- **v0.3, any coverage.** [Loss, matching, proofs and synthetic evidence](docs/policy-loss.md). The [registered protocol](docs/protocol-v0.3.md) and [prospective results](docs/prospective.md) cover income across four states and sensor drift across five periods.
-- **v0.2.0, equal coverage.** [Frozen protocol](docs/protocol.md), [proofs](docs/theory.md) and [study results and reproduction commands](docs/studies.md). The results identify comparisons added after the Covertype outcomes were revealed.
-- **Earlier studies.** [Ranking, repair and retraining at the `v1-studies` tag](docs/v1-archive.md).
-- **Development.** [Engineering rules and verification commands](AGENTS.md).
+- **v0.3.0**. Start with the [prospective results and reproduction commands](docs/prospective.md). The [registered protocol](docs/protocol-v0.3.md) covers income across US states and sensor drift across periods. For the mathematical guarantees, see [individual losses and matching](docs/policy-loss.md) and [paired audits](docs/theory.md).
+- **v0.2.0**. [Equal-coverage archive](docs/v0.2-archive.md), including controlled populations and the Covertype holdouts.
+- **v1-studies**. [Ranking, repair and retraining archive](docs/v1-archive.md).
+- [Engineering rules and verification commands](AGENTS.md).

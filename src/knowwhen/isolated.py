@@ -11,7 +11,6 @@ from knowwhen.audit import Result, run
 from knowwhen.chow import ChowDiff, ChowResult, run_chow
 from knowwhen.diff import Diff
 from knowwhen.ledger import Ledger
-from knowwhen.prefix import Order, PrefixResult, inspect_prefix
 from knowwhen.validation import DEFAULT_ALPHA
 
 
@@ -25,17 +24,11 @@ def _worker(channel: Connection, diff: Diff | ChowDiff) -> None:
 
     with channel:
         while command := channel.recv():
-            method, budget, design = command
+            budget, design = command
             try:
                 ledger = Ledger(budget, fetch)
                 if isinstance(diff, ChowDiff):
-                    if method == "prefix":
-                        raise ValueError(
-                            "Prefix purchases require an equal-coverage design."
-                        )
                     result = run_chow(diff, ledger, **design)
-                elif method == "prefix":
-                    result = inspect_prefix(diff, ledger, **design)
                 else:
                     result = run(diff, ledger, **design)
             except ValueError as error:
@@ -81,10 +74,10 @@ class AuditWorker[D: (Diff, ChowDiff)]:
             self._process.join()
 
     def _trial[R](
-        self, command: str, budget: int, design: dict[str, object], result_type: type[R]
+        self, budget: int, design: dict[str, object], result_type: type[R]
     ) -> R:
         authority = Ledger(budget, lambda ids: tuple(self._truth[i] for i in ids))
-        self._channel.send((command, budget, design))
+        self._channel.send((budget, design))
         while True:
             kind, payload = self._channel.recv()
             if kind == "result" and isinstance(payload, result_type):
@@ -135,13 +128,5 @@ class AuditWorker[D: (Diff, ChowDiff)]:
         if isinstance(self._diff, ChowDiff):
             if allocation is not None:
                 raise ValueError("Chow audits require uniform sampling.")
-            return self._trial("whole", budget, design, ChowResult)
-        return self._trial("whole", budget, design | {"allocation": allocation}, Result)
-
-    def prefix(
-        self: AuditWorker[Diff], budget: int, order: Order, *, best: bool = False
-    ) -> PrefixResult:
-        """Purchase a frozen prefix in a fresh standalone trial."""
-        return self._trial(
-            "prefix", budget, {"order": order, "best": best}, PrefixResult
-        )
+            return self._trial(budget, design, ChowResult)
+        return self._trial(budget, design | {"allocation": allocation}, Result)

@@ -31,10 +31,7 @@ def _adaptive_path(single, paired, budget, passed, alpha):
 
 @pytest.mark.parametrize(
     "passed",
-    [
-        partial(stratified_pass, method=method)
-        for method in ("joint", "directional", "rate", "robust")
-    ],
+    [partial(stratified_pass, method=method) for method in ("directional", "rate")],
 )
 def test_anytime_size_for_all_small_nulls_under_adaptive_cost_allocation(passed):
     """Enumerate every permutation with its design probability."""
@@ -80,17 +77,7 @@ def test_budget_stopped_hypergeometric_randomization_inflates_size():
 def test_binary_domain_excludes_zero_gains():
     """Two different binary predictions cannot both be wrong."""
     with pytest.raises(ValueError, match="Binary"):
-        stratified_pass(1, 0, [0], [], F(1, 10), method="joint", binary=True)
-
-
-def test_predeclared_binary_domain_tightens_evidence_on_the_same_path():
-    """Two-class predictive gain and the smaller null both favor the binary test."""
-    # Six observed positive singleton disagreements in a larger mixed population.
-    single, pairs = (1,) * 6, (1,)
-    # The ternary ordered predictor gives 143/14 and the binary one 286/7.
-    level = F(7, 286)
-    assert stratified_pass(14, 2, single, pairs, level, method="joint", binary=True)
-    assert not stratified_pass(14, 2, single, pairs, level, method="joint")
+        stratified_pass(1, 0, [0], [], F(1, 10), method="directional", binary=True)
 
 
 @pytest.mark.parametrize("alpha", [F(0), F(1), F(-1), 0.05])

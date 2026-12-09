@@ -45,15 +45,14 @@ def _power(counts, horizon, certificate):
 def test_exact_power_and_expected_cost():
     """Weight every reachable sign history by its remaining urn probabilities."""
     for counts, cap, expected in (
-        ((8, 8, 0), 8, (F(1, 1430), F(41, 2574), F(1, 198))),
-        ((10, 6, 0), 8, (F(3, 286), F(53, 572), F(17, 286))),
-        ((6, 1, 9), 10, (F(1277, 11440), F(3, 22), F(213, 572))),
+        ((8, 8, 0), 8, (F(41, 2574), F(1, 198))),
+        ((10, 6, 0), 8, (F(53, 572), F(17, 286))),
+        ((6, 1, 9), 10, (F(3, 22), F(213, 572))),
     ):
         assert (
             tuple(
                 _power(counts, cap, test)[0]
                 for test in (
-                    partial(stratified_pass, method="joint"),
                     partial(stratified_pass, method="directional"),
                     None,
                 )
@@ -63,11 +62,10 @@ def test_exact_power_and_expected_cost():
     assert tuple(
         _power((16, 0, 0), 8, test)[1]
         for test in (
-            partial(stratified_pass, method="joint"),
             partial(stratified_pass, method="directional"),
             None,
         )
-    ) == (7, 5, 8)
+    ) == (5, 8)
 
 
 def test_early_only_paths_make_up_the_moderate_power_gap():
@@ -114,38 +112,4 @@ def test_frontier_with_required_early_decisions():
         F(7353, 32032),
         F(5757, 32032),
         None,
-    ]
-
-
-def test_direction_and_zero_bets_separately():
-    """Independently factor the old numerator and change one predictive law."""
-
-    def variant(keep_zero_model):
-        def passed(_s, n, _singles, pairs, alpha):
-            a, b, z = pairs.count(1), pairs.count(-1), pairs.count(0)
-            h = a + b
-            m = h + z
-            if keep_zero_model:
-                # Positive half for the sign, original beta(2,1) for discordance.
-                q = F(sum(comb(h + 1, j) for j in range(a + 1)), 2**h * comb(m + 2, 2))
-            else:
-                # Original uniform sign prior with a neutral bet on discordance.
-                q = F(1, h + 1)
-            for t in range(h, n - z + 1):
-                for k in range(a, min(t // 2, t - b) + 1):
-                    ways = comb(k, a) * comb(t - k, b)
-                    likelihood = (
-                        F(ways * comb(n - t, z), comb(n, m))
-                        if keep_zero_model
-                        else F(ways, comb(t, h))
-                    )
-                    if likelihood > alpha * q:
-                        return False
-            return True
-
-        return passed
-
-    assert [_power((10, 6, 0), 8, variant(keep))[0] for keep in (True, False)] == [
-        F(15, 572),
-        F(3, 44),
     ]

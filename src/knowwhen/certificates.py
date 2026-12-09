@@ -7,41 +7,20 @@ from fractions import Fraction
 from functools import cache, lru_cache
 from itertools import accumulate
 from math import comb
-from typing import Literal
 
 from knowwhen.validation import validate_level
 
 
 class Method(StrEnum):
-    """Whole-policy methods: four primary designs followed by study comparisons."""
+    """Equal-coverage stopping rules and acquisition designs."""
 
     TERMINAL = "terminal"
     POOLED_SIGN = "pooled-sign"
     DIRECTIONAL = "directional"
     FIXED = "fixed"
 
-    SCHEDULED = "scheduled"
-    DOUBLING = "doubling"
     POOLED = "pooled"
-    JOINT = "joint"
     RATE = "rate"
-    ROBUST = "robust"
-
-
-type _Predictor = Literal["neutral", "symmetric", "guarded"]
-
-
-_COMPONENTS: dict[str, tuple[_Predictor, ...]] = {
-    Method.JOINT: ("symmetric",),
-    Method.DIRECTIONAL: ("neutral",),
-    Method.RATE: ("guarded",),
-    Method.ROBUST: ("neutral", "guarded"),
-}
-
-
-def is_stratified(method: str) -> bool:
-    """Whether the certificate accepts a predictable choice of stratum."""
-    return method in _COMPONENTS
 
 
 @lru_cache(maxsize=512)
@@ -88,14 +67,9 @@ class _Sample:
             size, positive, negative, zeros, size if binary else positive + negative
         )
 
-    def predictive(self, predictor: _Predictor, binary: bool) -> Fraction:
-        if predictor == "symmetric":
-            categories = 2 if binary else 3
-            return Fraction(
-                1, comb(self.signs + self.zeros + categories - 1, categories - 1)
-            )
+    def predictive(self, rate: bool, binary: bool) -> Fraction:
         one_sided = _predictive(self.positive, self.negative)
-        if predictor == "neutral":
+        if not rate:
             return one_sided
         guarded = (3 * one_sided + Fraction(1, self.signs + 1)) / 4
         return guarded if binary else guarded / (self.signs + self.zeros + 1)
@@ -232,26 +206,19 @@ def stratified_pass(
 ) -> bool:
     """Test joint nonpositive gain on two within-stratum uniform streams."""
     validate_level(alpha)
-    if not is_stratified(method):
+    if method not in (Method.DIRECTIONAL, Method.RATE):
         raise ValueError(f"unknown stratified method {method!r}")
-    components = _COMPONENTS[method]
+    rate = method == Method.RATE
     first = _Sample.observe(s, single, binary)
     second = _Sample.observe(r, paired, False)
     if first.min_gain + second.min_gain > 0:
         return True
-    predictors = [
-        first.predictive(predictor, binary) * second.predictive(predictor, False)
-        for predictor in components
-    ]
-    for quick in (True, False):
-        # A feasible urn in each component bounds its infimal capital from above.
-        capital = sum(
-            predicted / _joint_max(first, second, predictor != "neutral", quick)
-            for predictor, predicted in zip(components, predictors, strict=True)
-        )
-        if alpha * capital < len(components):
-            return False
-    return True
+    cutoff = alpha * first.predictive(rate, binary) * second.predictive(rate, False)
+    # A feasible null witness can rule out approval before the exact search.
+    return (
+        _joint_max(first, second, rate, quick=True) <= cutoff
+        and _joint_max(first, second, rate, quick=False) <= cutoff
+    )
 
 
 def pooled_pass(
@@ -274,7 +241,7 @@ def pooled_pass(
         first.zeros + second.zeros,
         first.min_nonzero + second.min_nonzero,
     )
-    cutoff = alpha * pooled.predictive("neutral", False)
+    cutoff = alpha * _predictive(pooled.positive, pooled.negative)
     return (
         pooled.envelope(0, False, witness=True) <= cutoff
         and pooled.envelope(0, False) <= cutoff

@@ -2,17 +2,15 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
-from itertools import permutations, product
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
 from knowwhen.audit import run
-from knowwhen.diff import Diff, Unit, freeze
+from knowwhen.diff import freeze
 from knowwhen.isolated import AuditWorker
 from knowwhen.ledger import Ledger
-from knowwhen.prefix import inspect_prefix
 
 
 @given(
@@ -114,44 +112,10 @@ def test_oracle_is_queried_only_for_a_whole_affordable_unit():
         result = worker.run(1, seed=1, alpha=Fraction(1, 20))
         assert calls == [0]
         assert result.cost == 1
-        with pytest.raises(ValueError, match="unaffordable"):
-            worker.prefix(1, (("P", 0),))
-        assert calls == [0]
-        # A new trial purchases the same ID again from the parent.
         truth[0] = 0
-        prefix = worker.prefix(1, (("S", 0),))
+        repeat = worker.run(1, seed=1)
         assert calls == [0, 0]
-        assert prefix.length == 0
-
-
-def test_prefix_selection_deploys_only_completed_balanced_changes():
-    """Verify hybrid selection against every computed prefix total including zero."""
-    units = tuple(Unit(i, i, 0, 1) for i in range(3))
-    diff = Diff(units, ())
-    for truth, indices in product(product(range(3), repeat=3), permutations(range(3))):
-        order = tuple(("S", i) for i in indices)
-
-        def ledger(b, truth=truth):
-            return Ledger(b, lambda ids: tuple(truth[i] for i in ids))
-
-        scores = [0]
-        for i in indices:
-            scores.append(scores[-1] + (truth[i] != 0) - (truth[i] != 1))
-        best = inspect_prefix(diff, ledger(2), order, best=True)
-        assert (best.length, best.gain) == (
-            scores[:3].index(max(scores[:3])),
-            max(scores[:3]),
-        )
-        assert best.selected_after_observation
-        assert len(best.events) == 2
-        fixed = inspect_prefix(diff, ledger(3), order)
-        assert (fixed.length, fixed.gain) == (
-            3 if scores[3] > 0 else 0,
-            max(0, scores[3]),
-        )
-        assert not fixed.selected_after_observation
-    with pytest.raises(ValueError, match="unaffordable"):
-        inspect_prefix(diff, Ledger(0, lambda _: ()), (("S", 0),))
+        assert repeat.events[0].labels == (0,)
 
 
 def test_freeze_rejects_invalid_contracts_and_owns_its_input():
@@ -159,6 +123,8 @@ def test_freeze_rejects_invalid_contracts_and_owns_its_input():
     for old, new in [({}, {}), ({0: 0}, {}), ({0: 2}, {0: 2})]:
         with pytest.raises(ValueError):
             freeze(old, new, binary=True)
+    with pytest.raises(ValueError, match="difficulty"):
+        freeze({0: 0}, {1: 0}, match_by=({0: True}, {1: 0.1}))
     old = {4: 0}
     diff = freeze(old, {4: 1})
     old[4] = 1
@@ -166,7 +132,7 @@ def test_freeze_rejects_invalid_contracts_and_owns_its_input():
 
 
 @pytest.mark.parametrize(("y", "approved"), [(1, True), (0, False)])
-def test_scheduled_census_can_settle_the_sign_before_the_first_pair(y, approved):
+def test_terminal_census_can_settle_the_sign_before_the_first_pair(y, approved):
     """A known sign bound does not consume an error allowance or another label."""
     from knowwhen.replay import verify
 
@@ -178,7 +144,7 @@ def test_scheduled_census_can_settle_the_sign_before_the_first_pair(y, approved)
         Ledger(2, lambda ids: tuple(truth[i] for i in ids)),
         seed=0,
         alpha=alpha,
-        method="scheduled",
+        method="terminal",
     )
     assert (result.reason, result.approved, result.cost) == ("determined", approved, 2)
-    verify(diff, result, budget=2, truth=truth, seed=0, alpha=alpha, method="scheduled")
+    verify(diff, result, budget=2, truth=truth, seed=0, alpha=alpha, method="terminal")

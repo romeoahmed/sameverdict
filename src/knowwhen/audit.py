@@ -3,21 +3,19 @@
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
 from fractions import Fraction
-from math import factorial
 from typing import Literal, assert_never
 
 from knowwhen.allocation import COSTS, Allocation, select
 from knowwhen.certificates import (
     Method,
-    is_stratified,
     pooled_pass,
     stratified_pass,
 )
 from knowwhen.diff import Diff
-from knowwhen.ledger import Event, Ledger, Observe, purchase_stream
+from knowwhen.ledger import STRATA, Event, Ledger
 from knowwhen.sampling import memberships, orders
 from knowwhen.tails import fixed_pass, shifted_pvalue
-from knowwhen.validation import DEFAULT_ALPHA, is_natural, validate_level
+from knowwhen.validation import DEFAULT_ALPHA, validate_level
 
 type Reason = Literal["census", "certified", "determined", "budget"]
 type Decision = tuple[bool, Reason]
@@ -39,39 +37,40 @@ class Result:
 
 @dataclass(slots=True)
 class _Draws:
-    sizes: tuple[int, int]
+    diff: Diff
+    ledger: Ledger
     order: tuple[list[int], list[int]]
     pooled_order: Iterator[int]
-    remaining: int
-    observe: Observe
+    events: list[Event] = field(default_factory=list)
     gains: tuple[list[int], list[int]] = field(default_factory=lambda: ([], []))
 
-    def take(self, h: int) -> None:
-        history = self.gains[h]
-        index = self.order[h][len(history)]
-        history.append(self.observe(h, index))
-        self.remaining -= COSTS[h]
+    def take(self, h: int, index: int) -> None:
+        unit = (self.diff.singles, self.diff.pairs)[h][index]
+        labels = self.ledger.buy(unit.ids)
+        if self.diff.binary and any(label > 1 for label in labels):
+            raise ValueError(f"purchased labels {labels!r} contradict binary=True")
+        self.events.append(Event(STRATA[h], index, labels))
+        self.gains[h].append(unit.gain(labels))
+
+    def draw(self, h: int) -> None:
+        self.take(h, self.order[h][len(self.gains[h])])
 
     def next_stratum(self, allocation: Allocation) -> int | None:
         if allocation is Allocation.POOLED:
-            return next(self.pooled_order) if self.remaining >= max(COSTS) else None
+            return (
+                next(self.pooled_order) if self.ledger.remaining >= max(COSTS) else None
+            )
         available = [
             h
             for h, price in enumerate(COSTS)
-            if price <= self.remaining and len(self.gains[h]) < self.sizes[h]
+            if price <= self.ledger.remaining
+            and len(self.gains[h]) < len(self.order[h])
         ]
         return (
-            select(allocation, self.sizes, self.gains, available) if available else None
+            select(allocation, tuple(map(len, self.order)), self.gains, available)
+            if available
+            else None
         )
-
-
-def _looks(limit: int, first: int, method: Method) -> tuple[int, ...]:
-    if method in (Method.TERMINAL, Method.POOLED):
-        return (limit,) if limit else ()
-    looks = tuple(first << i for i in range(limit.bit_length()) if first << i <= limit)
-    if method is Method.DOUBLING or not limit or limit in looks:
-        return looks
-    return (*looks, limit)
 
 
 def _tail(gains: Sequence[int], size: int, offset: int = 0) -> Fraction:
@@ -84,86 +83,23 @@ def _tail(gains: Sequence[int], size: int, offset: int = 0) -> Fraction:
     )
 
 
-def _checkpoints(draws: _Draws, method: Method, alpha: Fraction) -> Decision:
-    s, r = draws.sizes
+def _terminal(draws: _Draws, method: Method, alpha: Fraction) -> Decision:
+    s, r = map(len, draws.order)
     single, paired = draws.gains
-    budget = draws.remaining
-    if method is Method.POOLED or s > budget:
-        # Test whether another whole unit is affordable before reading its stratum.
-        looks = _looks(
-            budget, 16, Method.POOLED if method is Method.SCHEDULED else method
-        )
-        for limit in looks:
-            while budget - draws.remaining + max(COSTS) <= limit:
-                draws.take(next(draws.pooled_order))
-            if _tail(single + paired, s + r) <= alpha / len(looks):
-                return True, "certified"
+    if method is Method.POOLED or s > draws.ledger.remaining:
+        while draws.ledger.remaining >= max(COSTS):
+            draws.draw(next(draws.pooled_order))
+        approved = _tail(single + paired, s + r) <= alpha
     else:
         for _ in range(s):
-            draws.take(0)
+            draws.draw(0)
         gain = sum(single)
         if gain > r or gain <= -r:
             return gain > r, "determined"
-        looks = _looks(min(r, draws.remaining // COSTS[1]), 8, method)
-        for look in looks:
-            while len(paired) < look:
-                draws.take(1)
-            if _tail(paired, r, -gain) <= alpha / len(looks):
-                return True, "certified"
-    return False, "budget"
-
-
-def decide(
-    *,
-    diff: Diff,
-    budget: int,
-    seed: int,
-    alpha: Fraction,
-    method: str,
-    allocation: str | None,
-    observe: Observe,
-) -> Decision:
-    """Execute the acquisition and stopping design on a purchased-gain stream."""
-    sizes = (len(diff.singles), len(diff.pairs))
-    if not is_natural(seed) or seed >= factorial(sum(sizes)):
-        value = hex(seed) if type(seed) is int else repr(seed)
-        raise ValueError(f"invalid seed {value} for {sum(sizes)} units")
-    validate_level(alpha)
-    selected = Method(method)
-    design = None if allocation is None else Allocation(allocation)
-    if design is not None and not is_stratified(selected):
-        raise ValueError(
-            f"{method!r} fixes its sampling design, got allocation={allocation!r}"
-        )
-    if diff.census_cost <= budget:
-        gain = sum(observe(h, i) for h, size in enumerate(sizes) for i in range(size))
-        return gain > 0, "census"
-
-    order, residual = orders(*sizes, seed)
-    draws = _Draws(sizes, order, memberships(*sizes, residual), budget, observe)
-    match selected:
-        case Method.FIXED:
-            while (h := draws.next_stratum(Allocation.PROPORTIONAL)) is not None:
-                draws.take(h)
-            approved = fixed_pass(*sizes, *draws.gains, alpha)
-            return approved, "certified" if approved else "budget"
-        case Method.POOLED_SIGN:
-            while (h := draws.next_stratum(Allocation.POOLED)) is not None:
-                draws.take(h)
-                if pooled_pass(*sizes, *draws.gains, alpha, binary=diff.binary):
-                    return True, "certified"
-        case Method.JOINT | Method.DIRECTIONAL | Method.RATE | Method.ROBUST:
-            while (h := draws.next_stratum(design or Allocation.VARIANCE)) is not None:
-                draws.take(h)
-                if stratified_pass(
-                    *sizes, *draws.gains, alpha, method=selected, binary=diff.binary
-                ):
-                    return True, "certified"
-        case Method.TERMINAL | Method.SCHEDULED | Method.DOUBLING | Method.POOLED:
-            return _checkpoints(draws, selected, alpha)
-        case _:
-            assert_never(selected)
-    return False, "budget"
+        while draws.ledger.remaining >= COSTS[1]:
+            draws.draw(1)
+        approved = _tail(paired, r, -gain) <= alpha
+    return approved, "certified" if approved else "budget"
 
 
 def run(
@@ -175,20 +111,46 @@ def run(
     method: str = Method.TERMINAL,
     allocation: str | None = None,
 ) -> Result:
-    """Buy whole units until the frozen decision rule stops or exhausts its budget.
+    """Buy whole units until the frozen rule stops. An affordable census comes first."""
+    validate_level(alpha)
+    selected = Method(method)
+    design = Allocation(allocation) if allocation is not None else Allocation.VARIANCE
+    if allocation is not None and selected not in (Method.DIRECTIONAL, Method.RATE):
+        raise ValueError(
+            f"{method!r} fixes its sampling design, got allocation={allocation!r}"
+        )
+    sizes = len(diff.singles), len(diff.pairs)
+    order, residual = orders(*sizes, seed)
+    draws = _Draws(diff, ledger, order, memberships(*sizes, residual))
+    if ledger.remaining >= diff.census_cost:
+        for h, size in enumerate(sizes):
+            for index in range(size):
+                draws.take(h, index)
+        return Result(tuple(draws.events), sum(map(sum, draws.gains)) > 0, "census")
 
-    Stratified sequential methods default to variance allocation. All other
-    methods determine their own sampling order. A census takes precedence when
-    affordable, including the empty difference.
-    """
-    events: list[Event] = []
-    decision = decide(
-        diff=diff,
-        budget=ledger.remaining,
-        seed=seed,
-        alpha=alpha,
-        method=method,
-        allocation=allocation,
-        observe=purchase_stream(diff, ledger, events),
-    )
-    return Result(tuple(events), *decision)
+    decision: Decision
+    match selected:
+        case Method.TERMINAL | Method.POOLED:
+            decision = _terminal(draws, selected, alpha)
+        case Method.FIXED:
+            while (h := draws.next_stratum(Allocation.PROPORTIONAL)) is not None:
+                draws.draw(h)
+            approved = fixed_pass(*sizes, *draws.gains, alpha)
+            decision = approved, "certified" if approved else "budget"
+        case Method.POOLED_SIGN:
+            while (h := draws.next_stratum(Allocation.POOLED)) is not None:
+                draws.draw(h)
+                if pooled_pass(*sizes, *draws.gains, alpha, binary=diff.binary):
+                    return Result(tuple(draws.events), True, "certified")
+            decision = False, "budget"
+        case Method.DIRECTIONAL | Method.RATE:
+            while (h := draws.next_stratum(design)) is not None:
+                draws.draw(h)
+                if stratified_pass(
+                    *sizes, *draws.gains, alpha, method=selected, binary=diff.binary
+                ):
+                    return Result(tuple(draws.events), True, "certified")
+            decision = False, "budget"
+        case _:
+            assert_never(selected)
+    return Result(tuple(draws.events), *decision)

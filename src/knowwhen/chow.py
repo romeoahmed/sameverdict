@@ -13,7 +13,7 @@ from knowwhen.audit import Reason
 from knowwhen.bounded import BoundedAudit
 from knowwhen.diff import validate_policy
 from knowwhen.endpoint import bounded_pvalue
-from knowwhen.ledger import Ledger
+from knowwhen.ledger import Ledger, replay_ledger
 from knowwhen.sampling import permutation
 from knowwhen.validation import (
     DEFAULT_ALPHA,
@@ -265,15 +265,8 @@ def verify_chow(
     method: str = ChowMethod.TERMINAL,
 ) -> None:
     """Replay the frozen draw and first crossing against evaluator-owned labels."""
-
-    def source(ids: tuple[int, ...]) -> tuple[int, ...]:
-        if any(i not in truth for i in ids):
-            raise ValueError("Missing source label for a requested row.")
-        return tuple(truth[i] for i in ids)
-
-    expected = run_chow(
-        diff, Ledger(budget, source), seed=seed, alpha=alpha, method=method
-    )
+    ledger = replay_ledger(budget, truth, ((i,) for i, _ in result.purchases))
+    expected = run_chow(diff, ledger, seed=seed, alpha=alpha, method=method)
     if not exactly_equal(result, expected):
         raise ValueError(
             "Chow transcript differs from its frozen design or source labels."
