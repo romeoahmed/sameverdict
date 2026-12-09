@@ -213,8 +213,8 @@ fixed allocator also rescued some approvals. Rate-aware jointly changes
 discordance-rate prediction and the sign tail, so the table does not
 attribute every change to one of those two components. Both `pooled-sign`
 and the rate-aware test, including its 3/4 one-sided prior weight, were
-constructed after seeing these outcomes. A prospective study on new data
-is needed to assess how much of the observed advantage generalizes.
+constructed after seeing these outcomes. The [prospective ACS and sensor study](prospective.md) evaluates the same
+contrast on new, independently sealed batches.
 
 **What the zeros changed on the same path.** In Cache la Poudre batch 1,
 MLP to HG, budget 128, the first frozen variance rank ended with counts
