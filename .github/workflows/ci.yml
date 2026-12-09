@@ -24,10 +24,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@v10.4.0
-        with:
-          activate-environment: true
-      - run: uv sync --locked
-      - run: ruff check .
-      - run: ruff format --check .
-      - run: ty check
-      - run: pytest
+      - run: uv sync --locked --group experiments
+      - run: uv run --locked --group experiments ruff check .
+      - run: uv run --locked --group experiments ruff format --check .
+      - run: uv run --locked --group experiments ty check
+      - run: uv run --locked --group experiments pytest
+      - run: uv build
+      - name: Check the installed wheel outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          uv venv --python 3.15 wheel-env
+          set -- "$GITHUB_WORKSPACE"/dist/*.whl
+          test "$#" -eq 1
+          uv pip install --offline --no-index --python wheel-env/bin/python "$1"
+          wheel-env/bin/python -I "$GITHUB_WORKSPACE/tests/wheel_smoke.py" "$1"
