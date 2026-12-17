@@ -23,6 +23,11 @@ lake build SameVerdict.Frontier SameVerdict.Placement
 Use `lake build` for the whole library. [Lean 4.37.1](lean-toolchain)
 builds the [locked dependencies](lake-manifest.json), including
 [Mathlib source v4.37.0](https://github.com/leanprover-community/mathlib4/tree/v4.37.0).
+Mathlib's [binary cache](https://github.com/leanprover-community/mathlib4/blob/v4.37.0/Cache/Requests.lean#L984-L1003)
+requires an exact toolchain match. CI compiles the imported dependencies
+on a cold run and caches `.lake/packages` by platform, toolchain and
+manifest. A failed project proof can still leave a usable dependency cache.
+Each run builds SameVerdict from source.
 
 In [Linux CI](../.github/workflows/lean.yml), `lean-action` builds and
 lints the library. CI checks imports with `lake shake --keep-public --keep-prefix`

@@ -149,7 +149,7 @@ theorem uniform_sample (x : Panel N) (fit : m ≤ N) (O : Order Vote m) (f : Pan
     ((O.perm (y.sample fit)).append_right (y.val.drop m)).trans
       (List.Perm.of_eq (List.take_append_drop _ _))
   simpa only [(sample_eq O fit _).1] using
-    x.orbit_closed.transport _ inj perm (fun y => f (y.sample fit))
+    x.orbit_closed.transport _ inj perm (fun y => f (sample y fit))
 
 /-- Average over assignments *after* fixing the ID permutation. A competitor
 may depend on that permutation, but its worst placement is at least as costly

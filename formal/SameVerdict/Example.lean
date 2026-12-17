@@ -34,7 +34,8 @@ theorem deadline (r e : ℕ) :
     (∃ q, (rule.audit (Schedule.unit 64) 64 e).Legal q ∧ ∀ x, rule.stop x ≤ q r x) ↔
       39 ≤ r * (e + 1) := by
   have least : (rule.decision 64).Minimum 26 := minimum ▸ rule.isMinimum 64
-  exact (rule.decision 64).unit_deadline_iff least (by decide) e r
+  simpa only [Cutoff.audit, Cutoff.decision] using
+    (rule.decision 64).unit_deadline_iff least (by decide) e r
 
 theorem three_rounds (e : ℕ) :
     (∃ q, (rule.audit (Schedule.unit 64) 64 e).Legal q ∧ ∀ x, rule.stop x ≤ q 3 x) ↔
