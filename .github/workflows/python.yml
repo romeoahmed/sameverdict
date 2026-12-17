@@ -1,0 +1,46 @@
+name: Python
+
+on:
+  push: &changes
+    branches: [main]
+    paths:
+      - src/**
+      - tests/**
+      - benchmarks/**
+      - pyproject.toml
+      - uv.lock
+      - .python-version
+      - README.md
+      - .github/workflows/python.yml
+  pull_request: *changes
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked ty check
+      - run: uv run --locked pytest
+      - run: uv run --locked python -W error -m benchmarks
+      - run: uv build
+      - name: Check the installed wheel outside the checkout
+        working-directory: ${{ runner.temp }}
+        run: |
+          uv venv --python 3.15 wheel-env
+          set -- "$GITHUB_WORKSPACE"/dist/*.whl
+          test "$#" -eq 1
+          uv pip install --offline --no-index --python wheel-env/bin/python "$1"
+          wheel-env/bin/python -I -W error "$GITHUB_WORKSPACE/tests/wheel_smoke.py" "$1"

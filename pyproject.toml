@@ -1,42 +1,19 @@
 [project]
-name = "knowwhen"
-version = "0.3.0"
-description = "Certified finite-batch policy updates under label budgets"
+name = "sameverdict"
+version = "0.4.0.dev0"
+description = "Batch paid observations while preserving the full-panel verdict"
 readme = "README.md"
 authors = [{ name = "Romeo Ahmed", email = "ahmedorqwn@gmail.com" }]
 requires-python = ">=3.15"
 
 [build-system]
-requires = ["uv_build>=0.13.10,<0.14"]
+requires = ["uv_build>=0.13.17,<0.14"]
 build-backend = "uv_build"
 
 [dependency-groups]
-dev = [
-    "hypothesis>=6.170",
-    "pytest>=9.2",
-    "ruff>=0.17",
-    "ty>=1.3",
-]
-experiments = [
-    "numpy>=2.5",
-    "scikit-learn>=1.9",
-]
-
-[tool.ruff.lint]
-extend-select = [
-    "B", "C4", "D", "E501", "FURB", "I", "PERF", "PIE", "PLR1714", "PT006", "PT018",
-    "PTH", "RET", "RUF", "SIM", "SLF", "UP",
-]
-
-[tool.ruff.lint.pydocstyle]
-convention = "numpy"
-
-[[tool.ty.overrides]]
-include = ["experiments/**/*.py"]
-analysis.allowed-unresolved-imports = ["numpy", "sklearn.*"]
+dev = ["pytest>=9", "ruff", "ty"]
 
 [tool.pytest]
 strict = true
 addopts = ["--import-mode=importlib"]
-testpaths = ["tests", "experiments"]
 filterwarnings = ["error"]

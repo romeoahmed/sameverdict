@@ -1,294 +1,474 @@
-# Equal-coverage audits on one finite batch
+# The price of a feedback round
 
-## What a label buys
+[Overview](../README.md) · [Lean proofs](../formal/README.md) · [Sign test](sign-test.md) · [Exact benchmark](protocol.md)
 
-Two frozen policies each accept $q>0$ IDs. Write $e_j$ for the number of
-wrong predictions made by policy $j$ divided by $q$. This accepted error
-rate uses a different denominator from full-batch reject-option risk.
-[Full-batch loss](policy-loss.md)
+A reviewer reads votes in a public order and stops as soon as the result
+is certain. Suppose a second reviewer may choose any voter, but must
+return the same result and never spend more on any assignment of votes.
+With equal prices, **both reviewers must buy exactly the same set of
+votes on every assignment**. The second reviewer can still save hundreds
+of waits by ordering some of those votes together.
 
-Identical accepted predictions cancel. Let $S$ contain shared accepted IDs
-whose predictions differ. Freeze a bijection from outgoing to incoming IDs
-and let $P$ contain those exchange pairs. For either unit, write $Z$ for
-old error minus new error. With $s=|S|$ and $r=|P|$,
+Three questions lead to this result and its extension to a positive
+spending allowance.
 
-$$q(e_0-e_1)=\sum_S Z+\sum_P Z=D_S+D_P.$$
+1. [How far can the next order go?](#the-last-safe-endpoint)
+2. [What does a deadline cost?](#the-price-of-a-deadline)
+3. [Which IDs can a buyer safely request?](#what-if-buyers-can-choose-any-ids)
 
-This holds for every labeling and matching. A **discordant** unit has
-$Z\ne0$. A shared prediction disagreement can yield zero if both predictions
-are wrong, while a binary singleton always has nonzero gain. At one label
-per singleton and two per pair, a census costs $s+2r$ and settles ties.
+## The last safe endpoint
 
-Freeze the maps, class domain, matching, budget, allocation rule and test.
-A uniform rank below $(s+r)!$ encodes two independent within-stratum
-permutations and one of $\binom{s+r}{s}$ uniform interleavings. Together they
-give a uniform permutation of the pooled units. Adaptive allocation uses
-only known stratum prices and the purchased history.
-
-## Which information to use
-
-In a uniform pooled draw, stop when fewer than two labels remain, before
-learning the next unit's price. The next unit is uniform on those remaining
-even if price perfectly predicts gain. An anytime test can use this stopping
-rule. Choosing the next stratum changes the sampling law. A stratified test
-must then allow gains in one stratum to offset losses in the other.
-
-| Method | Evidence | Tradeoff |
-| --- | --- | --- |
-| One endpoint (`terminal`, `pooled`) | Exact conditional tail at one budget | No statistical approval before the endpoint |
-| Pooled signs (`pooled-sign`) | Signs of nonzero gains in one uniform draw | Requires pooled sampling |
-| Stratified signs (`directional`) | Sign evidence within each stratum | A null can explain away gains by assigning losses to unseen units in the other stratum |
-| Stratified counts (`rate`) | Signs and frequency of nonzero gains | Learning the frequency also costs statistical power |
-
-**A discrete endpoint can leave level unused.** At level $1/20$, after 8
-of 16 exchanges with no observed zeros, the ordinary upper tail is $283/4290$
-at six positives and $1/198$ at seven. The endpoint requires at least seven.
-The one-sided sign process crosses if the first five are positive or at least
-seven of the eight are positive. It keeps every endpoint success. With ten
-positives in the population, histories that start with five positives and end
-with only five or six contribute another $1/143+15/572=19/572$ probability.
-At the balanced null, those extra histories also spend $14/1287$ probability.
-Equal nominal level therefore permits different power on this alternative.
-
-With ten positives and six negatives, the directional test approves with
-probability $53/572$, compared with $17/286$ at the endpoint. With six
-positives, one negative and nine zeros, ten draws give probabilities $3/22$
-and $213/572$. Sparsity can reverse the ordering.
-[Exact power and frontier](../tests/test_power.py)
-
-**Why stratification can reverse the result.** In one urn with $T>0$
-discordances and $K$ positives, $D\le0$ requires $K/T\le1/2$ for every
-$T$. In two strata the null is $2K_S-T_S+2K_P-T_P\le0$. The *numbers* of
-discordances matter. A test that bets only on signs can allow the unsampled
-part of one layer to be almost entirely discordant and the other almost
-entirely zero. The observed zero counts constrain support but carry no
-likelihood penalty for how rarely they would arise. A favorable-only sign
-predictor can also lose on a negative stratum of a beneficial change.
-The guarded sign prior retains a fixed share of two-sided predictive mass.
-
-## Proofs
-
-### Uniform pooled draws with observable prices
-
-Fix the entire population of marked units $(c_u,Z_u)$, with prices one or two.
-Let $C_t$ be the cost of the first $t$ units in its uniform permutation, and
-$\mathcal G_t$ the purchased history including their prices. With exhaustion
-at $N=s+r$, for $t<N$ the event $\{\tau\le t\}$ is exactly $\{B-C_t<2\}$.
-This covers $B<2$ before the first purchase. Given the observed IDs the next
-unit is uniform on the remainder. Even when only prices and gains are
-observed, each compatible set of remaining IDs has the same remaining sign
-counts. If the original count of category $j$ is $n_j$, its next probability
-is $(n_j-a_j)/(N-t)$, with $a_j$ observed. Prices and gains may be perfectly
-correlated across units.
-
-A gain-only test supermartingale thus satisfies the same one-step inequality
-in the price-enlarged filtration. More generally, take any gain-only
-e-process valid at all gain stopping times under each pooled null. Independently
-permute the marked identities within each sign and attach the next identity
-from that list whenever the sign occurs. The independent lists and uniform
-sign word generate exactly the marked permutation. Conditional on the lists,
-every marked stopping rule becomes a gain stopping rule. Integrating the
-stopped-expectation bound proves the lifting claim. A predictable choice to
-sample a particular stratum changes the sampling law and requires the
-stratified construction below.
-
-### A single pooled sign test
-
-Write $(a,b,z)$ for observed positive, negative and zero counts and $h=a+b$.
-Given a discordant purchase in urn $(T,K)$, its positive probability is
-$(K-a)/(T-h)$ when $T>h$. Replace that conditional law with the posterior
-predictive from a uniform prior on $[1/2,1]$, leaving the zero probability
-unchanged. A zero has factor one. Summing the predictive probabilities on the
-true null's support bounds the expected next likelihood-ratio factor by one.
-Ordered sign likelihoods can be multiplied by $\binom{h}{a}$ on both sides.
-The resulting alternative and null histogram masses are
+Freeze a panel of $m$ units, the purchase order and a verdict $D(x)$ on
+each feasible word of answers $x$. Write $y\sim_t x$ when the first $t$
+answers agree. A prefix **forces** the verdict when all its completions
+agree. The first such prefix ends at
 
 $$
-Q_+=2\binom{h}{a}\int_{1/2}^1 p^a(1-p)^b\,dp
-=\frac{\sum_{j=0}^{a}\binom{h+1}{j}}{(h+1)2^h},
-\qquad L_0(T,K)=\frac{\binom{K}{a}\binom{T-K}{b}}{\binom{T}{h}} .
+T(x)=\min\{t:\forall y\sim_t x,\ D(y)=D(x)\}.
 $$
 
-This is the beta–binomial tail identity. For fixed $a$ and $h$, differentiate
-$\Pr\{\operatorname{Bin}(h+1,x)\le a\}$ with respect to the probability $x$.
-The derivative is $-(h+1)\binom ha x^a(1-x)^b$. Integrating from $1/2$ to
-$1$ leaves the CDF at $x=1/2$. For the pooled test, maximize $L_0$ over
-$a\le K\le T-b$, $2K\le T$, $h\le T\le N-z$. At fixed $T$ and $h>0$ the
-ratio of adjacent masses reaches its upper mode at
-$\lfloor a(T+1)/h\rfloor$, clipped to the permitted range. Scan compatible
-$T$ with integer comparisons. Approve if the maximum is at most $\alpha Q_+$.
-
-For binary singletons, $T\ge s+h_P$, where $h_P$ is the number of *observed*
-nonzero exchanges. Restricting to these compatible urns pathwise always
-retains the true null. For $s=10,r=1$, three positive singletons and one
-positive exchange rule out $T=10$. The largest null mass falls from $1/42$
-to $1/66$ at $T=11$, crossing the $31/1600$ cutoff. A zero-free sample alone
-does not justify declaring the class domain binary. [Enumeration](../tests/test_predictors.py)
-
-### Stratified likelihoods and the price of a neutral zero
-
-Within each stratum sample uniformly without replacement. For a fixed
-null composition, predict the next category before seeing it. The ratio of
-predictive to null probability has conditional mean at most one. Multiply
-the factors in the stratum chosen using the observed past. The joint capital
-is a nonnegative test supermartingale for every simple joint null. Taking its
-infimum over $D_S+D_P\le0$ gives a process bounded by the true null's
-supermartingale. Ville's inequality controls the probability of *any*
-crossing at $1/\alpha$. This also holds under uniform pooled interleaving,
-by conditioning on the independent membership order. The infimum need not
-itself be a supermartingale. No level is split between strata.
-
-The directional test uses $Q_+/L_0$ separately in each stratum. For the joint null,
-a cap $D_S\le d$ gives a monotone likelihood envelope $M_S(d)$, and the
-other cap gives $M_P(-d)$. For $l\le d\le u$ the joint maximum is bounded
-above by $M_S(u)M_P(-l)$. Split or prune intervals until the supremum is
-determined. An actual feasible high-likelihood urn can end a failed look early.
-
-The rate-aware predictor uses independent priors for discordance and its
-conditional sign. Take $v\sim\mathrm{Beta}(1,1)$ for discordance and
-$p\sim(3/4)\mathrm U[1/2,1]+(1/4)\mathrm U[0,1]$ for the positive fraction.
-For $m=h+z$, its complete histogram masses are
+An earlier stop would fail on some completion. Write $P(t)$ for the
+cumulative price of the first $t$ units, with $P(0)=0$ and positive
+integer increments. In round $i$, starting at zero, order at most
+$k_i>0$ fresh consecutive units before reading any of their answers.
+For a prefix buyer the contract is
 
 $$
-Q_r=\frac{3Q_++1/(h+1)}{4(m+1)},\qquad
-L_r=\frac{\binom K a\binom{T-K} b\binom{N-T}z}{\binom N m}.
+P(T(x))\le\operatorname{bill}(x)\le P(T(x))+e
+\quad\text{for every }x.
 $$
 
-The uniform beta–binomial histogram mass for $h$ of $m$ is $1/(m+1)$.
-Omit that factor for binary singletons, whose discordance is deterministic.
-Learning both rates can still cost two factors when $h$ grows with $m$.
-The guarded sign mass is at least $1/[4(h+1)]$ and at least $3Q_+/4$.
-On $h$ negative signs the half prior assigns $2^{-h}/(h+1)$ to the
-observed histogram, a factor $2^{-h}$ below the full uniform sign prior. The mixture weights
-come from the exploratory study.
-
-For the rate-aware predictor, at fixed gain $d$ let $k$ be the negative
-count and $w=N-2k-d$ the zero count. The null numerator is
-$\binom{k}{b}\binom{k+d}{a}\binom{w}{z}$. Its adjacent ratio on positive
-support is
+The integer allowance $e\ge0$ applies once per run. At an open prefix
+of length $t$, define the earliest stop still possible and the farthest
+position affordable from a given stop,
 
 $$
-\frac{k+1}{k+1-b}\frac{k+d+1}{k+d+1-a}
-\frac{(w-z)(w-z-1)}{w(w-1)} .
+b(x,t)=\min_{y\sim_t x} T(y),\qquad
+F_e(s)=\max\{j\le m:P(j)\le P(s)+e\}.
 $$
 
-Each factor is nonincreasing with $k$. Binary-search the mode with integer
-cross-products, enforcing binary parity where applicable. Scan singleton
-gains against cumulative exchange maxima up to $-d$. The two profiles need
-$O((s+r+1)\log(2+\max(s,r)))$ integer comparisons and mass evaluations
-per look, with additional bit costs. Ordered-path tests enumerate complete
-urns independently of these reductions.
-
-### Exact tails at a single endpoint
-
-After a singleton census with known gain $c$, the pair null is $D_P\le d=-c$.
-For a target of at least $\delta$ fewer errors set $d=\delta-1-c$. At a
-fixed look of $m$ among $n$ pairs, condition on $h=a+b$ nonzeros. At fixed
-discordance total $t$ and positive count $k$, $a\sim\mathrm{HG}(t,k,h)$.
-Maximize the upper tail over $t$ from $\max(h,-d)$ to $n-m+h$ and
-$k=\min(t,\lfloor(t+d)/2\rfloor)$ by monotonicity in successes. At every true
-null this envelope dominates the true conditional p-value. The empty null
-has p-value zero.
-
-At most two tails need evaluation. When $a=0$ or $h\le d$ a nonempty
-envelope is one. Otherwise $k\le t$ is inactive. When $t+d$ is odd, either
-adjacent even-parity choice dominates if feasible, by adding a success or
-removing a failure. Evaluate an isolated odd total directly. On the other
-parity let $F(t)$ be the maximizing tail and $L=t-k$. From $t$ to $t+2$,
-first add one success, then one failure. Only an old sample with $a-1$
-successes can cross up on the first insertion, with probability
-$(h-a+1)/(t+1)$. Only an intermediate sample with $a$ successes can cross
-down on the second insertion, with probability $a/(t+2)$. Subtracting and
-cancelling the binomial masses gives
+**Order through the last safe endpoint**
 
 $$
-F(t+2)-F(t)=
-\frac{\binom{k}{a-1}\binom{L}{h-a}}{2(t+1)(t+2)\binom{t}{h}}
-[(t+2)(2a-h-1-2d)+d(h+1)] .
+\boxed{J_i(x,t)=\min\{t+k_i,F_e(b(x,t))\}.}
 $$
 
-Off-support masses are zero. For nonnegative slope of the bracket the
-maximum is at an endpoint. For negative slope take the first feasible
-parity point with nonpositive bracket, clipped to the endpoints. At $d=0$,
-$a>b$, the largest even feasible total suffices when present. At
-$n=10,m=h=a=6,d=4$, totals 6, 8 and 10 give $0,1/28,1/30$. The interior
-maximum matters for validity. [Exhaustive tail checks](../tests/test_tails.py)
+Any longer order exceeds capacity or overspends on a completion
+attaining $b$. Every endpoint from $t+1$ through $J_i$ is safe, since
+every compatible serial bill covers $P(b)$. Serial purchase can always
+finish the job. Stop at the first decisive response. At $e=0$ the last
+order ends exactly at $T$.
 
-**Why the ordinary pooled terminal tail works.** With prices one and two,
-a non-census endpoint spends $B-1$ or $B$. Condition on the positions and
-identities of every zero, and on the within-sign identity orders. The
-remaining $T$ signs form a uniform sign sequence. No two attainable terminal
-pairs $(a,b)$ can have *both* coordinates strictly larger in the second
-pair. It would have purchased at least two more labels from the fixed sign
-lists and included all zeros encountered before the earlier pair, exceeding
-the one-label range. Order terminal pairs by increasing $a$ and decreasing
-$b$. Among rejecting paths let $(a_*,b_*)$ be the least pair in this order.
-Every rejecting path has reached $a_*$ positives before the $(b_*+1)$st
-negative. Its probability is bounded by the probability of at least $a_*$
-positives in the first $a_*+b_*$ discordances. That hypergeometric tail for
-the true urn is at most the computed envelope on the path attaining the
-least pair, hence at most $\alpha$. Average over the conditioning. This
-argument covers the single nonrandomized endpoint. It does not condition on
-the random completed sample size as if it were a uniform fixed-size sample.
+For the [sign test](sign-test.md#how-two-gaps-determine-the-next-order),
+$b=t+\min(g_+,g_-)$. The [finite sequence proof](../formal/SameVerdict/Panel.lean)
+derives the gaps from all possible completions. The [dispatch proof](../formal/SameVerdict/Dispatch.lean)
+connects their computed endpoints, bill and verdict to the abstract rule.
 
-For one cheap negative and three expensive signs $(+,+,-)$ at $B=5$,
-randomizing the tail at its boundary gives size $1/15$ at level $1/20$.
-In two disjoint events of probability $1/6$ each, rejection probabilities
-are $3/10$ and $1/10$. All other paths retain. Likewise, peeking at the next
-price can invalidate stopped expectations. With one cheap positive and one
-expensive negative, a fair one-draw capital pays two or zero. Reporting
-two only on a cheap first draw and the initial one otherwise has expectation
-$3/2$. [Terminal enumeration](../tests/test_pooled.py) · [Randomized boundary](../tests/test_certificates.py)
+## The price of a deadline
 
-The default `terminal` method buys every singleton first when affordable. If
-the singleton gain settles the sign it stops there. Otherwise it uses the
-offset pair tail once at the affordable endpoint. When singletons alone
-exceed the budget it uses the pooled endpoint. Selecting `pooled` uses the
-pooled endpoint in either budget regime. Both give precedence to a funded census.
+Could ordering less now finish the job sooner? On a fixed word, $J_i$
+is nondecreasing in $t$ while the decision stays open. The capacity
+bound advances and compatible completions can only disappear. Thus a
+buyer behind greedy cannot overtake it before greedy finishes.
 
-**Fixed independent stratum purchases.** For prespecified proportional counts
-let $p_S(d),p_P(-d)$ be the marginal shifted tails. Under each null rectangle
-these are independent superuniform p-values. Put $t=\alpha/4$ and
-$u=t+\sqrt{\alpha-2t+t^2}$. Reject if $\min p_h\le t$ or $\max p_h\le u$.
-In the $(p_S,p_P)$ unit square the rejection set is
-$([0,t]\times[0,1])\cup([0,1]\times[0,t])\cup([0,u]^2)$.
-Its area $2t-t^2+(u-t)^2=\alpha$ is the rejection probability for
-independent uniforms and an upper bound for independent superuniforms
-by quantile coupling. Require rejection for every split $|d|\le\min(s,r)$, covering every joint null.
-If either stratum is censused, use its exact offset at the full level.
-The interval where both p-values exceed $t$ is found by monotonicity and
-binary search. Check its two endpoints against $u$ by squaring exactly.
-For $s=12,r=2,B=10$ the fixed and pooled powers are $1/15,5/143$ with
-eight singleton and zero pair positives, and $0,21/572$ with six and two,
-respectively. All units here have nonzero sign. [Exact comparison](../tests/test_design.py)
+To certify that **every** legal prefix buyer misses round $r$, exhibit
+a chain
 
-### Early decisions and allocation
+$$
+0=s_0<s_1<\cdots<s_r<T(x),\qquad
+J_i(x,s_i)\le s_{i+1}\quad(i<r).
+$$
 
-For the 16-pair example, compare the simple zero-free null with eight
-positives to the alternative with ten at horizon eight. The likelihood
-ratio increases with terminal positive count $a$. Randomizing at six
-positives after rejecting larger counts yields maximum power $699/2912$
-at size $1/20$ for these two simple populations. Requiring adoption after
-$k$ initial positives spends null probability $\binom8k/\binom{16}k$.
-At each terminal $a$ subtract the already-rejected fraction
-$\binom ak/\binom8k$ and spend the rest on the largest likelihood ratios.
-The maxima at $k=5,4$ are $7353/32032,5757/32032$. At $k=3$ the required
-null event already costs $1/10$. These are upper bounds for any procedure
-also valid for the full composite null.
+Induction bounds every buyer's progress after $i$ rounds by $s_i$.
+Conversely, when greedy misses, its endpoints give such a chain.
+Crossing strictly past $u$ from $t$ in round $i$ costs at least
 
-For stratum size $N_h$, price $c_h$, finite-population variance $V_h$ and
-fixed count $m_h>0$, the unbiased total estimate has variance
-$\sum_h N_h^2V_h(1/m_h-1/N_h)$. Its one-draw variance reduction per label
-is $N_h^2V_h/[c_hm_h(m_h+1)]$. The variance allocator regularizes with
-one positive and one negative sign and ranks strata using denominators
-$c_h(m_h+1)(m_h+2)$. The two pseudo-observations only guide stratum selection.
-The certificate uses the purchased observations alone.
+$$
+p_i(x,t,u)=
+\begin{cases}
+\infty & t+k_i\le u,\\
+[P(u+1)-P(b(x,t))]_+ & t+k_i>u,
+\end{cases}
+\qquad [a]_+=\max(a,0).
+$$
 
-For unequal coverage and general bounded losses, see the
-[one-label audit and its proofs](policy-loss.md).
+A chain blocks the deadline exactly while $e$ lies below its cheapest
+crossing. The strongest chain therefore gives the least allowance for
+finishing by round $r$ on this word,
 
-Waudby-Smith and Ramdas develop finite-population confidence sequences.
-Spertus, Sridhar and Stark study sequential stratified tests using products
-and unions of intersection hypotheses. The price-stopped designs, integer
-reductions and numerical comparisons above specialize these ideas to frozen
-policy differences. [Finite-population confidence sequences](https://proceedings.neurips.cc/paper/2020/hash/e96c7de8f6390b1e6c71556e4e0a4959-Abstract.html) · [Sequential stratified inference](https://arxiv.org/abs/2409.06680v5)
+$$
+\boxed{e_r(x)=
+\max_{0=s_0<\cdots<s_r<T(x)}
+\min_{0\le i<r} p_i(x,s_i,s_{i+1}).}
+$$
+
+An empty maximum is zero and an empty minimum is infinity. Constant
+rules are free. Zero rounds cannot settle an open decision.
+[The chain proof](../formal/SameVerdict/Deadline.lean) also allows nested
+views of arbitrary worlds and individual caps covering serial purchase.
+Replace $P(b)$ by the least compatible cap.
+
+### One policy for all probabilities
+
+For any law on a finite set of words,
+
+$$
+\max_A\Pr\{R_A\le r\}=\Pr\{e_r(X)\le e\}.
+$$
+
+Every policy must respect the cap even on zero-probability words. One
+greedy policy attains every feasible deadline on every word. A hard
+guarantee takes the maximum price. A probability target takes a quantile.
+For several possible populations, take the largest of their quantiles.
+[The price proof](../formal/SameVerdict/Price.lean) uses nonnegative
+weights. [The population proof](../formal/SameVerdict/Counting/Population.lean)
+turns the price comparison into the [benchmark count](protocol.md#pricing-a-deadline).
+
+### How much feedback is enough?
+
+An evaluator may report a summary computed from purchased answers.
+Include enough memory to recover earlier summaries, and signal a
+decision as soon as it is forced. The restricted greedy trajectory
+matches full feedback exactly when each reachable open prefix has
+the same next endpoint as every open prefix with the same length and
+summary. [The feedback proof](../formal/SameVerdict/Feedback.lean)
+gives both directions.
+
+In a four-of-seven vote at zero allowance, the first four votes may
+split 3–1 or 2–2. Both require “continue”, but the largest next orders
+have sizes one and two. The evaluator can report that size. A dispatcher
+receiving only “continue” must use fixed checkpoints.
+
+With constant capacity, each open prefix contributes an integer window
+$[t+1,J(x,t)]$. The order crossing $t$ starts no later than $t$, so a
+safe schedule must hit this window. Conversely, hitting every required
+window makes each order safe. Repeatedly choosing the least right
+endpoint leaves a disjoint family of witness windows. This is
+[Gallai's interval theorem, recorded by Gyárfás and Lehel](https://users.renyi.hu/~gyarfas/Cikkek/23_GyarfasLehel_CoveringAndColoringProblemsForRelativesOfIntervals.pdf).
+One path gives adaptive greedy. The union over all paths gives fixed
+checkpoints. The chain proof also covers varying capacity.
+
+## One number determines the hard deadline
+
+Take a nonempty alphabet $\mathcal A$. Allow every word in
+$\mathcal A^m$ and let the verdict depend only on its multiset of
+answers. Neither the alphabet nor the set of verdicts needs to be
+finite. No monotonicity is required.
+
+A **certificate** is a multiset $C$ of at most $m$ answers such that
+every full word containing it has the same verdict. Let $d$ be the
+smallest certificate size. For an open history with multiset $H$,
+write $H\vee C$ for the componentwise maximum of multiplicities. Then
+
+$$
+b(x,t)=\min_C |H\vee C|
+      =t+\min_C\sum_{a\in\mathcal A}[C(a)-H(a)]_+.
+$$
+
+A deciding extension contains a certificate. Conversely, append the
+missing letters of a minimizing certificate in any order. They fit
+because a full completion is itself a candidate. Adding one observation
+changes each union size by zero or one. Thus
+
+$$
+0\le b(x,t+1)-b(x,t)\le1.
+$$
+
+After a decision $b$ stays at $T(x)$. The remaining distance to a
+possible decision never grows. [The word proof](../formal/SameVerdict/Decision.lean)
+uses only permutations and prefix agreement.
+
+### One word makes every checkpoint tight
+
+When $d=0$ the verdict is constant. Otherwise, for **all** prices,
+capacities and allowances, one word $x_*$ satisfies
+
+$$
+T(x_*)=m,\qquad b(x_*,t)=\max(d,t+1)\quad(0\le t<m).
+$$
+
+**Proof.** Remove one letter from a shortest certificate. The remainder
+is open by minimality. Start with those $d-1$ letters and complete to a
+different verdict. At any later proper prefix, appending the removed
+letter would restore the certificate. Hence no proper prefix decides.
+Before position $d$, the original certificate can still be completed at
+$d$. The reverse bound follows from minimality and openness.
+
+Every open prefix has $b\ge\max(d,t+1)$. Therefore the best fixed
+checkpoints start at $t_0=0$ and obey
+
+$$
+t_{i+1}=\min\{t_i+k_i,F_e(\max(d,t_i+1))\}.
+$$
+
+Even full feedback follows these checkpoints on $x_*$. Consequently
+the hard deadline is attainable exactly when $t_r=m$.
+[The frontier proof](../formal/SameVerdict/Frontier.lean) treats both
+kinds of feedback. For example, on three bits both majority and “all
+equal” have $d=2$, although only one is monotone. Parity has $d=m$ and
+can always buy the whole panel in one round if capacity permits.
+
+With unit prices, unlimited capacity and $r\ge1$, put $E=e+1$. Then
+
+$$
+R_{\rm fixed}(x)=\left\lceil\frac{T(x)-d+1}{E}\right\rceil,\quad
+R^*(e)=\left\lceil\frac{m-d+1}{E}\right\rceil,\quad
+e_{\min}(r)=\left\lceil\frac{m-d+1}{r}\right\rceil-1.
+$$
+
+For the [64-label test](../formal/SameVerdict/Example.lean), $d=26$.
+A three-round guarantee costs 12 extra labels. At 11 the hard word
+reaches only 37, 49 and 61. At 12 it reaches 38, 51 and 64. Six rounds
+cost six extra labels.
+
+### Check the remaining deadline during a run
+
+Fix an open prefix of length $t$. The verdict on the unread suffix is
+again symmetric. Its serial stop is $T-t$, its minimum certificate size
+is $b(x,t)-t$ and its price function is $P(t+j)-P(t)$. Subtracting the
+same sunk cost from both bills leaves the original allowance unchanged.
+[`Decision.minimum_after`](../formal/SameVerdict/Decision.lean) supplies
+the new minimum. Keep the original rule and use the remaining capacities.
+
+For unit prices and unlimited capacity this gives a live feasibility test,
+
+$$
+\boxed{m+1-b(x,t)\le r(e+1)}
+$$
+
+for $r$ further rounds. After 10 wins and 16 losses in the 64-label
+example, the nearest decision is 10 labels away. Thus $b=36$ and three
+more rounds need $e\ge9$. This calculation checks the frozen budget.
+It does not authorize changing the test or buying more labels.
+
+### When round capacity varies
+
+At unit price, cross out the first $d-1$ slots in the calendar. In each
+round count at most $e+1$ of the slots left. The deadline is feasible
+exactly when the count reaches $m-d+1$. In symbols,
+
+$$
+K_i=\sum_{h<i}k_h,\qquad
+L_i=[k_i-[d-1-K_i]_+]_+,\qquad
+C_r=\sum_{i<r}\min(e+1,L_i).
+$$
+
+Indeed, put $a=d-1$. Before $a$, the fixed schedule fills every
+available slot. Once it reaches $a$, each round can use at most $e+1$
+further slots, including any left in the crossing round. Induction gives
+
+$$
+[a-t_r]_+=[a-K_r]_+,\qquad [t_r-a]_+=\min(m-a,C_r).
+$$
+
+For $m=6,d=3$, capacities $(4,2)$ leave $(2,2)$, so $e=1$ suffices.
+Reversing the same capacities leaves $(0,4)$ and requires $e=3$.
+
+**If you can move capacity, put larger rounds first.** This never delays
+greedy on any word when the individual prices are nondecreasing. To
+see why, put $G(t)=F_e(b(x,t))$. Moving a block to
+earlier, cheaper positions preserves affordability. Hence $F_e$ advances
+by at most one per position, and so does $G$. For capacity $k$ write
+$f_k(t)=\min(t+k,G(t))$. If $a\le c$,
+
+$$
+f_c(f_a(t))\le f_a(f_c(t)).
+$$
+
+Both sides are bounded by $t+a+c$. The left side is also at most
+$G(f_a(t))$, which is no larger than either $G(f_c(t))$ or $G(t)+a$.
+These three bounds give exactly the right side. If a first order already
+decides, the larger first order also decides. Otherwise later orders
+preserve the comparison by monotonicity. Repeated [adjacent exchanges](../formal/SameVerdict/Schedule.lean)
+give the claim.
+
+Prices matter. With prices $(1,2,1)$, an OR and $e=1$, the first order
+can buy only one item. On all zeros, capacities $(1,2)$ finish in two
+rounds while $(2,1)$ miss that deadline.
+
+For arbitrary positive prices, the checkpoints increase weakly with $e$.
+At $P(m)-P(d)$ only capacity can prevent a finish, exactly when
+$\sum_{i<r}k_i<m$ for a nonconstant rule.
+[`Decision.extraFor_eq`](../formal/SameVerdict/Price.lean) equates the
+inverse to the maximum chain price. The [Python scheduler](../src/sameverdict/schedule.py)
+uses constant capacity and binary search. It raises an error if capacity
+makes the deadline impossible.
+
+## What if buyers can choose any IDs?
+
+Keep the symmetric verdict and the full space of feasible words. Number
+IDs in public order, from 1 to $m$, with **nondecreasing positive prices**.
+A buyer may request any fresh IDs. Each block is fixed before any answer
+in it arrives. Fix any independent random seed. There is no other label
+information. In particular, histogram counts used to evaluate a buyer
+are hidden from it.
+
+Write $y$ for the answers in query order and $z=\phi(y)$ for the public
+assignment obtained by putting each answer at its requested ID. List any
+unused IDs in a fixed order. For $Q$ purchases, exactness and the public
+cap imply
+
+$$
+P(T(y))\le P(Q)\le\operatorname{bill}(z)\le P(T(z))+e.
+$$
+
+Indeed, any completion of the query prefix can be played through the
+same buyer, and symmetry preserves the verdict. Thus $Q\ge T(y)$. The
+first $Q$ public positions are the cheapest $Q$ IDs.
+
+### Moving a certificate into public order
+
+Suppose $t$ answers have arrived and $b=b(y,t)$. Take a query completion
+that decides at $b$. Keep every purchased answer at its actual public
+ID. In the first $b$ public positions, copy in each answer purchased
+outside that prefix and fill the remaining $b-t$ vacancies with the
+deciding extension. The public prefix now contains the same certificate.
+
+Replaying this assignment produces the same first $t$ responses and
+therefore the same next order. If that order takes the total to $j$,
+it must satisfy $P(j)\le P(b)+e$. Capacity gives the other bound on
+$J_i$. The earlier chain argument now applies **in query order**.
+[The placement proof](../formal/SameVerdict/Placement.lean) constructs
+the assignment and the replay explicitly.
+
+The witness may depend on the IDs. A single completion deciding by $b$
+under **every** permutation exists for [ternary cutoffs](../formal/SameVerdict/Panel.lean)
+by repeating the nearer extreme. It need not exist in general. For
+“all equal” on three bits, $b=2$ initially, yet every completed word
+has a permutation beginning with two equal bits, still open at two.
+
+### Comparing buyers on the same population
+
+The map $\phi$ is injective. Given a public assignment, replay the buyer
+to recover the first requested ID and its answer, then the second, and
+so on. Symmetry of the _law_ enters here. On each fixed histogram the
+map permutes a finite set. A uniform public assignment therefore gives
+a uniform query stream.
+
+Under this coupling greedy meets every deadline that the competitor
+meets. It follows that greedy maximizes the probability of finishing by
+every round under uniform placements, or any mixture of them. The two
+buyers can face different public assignments. At positive allowance
+even their bills can reverse on one assignment. For a two-bit OR with
+unit prices and $e=1$, asking ID 2 first saves a label on $(0,1)$ and
+costs one more on $(1,0)$.
+
+### Zero allowance forces the same IDs
+
+**Exact characterization.** At an open history of $t$ purchases let $b$
+be the earliest possible stop in query order. A zero-allowance buyer
+may order **any nonempty subset of the unpurchased IDs in**
+$\{1,\ldots,b\}$, subject to capacity. It must stop at the first
+certificate. Every such buyer buys exactly the public serial prefix as
+a set on each assignment.
+
+**Necessity.** At $e=0$ the two outer bounds in the bill inequality have
+equal sums over each histogram because $\phi$ is a bijection. All gaps
+are nonnegative, so every inequality is an equality on every word.
+Strict increase of $P$ gives $T(y)=Q=T(\phi(y))$.
+
+Take a completion attaining $b$. The first $b-1$ answers are open, so
+some completion of them gives a different verdict. Restore the original
+$b$-th answer on this dissenting completion. That single change restores
+the original verdict. By permuting the $b-t$ new answers, any position in
+the next block can be made pivotal at $b$. The block cannot extend past
+$b$ because the buyer must stop at $b$ on this completion. If a pivotal
+answer were assigned to a public ID beyond $b$, changing it could not
+alter the verdict forced by the first $b$ public answers. Contradiction.
+
+**Sufficiency.** Suppose all purchases so far lie in the public serial
+prefix. Reorder that certificate to begin with the observed answers.
+Then $b\le T(z)$, so the next block stays in the public prefix. Induction
+gives the bill bound even for unsorted prices. With sorted prices the
+equality above forces the same number of IDs and hence the same set.
+
+Previous purchases are inside the first $b$ positions because $b$ never
+decreases. With enough capacity there is a unique largest order, all
+$b-t$ remaining IDs in that prefix. See [the pivotal-letter and inclusion
+proofs](../formal/SameVerdict/Placement.lean) and [the bill identities](../formal/SameVerdict/Order.lean).
+
+### Comparing rounds on one assignment
+
+With zero allowance and enough capacity, greedy finishes no later than
+any exact buyer on **the same public assignment**. After each round its
+prefix contains all IDs the other buyer has requested, until greedy
+finishes. To see the induction step, take the earliest certificate
+extending the greedy history. It contains the other buyer's observations,
+so their earliest stop is no later. Their next order therefore lies in the
+next greedy prefix. See [`Decision.covers_ids`](../formal/SameVerdict/Placement.lean).
+
+A binding capacity changes this conclusion. Consider a three-of-five
+vote $(+,+,-,+,-)$ with capacity two. Both orders below respect the
+zero-allowance cap on all assignments. The second simply interchanges
+IDs 2 and 3 inside the first three positions.
+
+| Buyer        | First order | Second order | Third order |
+| ------------ | ----------- | ------------ | ----------- |
+| Public order | 1, 2        | 3            | 4           |
+| Reordered    | 1, 3        | 2, 4         | Done        |
+
+Both buy the same four IDs. Seeing a split first makes the larger second
+order safe. The uniform-placement comparison still holds.
+
+### The minimum price of an exact decision
+
+Drop the cap. The lower bound $P(T(y))$ still holds. Under uniform
+placements it has the public serial bill's law. Zero-allowance batching
+therefore minimizes the mean and every cost quantile. This accounts for
+the work of **locating** a certificate when its positions are unknown.
+
+Under an exchangeable law giving positive mass to every word, equality
+of mean costs forces the lower bound on every query stream. Greedy then
+minimizes rounds among mean-cost minimizers.
+[The mean-cost proof](../formal/SameVerdict/Rounds/Optimality.lean)
+uses full support in this last step. On an OR supported only on all
+zeros, buying everything at once attains the minimum mean cost.
+
+### When the panel is sampled
+
+Draw $m$ IDs uniformly without replacement from $N$. For a fixed
+population histogram, fix the draw of IDs and average over assignments
+of answers to the $N$ IDs. A competitor using those IDs still faces
+uniform placements. Its worst assignment has miss probability at least
+its average. Greedy has the same miss probability on every assignment,
+so it is minimax. The [population proof](../formal/SameVerdict/Counting/Population.lean)
+specializes this argument to the ternary benchmark.
+
+**Limits.** With prices $(1,3,1,1)$, capacity two, $e=2$ and an OR,
+prefix buyers need three rounds on all zeros. Querying IDs 1 and 3, then
+2 and 4 if needed, takes two. The second order implies public $T\ge2$,
+so its bill of six is safe. Prefix optimality still holds for unsorted
+prices. Side information or a restricted space of possible words can
+also change the comparison.
+
+## How many rounds under a random order?
+
+Assume unit prices, unlimited capacity, $0\le e<m$ and
+$\rho=d/(m+1)\ge\delta>0$. For binary panels, or for ternary cutoffs with
+the [tie regularity bound](sign-test.md#how-much-can-ties-move-a-cutoff),
+the worst mean over uniformly shuffled histograms $H$ is
+
+$$
+\min_B\max_H\mathbb E_H R_B
+=\max_H\mathbb E_H R_{\rm adaptive}
+=\frac{\log(m/(e+1))}{-\log(1-\rho)}+O(1).
+$$
+
+The same critical histogram that makes fixed checkpoints take
+$\Theta(m/(e+1))$ rounds gives the matching logarithmic lower bound.
+For odd majority and the finite sign test at fixed level the leading
+term is $\log_2(m/(e+1))$. The [round proof](rounds.md) gives finite
+tail inequalities and an all-tie counterexample without regularity.
+
+## Prior work
+
+[Curtailed inspection](https://doi.org/10.1080/00401706.1972.10488988)
+and [Corlay and Enttsel, Proposition 2](https://arxiv.org/abs/2609.21813)
+address early decisions. [Model-choice certificates](https://arxiv.org/abs/2609.18622)
+and [instance complexity](https://arxiv.org/abs/2309.15026) study information
+sufficiency with hindsight. Related objectives include
+[expected query cost](https://arxiv.org/abs/2208.03810),
+[round competitiveness](https://doi.org/10.1007/s00453-022-01035-6)
+and [batch setup costs](https://optimization-online.org/wp-content/uploads/2024/06/sequential_batch_testing.pdf).
+Here the comparator is an executable serial procedure with a price
+guarantee on each input. The derivations make no claim of priority.

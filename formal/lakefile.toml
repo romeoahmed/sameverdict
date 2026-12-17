@@ -1,0 +1,15 @@
+name = "sameverdict"
+defaultTargets = ["SameVerdict"]
+builtinLint = true
+
+[leanOptions]
+autoImplicit = false
+warningAsError = true
+
+[[lean_lib]]
+name = "SameVerdict"
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.37.0"
