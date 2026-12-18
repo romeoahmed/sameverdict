@@ -19,6 +19,7 @@ namespace SameVerdict
 
 open Vote Finset
 
+/-- All ordered vote lists of a given length, before fixing any histogram. -/
 def words : ℕ → Finset (List Vote)
   | 0 => {[]}
   | n + 1 => (words n).image (win :: ·) ∪ (words n).image (tie :: ·) ∪ (words n).image (loss :: ·)
@@ -31,6 +32,7 @@ def words : ℕ → Finset (List Vote)
     | nil => simp [words]
     | cons v xs => cases v <;> simp [words, ih]
 
+/-- The same enumeration with the panel size recorded in the type. -/
 def panels (m : ℕ) : Finset (Panel m) := (words m).subtype fun xs => xs.length = m
 
 @[simp] theorem mem_panels {m : ℕ} (x : Panel m) : x ∈ panels m := by

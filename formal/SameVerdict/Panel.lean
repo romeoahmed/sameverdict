@@ -14,12 +14,14 @@ by replacing the entire unread suffix. Both extreme suffixes are attainable.
 
 namespace SameVerdict
 
+/-- The three possible contributions of a label to the comparison. -/
 inductive Vote where
   | win | tie | loss
   deriving DecidableEq, Repr
 
 open Vote
 
+/-- A fixed number of ordered votes, including any ties. -/
 abbrev Panel (m : Nat) := Word Vote m
 
 theorem Vote.counts (xs : List Vote) :
@@ -119,30 +121,20 @@ theorem known_mono {i j : Nat} (le : i ≤ j) (h : c.Known x i) : c.Known x j :=
 
 theorem known_iff :
     c.Known x t ↔ c.gap (x.val.take t) (m - t) = 0 := by
-  have len := x.property
   rw [gap_zero_iff, wins_iff_suffix, loses_iff_suffix]
   constructor
   · intro h
     have forced (u : List Vote) (hu : u.length = m - t) :
         c.approve (x.val.take t ++ u) = c.approve x.val := by
-      have fits : (x.val.take t ++ u).length = m := by
-        simp only [List.length_append, List.length_take, len, hu]
-        omega
-      apply (h ⟨_, fits⟩ ?_).symm
-      change _ = (x.val.take t ++ u).take t
-      rw [List.take_append, List.take_take, Nat.min_self, List.length_take, len]
-      have : t - min t m = 0 ∨ u = [] := by
-        rw [← List.length_eq_zero_iff]
-        omega
-      rcases this with h0 | h0 <;> simp [h0]
+      exact (h _ (Word.fill_prefix x (t := t) ⟨u, hu⟩)).symm
     cases hv : c.approve x.val with
     | true => exact .inl fun u hu => (forced u hu).trans hv
     | false => exact .inr fun u hu => (forced u hu).trans hv
   · have recover {v : Bool}
         (h : ∀ u : List Vote, u.length = m - t → c.approve (x.val.take t ++ u) = v)
         (y : Panel m) (eq : x.val.take t = y.val.take t) : c.approve y.val = v := by
-      simpa only [eq, List.take_append_drop] using
-        h (y.val.drop t) (by simp only [List.length_drop, y.property])
+      obtain ⟨u, rfl⟩ := Word.fill_of_prefix x eq
+      exact h u.val u.property
     rintro (h | h) y eq <;> exact (recover h x rfl).trans (recover h y eq).symm
 
 /-- The first serial decision, including a possible decision at zero. -/
@@ -213,17 +205,14 @@ theorem universal_exit (pending : t < c.stop x) :
     omega
   let q := c.atCount (m - xs.count tie)
   let v := if q - xs.count win ≤ m - xs.count tie + 1 - q - xs.count loss then win else loss
-  let y : Panel m := ⟨xs ++ List.replicate (m - t) v, by simp [len, le]⟩
-  refine ⟨y, ?_, fun z perm => ?_⟩
-  · change xs = (xs ++ _).take t
-    rw [← len]
-    exact List.take_left.symm
+  let y := Word.fill x t ⟨List.replicate (m - t) v, List.length_replicate⟩
+  refine ⟨y, Word.fill_prefix x _, fun z perm => ?_⟩
   let zs := z.val.take u
   have length : zs.length = u := by simp [zs, z.property, fit]
   have counts (w : Vote) (neq : v ≠ w) : zs.count w ≤ xs.count w := by
     have cnt := (List.take_sublist u z.val).count_le w
     rw [perm.count_eq w] at cnt
-    simpa [y, List.count_replicate, neq] using cnt
+    simpa [y, Word.fill, xs, List.count_replicate, neq] using cnt
   have ties := counts tie (by unfold v; split <;> decide)
   have slope := c.bounds (show m - xs.count tie ≤ m - zs.count tie by omega)
   have sum := Vote.counts xs

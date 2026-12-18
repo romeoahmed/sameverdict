@@ -163,8 +163,9 @@ private theorem swap_stop (x : Panel m) (hi : i < c.stop x - 1) (hj : j < c.stop
   have := same (c.stop x) (by omega) le
   omega
 
-/-- All suffixes *before* the first crossing. Mixing over the possible
-crossings costs no factor of m. -/
+/-- Condition on the length of the last open prefix. Swaps inside that
+prefix preserve the stopping position, so the same deviation bound
+applies in each class. Summing the class sizes avoids a factor of `m`. -/
 theorem stopped_deviations (closed : PermutationClosed s)
     (bounded : ∀ v, w v ∈ Set.Icc (0 : ℝ) 1) (hb : 1 ≤ b)
     {bad : Finset (Panel m)} (within : bad ⊆ s)

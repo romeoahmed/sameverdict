@@ -1,51 +1,39 @@
 # SameVerdict
 
-**Buy the same labels in fewer rounds.**
+**Get the full panel's verdict in fewer rounds of labeling.**
 
-Should you replace a classifier? Freeze the decision you would make with
-a full panel of labels. SameVerdict orders as many labels together as
-the earliest possible decision permits. By default it buys exactly the
-prefix a one-at-a-time reviewer would read, and returns the full panel's
-verdict on every input.
+Fix the decision rule and the order of the labels you could buy. A
+serial reviewer reads one label at a time until the remaining labels
+cannot change the decision. SameVerdict requests several labels at
+once. By default it buys exactly the same labels as the reviewer on
+every input. Each request and its answers count as one round.
 
-Consider a majority vote that finishes 512 to 511. Almost every vote
-is needed. The opportunity is to save **waits**. In a uniformly random
-order, the best fixed checkpoints need **511.00 rounds** on average.
-Adaptive batches need **11.60**. Both stop at the same vote on every order.
+In a 512–511 majority vote, almost every vote matters. With the votes in
+uniformly random order, adaptive batches cut the mean from **511 rounds
+with fixed checkpoints to 11.60**, without buying an extra vote.
 
-| How votes are ordered | Mean votes bought | Mean rounds | Worst rounds |
-| --------------------- | ----------------: | ----------: | -----------: |
-| One at a time         |          1,022.00 |    1,022.00 |        1,023 |
-| Fixed checkpoints     |          1,022.00 |      511.00 |          512 |
-| Adaptive batches      |          1,022.00 |       11.60 |          512 |
-| Entire panel at once  |          1,023.00 |        1.00 |            1 |
+| Request schedule     | Mean votes bought | Mean rounds | Worst rounds |
+| -------------------- | ----------------: | ----------: | -----------: |
+| One at a time        |          1,022.00 |    1,022.00 |        1,023 |
+| Fixed checkpoints    |          1,022.00 |      511.00 |          512 |
+| Adaptive batches     |          1,022.00 |       11.60 |          512 |
+| Entire panel at once |          1,023.00 |        1.00 |            1 |
 
-These are [exact counts](docs/protocol.md), rounded for display. Only the
-evaluator knows the final tally. The first three methods attain the
-[minimum mean cost](docs/theory.md#the-minimum-price-of-an-exact-decision)
-among buyers required to be correct on every assignment. Buying everything
-at once gives up the guarantee on individual bills.
+The table shows [exact counts](docs/protocol.md) rounded for display,
+with equal prices and unlimited capacity. Only the evaluator knows the
+tally. The first three schedules stop at the same vote on every order.
+Requesting all votes at once can cost more than serial review.
 
-**Could choosing voters in a different order save more?** With equal
-prices and no side information, every exact buyer who never exceeds the
-serial bill must buy [the very same set of IDs](docs/theory.md#zero-allowance-forces-the-same-ids)
-on each assignment. With enough capacity the largest safe set is
-unique and [finishes as early as possible](docs/theory.md#comparing-rounds-on-one-assignment)
-even on that same assignment.
-
-[Theory](docs/theory.md) · [Lean proofs](formal/README.md) · [Model comparison](docs/sign-test.md) · [Benchmark](docs/protocol.md) · [Development](AGENTS.md)
+[Model comparison](#should-we-switch-classifiers) · [Deadline planning](#price-a-deadline-before-buying-labels) · [Theory](docs/theory.md) · [Lean proofs](formal/README.md) · [Development](AGENTS.md)
 
 ## Try it
 
-From the checkout, start Python with [uv](https://docs.astral.sh/uv/).
-The library uses only the Python 3.15 standard library.
+From the checkout, run `uv run --locked python` with [uv](https://docs.astral.sh/uv/).
+See [pyproject.toml](pyproject.toml) for the Python requirement. There
+are no runtime dependencies outside the standard library.
 
-```sh
-uv run --locked python
-```
-
-Each call to `buy` receives one complete order. Return only the answers
-purchased in that call.
+Your `buy` function receives a tuple of IDs. Charge the whole request
+together and return a mapping with exactly those IDs.
 
 ```python
 from sameverdict import Plan, Rule, run, verify
@@ -64,16 +52,16 @@ assert (receipt.rounds, receipt.labels, receipt.cost) == (2, 6, 6)
 verify(plan, receipt, dict(enumerate(votes)))
 ```
 
-Four votes are needed for either side to win. Order four. They split
-two to two, so two more are safe. Both favor the challenger. The seventh
-vote can no longer change the decision.
+Four votes decide the outcome. The first four split 2–2, so the next
+batch asks for two votes. Both favor the challenger. The seventh vote
+cannot change the result.
 
 ## Should we switch classifiers?
 
-Freeze both predictions on the same finite batch. A label can change the
-difference in error counts only where the predictions disagree.
-`Plan.compare` draws up to `budget` disagreements uniformly without
-replacement and freezes their order. A third class makes the vote a tie.
+Fix two classifiers' predictions on the same batch. Only disagreements
+can change the difference in error counts. `Plan.compare` samples up to
+`budget` of them uniformly without replacement and freezes their order.
+If both predictions are wrong, the vote is a tie.
 
 ```python
 from sameverdict import Plan, run, verify
@@ -88,11 +76,14 @@ assert receipt.approved and receipt.labels <= 3
 verify(plan, receipt, labels)
 ```
 
-If the challenger ties or worsens whole-batch 0–1 loss, the default
-[finite sign test](docs/sign-test.md) approves it with probability at
-most 5% over the draw. With a census it decides strict improvement exactly.
-Batching preserves every panel verdict, including mistakes. Retaining
-the incumbent can simply mean the test lacked evidence.
+Here the panel includes all three disagreements. The challenger wins
+two and ties one. With all disagreements in the panel, the rule approves
+exactly when the challenger makes fewer errors on the whole batch.
+
+With a smaller panel, the default [finite-population sign test](docs/sign-test.md)
+limits the probability of approving a tied or worse challenger to 5%
+over the draw. Batching preserves the sampled verdict, including any
+error. Retention can mean insufficient evidence.
 
 ## Choose a schedule
 
@@ -106,21 +97,29 @@ schedules on the same draw.
 | `extra=3`      | Allow up to three price units beyond serial stopping **over the whole run**. The default is zero. |
 | `prices=(...)` | Charge one positive integer price per unit. The default is one per label.                         |
 
-A plain ID buys a vote (`1`, `0` or `-1`). A `Pair(old_id, new_id)` buys
-both scores together, with the higher score winning. Capacity counts units.
-Store the frozen inputs, ordered plan and receipt locally. `verify` checks
-the purchases, source answers, charge and first eligible stop against the
-supplied plan. The reader must charge the entire request atomically.
+A plain ID buys a vote (`1`, `0` or `-1`). A `Pair(old_id, new_id)`
+buys two numeric scores together. The higher score wins. A pair counts
+as one unit of capacity and costs two labels by default.
+
+Keep the plan and receipt. Given trusted source values for the purchased
+IDs, `verify` replays the requests and checks the answers, stopping round,
+charge and verdict.
 
 ## Price a deadline before buying labels
 
-Suppose you sample 64 of 512 disagreements at the default level. You have
-**six rounds**. How many extra labels should you allow over serial stopping?
+Sample 64 of 512 disagreements at the default level. Each label costs
+one unit and batch size is unlimited. How much extra budget above the
+serial bill do you need to finish in **six rounds**?
 
-- **Two** suffice to finish in six rounds on at least 99% of uniform draws,
-  for every fixed population of wins, ties and losses.
-- **Six** are necessary and sufficient to guarantee six rounds on every
-  possible draw. Even then the total bill stays within 64 labels.
+| Required guarantee                                 | Minimum allowance | Calculation                                                                |
+| -------------------------------------------------- | ----------------: | -------------------------------------------------------------------------- |
+| At least 99% of random draws from every population |                 2 | [Exact counts](docs/protocol.md#pricing-a-deadline)                        |
+| Every possible panel and order                     |                 6 | [Worst-case bound](docs/theory.md#one-number-determines-the-hard-deadline) |
+
+For the second guarantee, let $d$ be the fewest labels that could ever
+force a decision on a panel of size $m$. A nonconstant symmetric rule
+on all possible inputs can finish in $r$ rounds with allowance $e$
+exactly when $r(e+1)\ge m-d+1$. Here $d=26$, so $6(e+1)\ge39$.
 
 ```python
 from sameverdict import Rule, Schedule
@@ -129,40 +128,39 @@ rule = Rule.sign_test(512, 64)
 schedule = Schedule((1,) * rule.size)
 assert schedule.extra_for(rule.minimum, rounds=6) == 6
 
-# After 10 wins and 16 losses, how much would three more rounds require?
+# A different run has reached 10 wins and 16 losses.
 gap = min(rule.gaps(10, 0, 16))
 remaining = Schedule(schedule.prices[26:])
 assert remaining.extra_for(gap, rounds=3) == 9
 ```
 
-Both answers come from the [same price](docs/theory.md#the-price-of-a-deadline)
-on each order. Take the largest population-specific 99th percentile,
-or the maximum over all orders for a hard guarantee. A late run keeps
-its original rule and continues to the first decisive response.
+In the second scenario, at least ten of the 38 unread labels are
+needed to decide. A [three-round guarantee](docs/theory.md#check-the-remaining-deadline-during-a-run)
+requires $3(e+1)\ge38-10+1$, so $e\ge9$. Keep the original allowance
+fixed. If the deadline slips, continue until the verdict is forced.
 
-For any nonconstant symmetric decision on all words, let $d$ be the
-fewest answers that could ever force a verdict on a panel of size $m$.
-With unit prices, unlimited capacity and allowance $e$, **$r$ rounds
-suffice exactly when** $r(e+1)\ge m-d+1$. The [proof](docs/theory.md#one-number-determines-the-hard-deadline)
-also covers changing capacities and shows how to check the remaining
-deadline after each response. Python implements the win, tie and loss
-rules with constant capacity.
+## Can choosing different IDs help?
 
-## Check the claims
+The Python dispatcher follows the frozen order. The [analysis](docs/theory.md#what-if-buyers-can-choose-any-ids)
+also covers buyers who choose any fresh IDs. Assume a symmetric verdict,
+all assignments possible and no side information about the answers.
 
-Run the exact benchmark without data downloads or a random seed.
+- **Zero allowance.** With any positive prices, an exact buyer that
+  never exceeds the serial bill must buy [the same set of IDs](docs/theory.md#zero-allowance-forces-the-same-ids)
+  as the serial reviewer on each assignment.
+- **Priority requests.** To guarantee a particular first batch, reserve
+  [the cost of its IDs beyond the earliest possible stop $d$](docs/theory.md#the-cost-of-a-prescribed-first-block).
+  For three-of-five majority with prices $(10,10,10,1,1)$, the first
+  three cost 30 and need no allowance. Requesting the last two first
+  costs 2 and requires 2 extra.
 
-```sh
-uv run --locked python -m benchmarks
-```
+## Reproduce the results
 
-The [Lean 4 proofs](formal/README.md) connect the full-panel decision to
-actual finite vote sequences, batch endpoints, error control and round
-bounds. [The 64-label example](formal/SameVerdict/Example.lean) proves the
-hard price of six. The [Python benchmark](docs/protocol.md#pricing-a-deadline)
-computes the 99% price of two using the proved counting identities.
-Lean checks the mathematics. The Python package and its I/O are tested
-separately.
+Run `uv run --locked python -m benchmarks` to compute the
+[benchmark tables](docs/protocol.md) without downloads or random draws.
+[Lean](formal/README.md) proves the scheduling and counting identities,
+including the [worst-case budgets of six and nine](formal/SameVerdict/Example.lean).
+Python computes the 99% deadline. Its implementation is tested separately.
 
 ## Earlier studies
 

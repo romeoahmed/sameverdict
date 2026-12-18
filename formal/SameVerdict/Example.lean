@@ -15,21 +15,23 @@ monotone rule where shuffling never helps on one histogram.
 
 namespace SameVerdict.Example
 
+/-- A one-sided test at level 1/20. -/
 def level : Level := ⟨1, 20, by decide⟩
 
+/-- The cutoff table for 64 draws from 512 disagreements, leaving 448 unseen. -/
 def rule := level.rule 448
 
-set_option maxRecDepth 4096 in
 theorem cutoff : rule.atCount 64 = 39 := by
-  change level.critical 448 64 = 39
-  rw [← level.calibrated_cutoff (by decide)]
+  simp only [rule, Level.rule, ← level.calibrated_cutoff (by decide : 0 < 448)]
   cbv
 
 theorem minimum : rule.minimum 64 = 26 := by
   rw [Cutoff.minimum_eq, cutoff]
   decide
 
-/-- A deadline and its exact price, uniformly over all ternary orders. -/
+/-- Here the approval and retention gaps start at 39 and 26. With unit
+prices and unlimited capacity the worst case therefore needs
+`64 + 1 - 26 = 39` positions of progress at `e + 1` per round. -/
 theorem deadline (r e : ℕ) :
     (∃ q, (rule.audit (Schedule.unit 64) 64 e).Legal q ∧ ∀ x, rule.stop x ≤ q r x) ↔
       39 ≤ r * (e + 1) := by
@@ -49,6 +51,24 @@ theorem six_rounds (e : ℕ) :
   rw [deadline]
   omega
 
+/-- After ten wins and sixteen losses, the earliest stop is at position
+`26 + 10 = 36`. Three further rounds suffice for every continuation exactly
+when `64 + 1 - 36 ≤ 3 * (e + 1)`, independent of the order of the first 26 votes. -/
+theorem remaining {x : Panel 64} (wins : (x.val.take 26).count .win = 10)
+    (losses : (x.val.take 26).count .loss = 16) (e : ℕ) :
+    (∃ q, (((rule.decision 64).after x 26).audit (Schedule.unit 38) e).Legal q ∧
+      ∀ y, rule.stop (x.fill 26 y) ≤ 26 + q 3 y) ↔ 9 ≤ e := by
+  have gap : rule.gap (x.val.take 26) (64 - 26) = 10 := by
+    simp only [Cutoff.gap, wins, losses, Cutoff.distance, Nat.reduceAdd, Nat.reduceSub, cutoff]
+    decide
+  generalize rule = c at gap ⊢
+  have pending : 26 < c.stop x := by
+    rw [← not_le, c.stop_le_iff, c.known_iff, gap]
+    decide
+  refine ((c.decision 64).remaining_iff pending e 3).trans ?_
+  rw [c.earliest_eq pending, gap]
+  omega
+
 /-- Approve when there is a win and at most n losses. -/
 def veto (n : ℕ) : Cutoff where
   atCount h := h - (n + 1) + 1
@@ -59,6 +79,7 @@ theorem veto_iff (n w l : ℕ) :
   simp only [veto]
   omega
 
+/-- An odd panel on which every purchase reveals a tie. -/
 def ties (n : ℕ) : Panel (2 * n + 1) :=
   ⟨List.replicate (2 * n + 1) .tie, List.length_replicate⟩
 

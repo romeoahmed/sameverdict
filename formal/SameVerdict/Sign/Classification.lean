@@ -15,7 +15,7 @@ namespace SameVerdict.Classification
 
 open Finset
 
-variable {ι Y : Type} [DecidableEq ι] [DecidableEq Y] {m u : ℕ}
+variable {ι Y : Type} [DecidableEq Y] {m u : ℕ}
 
 /-- Rows where two functions differ. With a truth map this gives the error set. -/
 def diff (rows : Finset ι) (f g : ι → Y) : Finset ι := {i ∈ rows | f i ≠ g i}
@@ -25,7 +25,7 @@ def vote (old new truth : ι → Y) (i : ι) : Vote :=
   if truth i = new i then .win else if truth i = old i then .loss else .tie
 
 /-- Subtracting the common errors preserves the comparison. -/
-theorem cancel (a b : Finset ι) : #(a \ b) ≤ #(b \ a) ↔ #a ≤ #b := by
+theorem cancel [DecidableEq ι] (a b : Finset ι) : #(a \ b) ≤ #(b \ a) ↔ #a ≤ #b := by
   have left := card_sdiff_add_card_inter a b
   have right := card_sdiff_add_card_inter b a
   rw [inter_comm b a] at right
@@ -33,7 +33,7 @@ theorem cancel (a b : Finset ι) : #(a \ b) ≤ #(b \ a) ↔ #a ≤ #b := by
 
 variable (rows : Finset ι) (old new truth : ι → Y)
 
-private theorem partition :
+private theorem partition [DecidableEq ι] :
     let a := diff rows old truth
     let b := diff rows new truth
     (a \ b) ∪ (b \ a) ⊆ diff rows old new ∧
@@ -56,6 +56,7 @@ theorem audit_size (order : Finset ι → List ι) (perm : ∀ x, (order x).Perm
     α.den * #{x ∈ (diff rows old new).powersetCard m |
       α.outcome S u e (vote old new truth) (order x) = true} ≤
     α.num * #((diff rows old new).powersetCard m) := by
+  classical
   let a := diff rows old truth
   let b := diff rows new truth
   obtain ⟨sub, agrees⟩ := partition rows old new truth
@@ -71,6 +72,7 @@ theorem audit_size (order : Finset ι → List ι) (perm : ∀ x, (order x).Perm
 theorem census {xs : List ι} (order : xs.Perm (diff rows old new).toList) :
     α.outcome S 0 e (vote old new truth) xs = true ↔
       #(diff rows new truth) < #(diff rows old truth) := by
+  classical
   let a := diff rows old truth
   let b := diff rows new truth
   have dis : Disjoint (a \ b) (b \ a) := sdiff_disjoint.mono_right sdiff_subset

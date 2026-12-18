@@ -16,16 +16,22 @@ namespace SameVerdict
 /-- A view can be any encoding of the information available after t purchases.
 The cap covers the next serial purchase whenever a verdict is still open. -/
 structure Audit (X V D : Type) where
+  /-- Maximum number of purchases. The complete view determines the verdict. -/
   horizon : Nat
+  /-- Information available after t purchases in a given world. -/
   view : Nat → X → V
   refine : ∀ {i j x y}, i ≤ j → view j x = view j y → view i x = view i y
+  /-- The decision to reproduce on every world. -/
   verdict : X → D
   full : ∀ {x y}, view horizon x = view horizon y → verdict x = verdict y
+  /-- Cumulative price of the first t purchases. -/
   price : Nat → Nat
   zero : price 0 = 0
   mono : ∀ {i j}, i ≤ j → price i ≤ price j
+  /-- Total allowed spending in each world, possibly unknown to the buyer. -/
   cap : X → Nat
   cover : ∀ {t x y}, view t x = view t y → verdict x ≠ verdict y → price (t + 1) ≤ cap x
+  /-- Maximum size of one order, indexed by round starting at zero. -/
   width : Nat → Nat
   pos : ∀ n, 0 < width n
 

@@ -8,10 +8,9 @@ import Mathlib.Tactic.TypeStar
 /-!
 # A price for each path
 
-A chain of r marks can rule out a deadline by blocking each jump beyond
-the next mark. Its cheapest jump sets its strength. The strongest chain
-determines the exact allowance. A probability target just takes a quantile
-of these same prices.
+To finish by round `r`, a buyer must cross at least one link of every
+blocking chain. The cheapest crossing prices each chain. The largest of
+these prices is the minimum allowance for this input.
 -/
 
 @[expose] public section
@@ -46,8 +45,8 @@ private theorem gt_inf {ι : Sort*} {f : ι → ℕ∞} :
     (e : ℕ∞) < iInf f ↔ ∀ i, (e : ℕ∞) < f i := by
   simp only [← ENat.add_one_le_iff (ENat.natCast_lt_top e).ne, le_iInf_iff]
 
-/-- Duality for a single deadline. It also handles a deadline of zero and
-insufficient physical capacity. -/
+/-- Greedy meets the deadline on `x` exactly when the allowance covers
+its path price. An infinite price rules out every finite allowance. -/
 theorem required_le_iff :
     A.required x r ≤ e ↔ A.Decided x ((A.withExtra e).greedy r x) := by
   rw [← not_iff_not, not_le]
@@ -62,7 +61,7 @@ theorem required_le_iff :
 open scoped Classical in
 /-- An arbitrary finite law can be represented by nonnegative weights.
 One greedy buyer attains the entire affordable mass simultaneously. -/
-theorem quantile {M : Type} [AddCommMonoid M] [PartialOrder M] [CanonicallyOrderedAdd M]
+theorem quantile {M : Type} [AddCommMonoid M] [Preorder M] [CanonicallyOrderedAdd M]
     (s : Finset X) (w : X → M) (r e : ℕ) (z : M) :
     (∃ q, (A.withExtra e).Legal q ∧ z ≤ ∑ x ∈ s with A.Decided x (q r x), w x) ↔
       z ≤ ∑ x ∈ s with A.required x r ≤ e, w x := by
@@ -122,6 +121,16 @@ theorem extraFor_iff (least : D.Minimum d) :
     S.extraFor m d r ≤ e ↔ ∃ q, (D.audit S e).Legal q ∧ ∀ x, D.stop x ≤ q r x := by
   rw [Schedule.extraFor_le_iff, D.deadline_iff S least]
 
+/-- The same path attains the hard price for every calendar and deadline,
+including an impossible deadline whose price is infinite. -/
+theorem extraFor_attained (least : D.Minimum d) :
+    ∃ x, ∀ (S : Schedule) (r : ℕ), (D.audit S 0).required x r = S.extraFor m d r := by
+  obtain ⟨x, hard⟩ := D.hard_word least
+  refine ⟨x, fun S r => eq_of_forall_ge_iff fun allowance => ?_⟩
+  cases allowance using ENat.recTopCoe with
+  | top => simp
+  | coe e => rw [D.required_iff, Schedule.extraFor_le_iff, hard]
+
 /-- The hard price is the supremum of the individual chain prices. -/
 theorem extraFor_eq (least : D.Minimum d) (r : ℕ) :
     S.extraFor m d r = ⨆ x, (D.audit S 0).required x r := by
@@ -130,11 +139,8 @@ theorem extraFor_eq (least : D.Minimum d) (r : ℕ) :
   | top => simp
   | coe e =>
     simp only [D.extraFor_iff S least, iSup_le_iff, D.required_iff]
-    constructor
-    · rintro ⟨q, legal, done⟩ x
-      rw [← D.decided_iff S (e := e)]
-      exact ((D.audit S e).deadline_iff x r).mpr ⟨q, legal, (D.decided_iff S).mpr (done x)⟩
-    · exact fun done => ⟨_, (D.audit S e).greedy_legal, done⟩
+    exact ⟨fun ⟨q, legal, done⟩ x => (D.greedy_iff S).mpr ⟨q, legal, done x⟩,
+      fun done => ⟨_, (D.audit S e).greedy_legal, done⟩⟩
 
 end Decision
 end SameVerdict

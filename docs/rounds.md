@@ -2,19 +2,32 @@
 
 [Scheduling](theory.md) · [Sign test](sign-test.md) · [Lean proofs](../formal/README.md)
 
-In a close majority, stopping early saves very few votes. The gain comes
-from ordering many necessary votes **before waiting for feedback**. Near
-a balanced decision a typical adaptive order closes about half the
-remaining distance. Fixed checkpoints can advance only one position at
-a time after the first order when the allowance is zero.
+In the [512–511 majority](protocol.md#reading-the-results), fixed
+checkpoints take 511 rounds on average and adaptive batches take 11.60.
+Both buy the same votes. The difference comes from how fast each
+schedule can approach the first decisive vote.
+
+With zero allowance, fixed checkpoints advance one place at a time
+after the first batch. Near a balanced decision, an adaptive batch
+typically covers about half the remaining distance. We make this
+geometric decrease precise and show that it gives the best possible
+leading term.
 
 ## The result
 
+Consider a rule that approves with at least $c_h$ wins when the panel has
+$h$ non-ties. Assume [successive cutoffs rise by zero or one](sign-test.md#how-two-gaps-determine-the-next-order).
 Use unit prices, unlimited capacity and an integer allowance $0\le e<m$.
-Let $R$ be the adaptive round count and $H$ a fixed histogram of wins,
-ties and losses, presented in uniformly random order. Buyers must be
-correct on all words and respect the [public price cap](theory.md#the-last-safe-endpoint).
-Only the evaluator knows $H$. Write
+
+Let $H$ fix the counts of wins, ties and losses in a panel of size $m$.
+Only the evaluator knows $H$. Place these votes uniformly at random.
+Write $T$ for the serial stopping position, $R_B$ for the number of
+batches requested by buyer $B$, and $R$ for the greedy batch count.
+Buyers must be exact on every input and respect the [serial spending cap](theory.md#the-last-safe-endpoint).
+
+Greedy advances at least $E=e+1$ places per round unless it reaches
+the end. Let $d$ be the smaller initial gap and $\rho$ its share of the
+total. Assume $\rho$ has a fixed positive lower bound $\delta$. Put
 
 $$
 E=e+1,\quad d=\min(c_m,m+1-c_m),\quad
@@ -22,7 +35,10 @@ E=e+1,\quad d=\min(c_m,m+1-c_m),\quad
 r_0=\frac{\log(m/E)}{-\log q}.
 $$
 
-Assume some $0\le\theta\le1$ and $A\ge0$ satisfy
+The center $r_0$ solves $q^{r_0}m=E$. It is the time needed to shrink
+a distance of $m$ to $E$ by a factor of $q$ per round.
+
+For ties assume some $0\le\theta\le1$ and $A\ge0$ satisfy
 
 $$
 |c_{m-i}-c_{m-j}-\theta(j-i)|\le A\sqrt{j-i}
@@ -32,7 +48,7 @@ for $0\le i\le j$ up to the number of ties in $H$. Binary panels
 automatically qualify with $A=0$. The [sign test](sign-test.md#how-much-can-ties-move-a-cutoff)
 qualifies on every histogram with $\theta=1/2$.
 
-Mark the sign whose initial quota is $d$, choosing wins in a tie.
+Mark the sign with initial gap $d$, choosing wins if the gaps are equal.
 The **critical histogram** $H_*$ has exactly $d$ marks, no ties and
 $m-d$ copies of the opposite sign. Over any family of qualifying
 histograms containing $H_*$, we obtain
@@ -54,8 +70,10 @@ $$
 \end{aligned}
 $$
 
-The constants establish the growth rate. Use [exact counts](protocol.md)
-for scheduling. The following arguments are project derivations.
+The constants are conservative. Use [exact counts](protocol.md) to set a
+deadline. The upper bound tracks the distance to the last open prefix.
+The lower bound limits how fast the number of unread votes can shrink
+before the last required mark appears.
 
 ## One deviation bound for all checkpoints
 
@@ -64,11 +82,20 @@ and $\sum_i X_i=0$ on every word. For a set $I$ of positions put
 $Z=\exp(s\sum_{i\in I}X_i)$, where $0\le s\le1$. If $j\notin I$,
 then $\mathbb E[ZX_j]\le0$.
 
-Indeed, swap positions $i,j$ and denote the new tilt by $Z'$. For every
-$i$ we have $(X_i-X_j)(Z-Z')\ge0$. Swapping inside the expectation shows
-that its mean equals $2\mathbb E[(X_i-X_j)Z]$. Sum over $i$ and use
-centering. Now $\exp(sX_j)\le\exp(s^2)+sX_j$ by the exponential series.
-Adding positions one by one gives
+Swap positions $i,j$ and denote the new exponential by $Z'$. If
+$i\in I$, then $(X_i-X_j)(Z-Z')\ge0$ by monotonicity. If $i\notin I$, the
+swap leaves $Z$ unchanged. Exchangeability therefore gives
+
+$$
+0\le\mathbb E[(X_i-X_j)(Z-Z')]=2\mathbb E[(X_i-X_j)Z].
+$$
+
+Summing over $i$ gives $0\le-2n\mathbb E[ZX_j]$ by centering. For
+$|v|\le1$, the exponential series gives
+$\exp(v)\le1+v+v^2\le\exp(v^2)+v$. Apply this with $v=sX_j$.
+Adding one position multiplies the expected exponential by at most
+$\exp(s^2)$, because the linear term $s\mathbb E[ZX_j]$ is nonpositive.
+Starting with the empty set gives
 
 $$
 \mathbb E\exp\left(s\sum_{i\in I}X_i\right)\le\exp(|I|s^2).
@@ -79,7 +106,7 @@ and apply Markov's inequality. Its sum exceeds $5bu^{3/4}$ with
 probability at most
 
 $$
-\exp(-4b^2\sqrt u)\le
+\exp(us^2-5sbu^{3/4})=\exp(-4b^2\sqrt u)\le
 \exp(-z-3\sqrt u)\le
 \exp(-z)\left(\frac1u-\frac1{u+1}\right).
 $$
@@ -115,11 +142,26 @@ $$
 5bu^{3/4}+A\sqrt u+\frac un A\sqrt n\le (5b+2A)u^{3/4}.
 $$
 
-The two extra terms use regularity on the suffix and the whole prefix.
-Both gaps start at least at $d$ and remain positive at $n$. Interpolate
-each and take the smaller. Since $d/n\ge\rho$, the next order advances
-at least $\rho u-Bu^{3/4}$, with $B=5b+2A$. Thus the new distance $u'$
-to $n$, clipped at zero, satisfies $u'\le qu+Bu^{3/4}$.
+Indeed, let $S$ be the score with fixed tie weight and put
+$\varepsilon(t)=U(t)-S(t)$. The additional interpolation error is
+
+$$
+\varepsilon(t)-\frac tn\varepsilon(n)
+=\bigl(\varepsilon(t)-\varepsilon(n)\bigr)+\frac un\varepsilon(n).
+$$
+
+The last $u$ votes of this prefix contain at most $u$ ties. Regularity
+bounds the first term by $A\sqrt u$ and the second by $(u/n)A\sqrt n$.
+
+Each gap is affine in $t$ and $U(t)$. It starts at least at $d$ and
+is positive at $n$. With $B=5b+2A$, linear interpolation therefore gives
+
+$$
+\min(g_+(t),g_-(t))\ge\frac un d-Bu^{3/4}\ge\rho u-Bu^{3/4}.
+$$
+
+Greedy advances at least this far. If $u'$ is the remaining distance
+to $n$, clipped at zero, then $u'\le qu+Bu^{3/4}$.
 
 Put $a=q^{1/4}$. For nonnegative $x,y$,
 
@@ -127,7 +169,10 @@ $$
 |x^4-y^4|\ge |x-y|\max(x,y)^3.
 $$
 
-Since $a^3\ge1/2$, taking fourth roots costs only an additive $2B$.
+Set $x=(u')^{1/4}$ and $y=a u^{1/4}$. If $x>y$, divide
+$x^4-y^4\le Bu^{3/4}$ by $y^3=a^3u^{3/4}$. Since $\rho\le1/2$,
+$a^3\ge1/2$ and $x-y\le2B$. The same bound holds when $x\le y$.
+Iterating from $u_0=n\le m$ gives
 
 $$
 (u')^{1/4}\le a u^{1/4}+2B,\qquad
@@ -145,23 +190,29 @@ See [Gaps](../formal/SameVerdict/Rounds/Gaps.lean) and
 ## The same argument in reverse
 
 At $H_*$ let $v$ be the number unread and $X$ the number of unread
-marks. The smaller gap is at most $X$, and the verdict is forced
-exactly when $X=0$. Apply the deviation bound to the full $m$ positions
-with the mark indicator. Since $|vd/m-\rho v|\le1$,
+marks. The marked side needs all $d$ of its votes. The other side has
+only $m-d$ votes for a quota of $m+1-d$. Thus the smaller gap is at
+most $X$, and the verdict is forced exactly when $X=0$. Apply the
+deviation bound to the full $m$ positions with the mark indicator.
+Since $|vd/m-\rho v|\le1$,
 
 $$
 |X-\rho v|\le1+5bv^{3/4}.
 $$
 
 The next order buys at most $X+e$ units. Hence $qv\le v'+E+5bv^{3/4}$.
-The same fourth-root inequality now gives
+Apply the fourth-root inequality with $x=a v^{1/4}$ and
+$y=(v'+E)^{1/4}$. If $x>y$, dividing by $x^3$ bounds $x-y$ by
+$5b/a^3\le10b$. Splitting the fourth root of the sum gives
 
 $$
 a v^{1/4}\le(v')^{1/4}+E^{1/4}+10b.
 $$
 
-At a decision, $X=0$ implies $v^{1/4}\le6b/(1-a)$, using
-$1-a\le\rho$. Iterating backwards from round $R$ yields
+At a decision, $X=0$. For $v\ge1$, divide
+$\rho v\le1+5bv^{3/4}$ by $v^{3/4}$ to get $\rho v^{1/4}\le6b$.
+Thus $v^{1/4}\le6b/(1-a)$ since $1-a\le\rho$. This also holds at
+$v=0$. Iterating backwards from round $R$ yields
 
 $$
 a^R m^{1/4}\le\frac{16b+E^{1/4}}{1-a},\qquad
@@ -172,8 +223,11 @@ Taking logarithms and using $-\log q\ge\delta$ proves the lower tail.
 See [Trajectory](../formal/SameVerdict/Rounds/Trajectory.lean) and
 [Tails](../formal/SameVerdict/Rounds/Tails.lean).
 
-Sum the tails in layers at positive integer $z$, using
-$\log(1+z/E)\le z/E$ and $\sum_{i\ge1}2\exp(-i)\le2$.
+To pass from tails to means, suppose $\Pr(Y>L+cz)\le2\exp(-z)$ for
+$z\ge1$ and $c>0$. Split the excess above $L$ into layers of width $c$.
+The first costs at most $c$ in expectation. The remaining layers cost
+at most $c\sum_{i\ge1}2\exp(-i)\le2c$. Apply $\mathbb E Y\le L+3c$
+to $R$ and to $-R$, using $\log(1+z/E)\le z/E$ in the latter bound.
 The [mean bounds](../formal/SameVerdict/Rounds/Mean.lean) are
 
 $$
@@ -182,7 +236,8 @@ r_0-\frac{\log K_0+3/E}{\delta}
 \mathbb E_H R\le r_0+2+K_A(1+3/E).
 $$
 
-For odd majority $\rho=1/2$. For the sign test,
+For odd majority $\rho=1/2$. For the sign test, the
+[cutoff width bound](sign-test.md#global-width-from-marked-pairs) gives
 $0\le 1-2\rho\le C/\sqrt{m+1}$ at fixed level. When $m+1\ge4C^2$,
 $\rho\ge1/4$ and
 $0\le r_0-\log_2(m/E)\le16C$ by
@@ -193,8 +248,9 @@ This holds uniformly over the unsampled population size.
 
 At $H_*$, finishing by position $t$ means all $d$ marks lie in the
 first $t$ positions. Therefore
-$\Pr(T\le t)=\binom td/\binom md$. Summing over $t$ using the
-hockey-stick identity gives
+$\Pr(T\le t)=\binom td/\binom md$. Sum $\Pr(T>t)$ from $t=0$
+through $m-1$. The identity $\sum_{t=0}^{m-1}\binom td=\binom m{d+1}$
+gives $\mathbb E T=m-\binom m{d+1}/\binom md$, hence
 
 $$
 \mathbb E T=\frac{d(m+1)}{d+1},\qquad

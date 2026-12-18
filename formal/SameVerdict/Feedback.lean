@@ -17,6 +17,7 @@ variable {X V D S : Type} {A : Audit X V D}
 
 /-- A summary of purchased observations, including any memory needed for refinement. -/
 structure Signal (A : Audit X V D) (S : Type) where
+  /-- What the dispatcher receives after t purchases while the decision is open. -/
   read : Nat → X → S
   available : ∀ {t x y}, A.view t x = A.view t y → read t x = read t y
   refine : ∀ {i j x y}, i ≤ j → read j x = read j y → read i x = read i y

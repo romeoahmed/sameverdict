@@ -15,6 +15,7 @@ namespace SameVerdict.Cutoff
 
 variable (c : Cutoff) (S : Schedule) {m n t e r : Nat} {x : Panel m}
 
+/-- The prefix problem for this cutoff, panel size and extra allowance. -/
 abbrev audit (m e : Nat) := (c.decision m).audit S e
 
 theorem decided_iff : (c.audit S m e).Decided x t ↔ c.stop x ≤ t :=
@@ -58,7 +59,8 @@ theorem trace_legal (m e : Nat) : (c.audit S m e).Legal (c.trace S e) := by
 theorem trace_optimal (x : Panel m) (e r : Nat) :
     c.stop x ≤ c.trace S e r x ↔
       ∃ q, (c.audit S m e).Legal q ∧ c.stop x ≤ q r x := by
-  simp only [trace_eq_greedy, ← c.decided_iff S (e := e), Audit.deadline_iff]
+  rw [trace_eq_greedy]
+  exact (c.decision m).greedy_iff S
 
 theorem trace_finishes (x : Panel m) (e : Nat) : c.stop x ≤ c.trace S e m x := by
   rw [trace_eq_greedy, ← c.decided_iff S (e := e)]

@@ -6,8 +6,9 @@ public import SameVerdict.Schedule
 /-!
 # Exact hard deadlines for symmetric decisions
 
-A single word makes each adaptive order as short as the best fixed
-checkpoint permits. It is independent of the prices, capacities and allowance.
+On a single word, adaptive greedy reaches exactly the fixed checkpoints
+and needs the whole panel. The word depends only on the decision rule.
+This makes the fixed schedule optimal for a guarantee over all inputs.
 -/
 
 @[expose] public section
@@ -208,6 +209,21 @@ theorem tight_iff (pos : 0 < d) (tight : D.Tight x d) (e r : Nat) :
       D.step_eq S pending, tight.2 _ (Nat.lt_of_lt_of_le pending (D.stop_le x))]
   · rw [D.decided_iff S, tight.1]
 
+/-- Choose the witness before the prices, capacities, allowance and deadline.
+Greedy meets a deadline on this word exactly when the fixed schedule can
+guarantee it. A constant decision needs no purchases. -/
+theorem hard_word (least : D.Minimum d) :
+    ∃ x, ∀ (S : Schedule) (e r : Nat), D.stop x ≤ (D.audit S e).greedy r x ↔
+      d = 0 ∨ m ≤ S.checkpoint m d e r := by
+  by_cases zero : d = 0
+  · subst d
+    obtain ⟨x, done⟩ := least.2
+    exact ⟨x, fun _ _ _ => iff_of_true (done ▸ Nat.zero_le _) (.inl rfl)⟩
+  have pos := Nat.pos_of_ne_zero zero
+  obtain ⟨x, tight⟩ := D.tight_word least pos
+  refine ⟨x, fun S e r => ?_⟩
+  rw [D.greedy_iff, D.tight_iff S pos tight, or_iff_right zero]
+
 /-- All symmetric decisions with the same minimum certificate size have
 the same hard deadline, even at varying prices and round capacities. -/
 theorem deadline_iff (least : D.Minimum d) (e r : Nat) :
@@ -215,11 +231,8 @@ theorem deadline_iff (least : D.Minimum d) (e r : Nat) :
       d = 0 ∨ m ≤ S.checkpoint m d e r := by
   constructor
   · rintro ⟨q, legal, done⟩
-    by_cases zero : d = 0
-    · exact .inl zero
-    have pos := Nat.pos_of_ne_zero zero
-    obtain ⟨x, tight⟩ := D.tight_word least pos
-    exact .inr ((D.tight_iff S pos tight e r).mp ⟨q, legal, done x⟩)
+    obtain ⟨x, hard⟩ := D.hard_word least
+    exact (hard S e r).mp ((D.greedy_iff S).mpr ⟨q, legal, done x⟩)
   · intro h
     let A := D.audit S e
     refine ⟨_, A.blind.legal_of_restricted A.blind.restricted.greedy_legal, fun x => ?_⟩
@@ -234,7 +247,9 @@ theorem deadline_iff (least : D.Minimum d) (e r : Nat) :
 
 end Decision
 
-/-- For unit prices the hard deadline depends only on the earliest certificate. -/
+/-- With unit prices and unlimited capacity, the first batch reaches
+`min m (d + e)`. Later batches advance `e + 1` places until the panel ends.
+The maximum on the left accounts for the initial state at round zero. -/
 theorem Schedule.unit_checkpoints {m d e r : Nat} (pos : 0 < d) (fit : d ≤ m) :
     max (d - 1) ((unit m).checkpoint m d e r) = min m (d - 1 + r * (e + 1)) := by
   induction r with
@@ -261,5 +276,18 @@ theorem Decision.unit_deadline_iff {α V : Type} {m d : Nat} (D : Decision α V 
   have fit : d ≤ m := eq ▸ D.stop_le x
   rw [or_iff_right (Nat.ne_of_gt pos)]
   exact Schedule.unit_reaches pos fit (Nat.le_refl _)
+
+/-- Fix a public prefix of length `t` and count only future rounds.
+The remaining size is `m - t` and the new minimum is `D.earliest x t - t`.
+Subtracting cancels `t`. The allowance `e` stays fixed. -/
+theorem Decision.remaining_iff {α V : Type} {m t : Nat} (D : Decision α V m)
+    {x : Word α m} (pending : t < D.stop x) (e r : Nat) :
+    (∃ q, ((D.after x t).audit (Schedule.unit (m - t)) e).Legal q ∧
+      ∀ y, D.stop (x.fill t y) ≤ t + q r y) ↔ m + 1 - D.earliest x t ≤ r * (e + 1) := by
+  have openX := D.open_earliest pending
+  have fit := D.stop_le x
+  simp only [← Nat.sub_le_iff_le_add']
+  refine ((D.after x t).unit_deadline_iff (D.minimum_after x t) (by omega) e r).trans ?_
+  omega
 
 end SameVerdict

@@ -37,7 +37,7 @@ theorem round_sum (closed : PermutationClosed s)
   intro x _
   rw [Nat.cast_le, c.rounds_le_iff, Cutoff.bought, c.trace_eq_greedy]
   refine O.deadline (c.decision m) (p := fun _ => 1) (fun _ _ _ => le_rfl)
-    (fun _ le => (bill_one le).symm) policy ?_ x _ (O.stop_necessary (c.decision m) x (exact x))
+    (fun _ le => (bill_one le).symm) policy ?_ x _ (exact x)
   intro n y
   change bill (fun _ : Fin m => 1) (q n y) ≤ c.stop (O.place y) + e
   rw [bill_one (show q n y ≤ m from policy.bound _ _)]

@@ -32,6 +32,7 @@ def mark (m : ℕ) : Vote :=
 def Critical (x : Panel m) : Prop :=
   x.val.count tie = 0 ∧ x.val.count (c.mark m) = c.minimum m
 
+/-- Marked votes still hidden after buying the first t positions. -/
 def remaining (x : Panel m) (t : ℕ) := (x.val.drop t).count (c.mark m)
 
 theorem critical_gap (h : c.Critical x) (le : t ≤ m) :

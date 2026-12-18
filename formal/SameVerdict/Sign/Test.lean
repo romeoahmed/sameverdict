@@ -18,8 +18,11 @@ namespace SameVerdict
 
 open Urn
 
+/-- Exact significance level in the interval [0, 1). -/
 structure Level where
+  /-- Numerator of the allowed false approval rate. -/
   num : ℕ
+  /-- Denominator, positive by the strict inequality below. -/
   den : ℕ
   lt : num < den
 

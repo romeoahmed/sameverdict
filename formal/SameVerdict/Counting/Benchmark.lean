@@ -1,6 +1,6 @@
 module
 
-public import SameVerdict.Feedback
+public import SameVerdict.Counting.Population
 public import SameVerdict.Dispatch
 public import SameVerdict.Counting.Words
 
@@ -10,7 +10,8 @@ public import SameVerdict.Counting.Words
 On either schedule the next endpoint depends on counts. Once a block has
 been ordered, permuting answers inside it preserves the whole order trace.
 The block identity below therefore applies to round counts, labels, bills
-and any histogram-dependent weighting of these statistics.
+and any histogram-dependent weighting of these statistics. The last section
+connects the population count to a uniform shuffle of actual IDs.
 -/
 
 @[expose] public section
@@ -152,4 +153,79 @@ theorem dispatch_sum {c : Cutoff} {S : Schedule} {e : ℕ}
     (mem_words.mp hy)
 
 end Words
+
+/-! ## From a shuffled population to the exact deadline count -/
+
+open Vote Word
+
+variable {N : ℕ}
+
+namespace Panel
+
+theorem orbit_sum (x : Panel N) (f : List Vote → ℕ) :
+    ∑ y ∈ x.orbit, f y.val = Words.total f N (x.val.count win) (x.val.count tie) := by
+  rw [Words.total, ← sum_filter]
+  refine sum_nbij Subtype.val ?_ Subtype.val_injective.injOn ?_ (fun _ _ => rfl)
+  · intro y hy
+    have p := mem_orbit.mp hy
+    exact mem_filter.mpr ⟨mem_words.mpr y.property, p.count_eq _, p.count_eq _⟩
+  · intro ys hy
+    obtain ⟨len, wins, ties⟩ := mem_filter.mp hy
+    have size := mem_words.mp len
+    refine ⟨⟨ys, size⟩, mem_orbit.mpr (List.perm_iff_count.mpr ?_), rfl⟩
+    intro v
+    change ys.count v = _
+    have := x.property
+    have := counts ys
+    have := counts x.val
+    cases v <;> omega
+
+theorem orbit_card (x : Panel N) :
+    #x.orbit = Words.ways N (x.val.count win) (x.val.count tie) := by
+  simpa only [sum_const, smul_eq_mul, mul_one, Words.total, ← card_filter, Words.count] using
+    x.orbit_sum (fun _ => 1)
+
+/-- Use any statistic of the first m votes. For the indicator of a missed
+deadline the right-hand numerator is precisely `Words.population`. -/
+theorem draw_law (x : Panel N) (m : ℕ) (f : List Vote → ℕ) :
+    Words.ways N (x.val.count win) (x.val.count tie) *
+        ∑ π, f ((x.permute π).val.take m) =
+      N.factorial * Words.total (fun xs => f (xs.take m)) N
+        (x.val.count win) (x.val.count tie) := by
+  rw [← orbit_card, ← orbit_sum]
+  exact x.uniform (fun y => f (y.val.take m))
+
+end Panel
+
+/-- A further nonempty order is exactly a deadline miss. The indicator
+depends only on endpoints, so it is a valid weight for `Words.dispatch_sum`. -/
+def Words.late (r : ℕ) (_ : List Vote) (g : ℕ → ℕ) : ℕ :=
+  if g (r + 1) = g r then 0 else 1
+
+theorem Cutoff.required_iff (c : Cutoff) (S : Schedule) {r e : ℕ} (x : Panel m) :
+    (c.audit S m 0).required x r ≤ e ↔ c.stop x ≤ c.trace S e r x := by
+  rw [trace_eq_greedy]
+  exact (c.decision m).required_iff S x
+
+open scoped Classical in
+/-- The fraction of ID draws priced above e is exactly the fraction of
+population words counted as late. The two denominators are cleared. -/
+theorem Cutoff.draw_deadline (c : Cutoff) (S : Schedule) (x : Panel N) (fit : m ≤ N)
+    (e r : ℕ) :
+    let score := Words.evaluate (c.trace S (m := m) e) (Words.late r)
+    Words.ways N (x.val.count win) (x.val.count tie) *
+      #{π | (e : ℕ∞) < (c.audit S m 0).required ((x.permute π).sample fit) r} =
+    N.factorial * Words.total (fun xs => score (xs.take m)) N
+      (x.val.count win) (x.val.count tie) := by
+  intro score
+  rw [← Panel.draw_law, card_filter]
+  congr 1
+  apply sum_congr rfl
+  intro π _
+  let y := (x.permute π).sample fit
+  change (if (e : ℕ∞) < (c.audit S m 0).required y r then 1 else 0) = score y.val
+  rw [show score y.val = Words.late r y.val (fun i => c.trace S e i y) from
+    dite_eq_left y.property]
+  simp only [Words.late, trace_stops_iff, ← required_iff, lt_iff_not_ge, ite_not]
+
 end SameVerdict

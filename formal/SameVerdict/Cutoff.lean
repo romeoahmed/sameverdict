@@ -14,6 +14,7 @@ namespace SameVerdict
 /-- The terminal verdict is approval when wins reach the cutoff at the final
 number of non-ties. Only the local slope condition is required. -/
 structure Cutoff where
+  /-- Wins required for approval at each possible final count of non-ties. -/
   atCount : Nat → Nat
   slope : ∀ h, atCount h ≤ atCount (h + 1) ∧ atCount (h + 1) ≤ atCount h + 1
 

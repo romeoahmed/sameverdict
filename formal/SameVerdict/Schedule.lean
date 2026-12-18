@@ -14,10 +14,13 @@ hold. The allowance e is added to the serial bill once, even across many rounds.
 
 namespace SameVerdict
 
+/-- A cumulative price list and a calendar of order capacities. -/
 structure Schedule where
+  /-- Cost of the first t units in the frozen order. -/
   price : Nat → Nat
   zero : price 0 = 0
   mono : ∀ {i j}, i ≤ j → price i ≤ price j
+  /-- Number of units available in round n, starting with round zero. -/
   width : Nat → Nat
   pos : ∀ n, 0 < width n
 
@@ -131,6 +134,11 @@ def audit (e : Nat) : Audit (Word α m) (List α) V where
 
 theorem decided_iff : (D.audit S e).Decided x t ↔ D.stop x ≤ t :=
   D.stop_le_iff.symm
+
+/-- The greedy stopping test also characterizes all legal prefix buyers. -/
+theorem greedy_iff {r : Nat} :
+    D.stop x ≤ (D.audit S e).greedy r x ↔ ∃ q, (D.audit S e).Legal q ∧ D.stop x ≤ q r x := by
+  simp only [← D.decided_iff S (e := e), Audit.deadline_iff]
 
 /-- Universal safety over all compatible words reduces to a single price lookup. -/
 theorem safe_iff :

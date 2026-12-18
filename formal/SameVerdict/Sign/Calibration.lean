@@ -5,9 +5,11 @@ public import SameVerdict.Sign.Test
 /-!
 # One-pass calibration of the finite sign test
 
-`Row` stores the last failing threshold and three subset counts. To certify a
-step, first count the next tail at the old threshold. Interlacing then resolves
-the new threshold with one comparison. All divisions below are exact.
+At row `h`, `a` is the last failing win count. Store the numbers of
+balanced-urn subsets with more than `a` wins, exactly `a` wins and any
+number of wins. At row `h + 1` the first passing count is either `a + 1`
+or `a + 2`, so it suffices to test `a + 1`. For a positive unsampled
+population the updates from a valid row use exact integer divisions.
 -/
 
 @[expose] public section
@@ -96,9 +98,13 @@ open Urn
 
 /-- Last failing win count, subsets above it, at it, and in total. -/
 structure Row where
+  /-- Largest win count that still fails the test. -/
   a : ℕ
+  /-- Subsets with strictly more than a wins in the balanced urn. -/
   above : ℕ
+  /-- Subsets with exactly a wins in the same urn. -/
   boundary : ℕ
+  /-- All subsets of the current sample size in that urn. -/
   total : ℕ
 
 variable (α : Level) {u h a r : ℕ}
@@ -109,6 +115,8 @@ def row (u h : ℕ) : Row :=
   let a := α.critical u h - 1
   ⟨a, tail r r h (a + 1), mass r r h a, (2 * r).choose h⟩
 
+/-- Count subsets of size `h + 1` with at least `v.a + 1` wins, and all
+subsets of that size. The next balanced urn grows exactly when `h + u` is odd. -/
 def Row.candidate (v : Row) (u h : ℕ) : ℕ × ℕ :=
   let r := (h + u) / 2
   let d := ((2 * r - h) * v.above + (r - v.a) * v.boundary) / (h + 1)
@@ -118,6 +126,7 @@ def Row.candidate (v : Row) (u h : ℕ) : ℕ × ℕ :=
       v.total * (2 * r + 2) * (2 * r + 1) / ((h + 1) * u))
   else (d, v.total * (2 * r - h) / (h + 1))
 
+/-- New boundary mass after increasing one of the two sign counts by one. -/
 def Row.move (v : Row) (u h x y : ℕ) : ℕ :=
   let r := (h + u) / 2
   if (h + u) % 2 = 1 then

@@ -9,8 +9,7 @@ A buyer knows the first t answers in query order. Some queried IDs may lie
 outside the first k public positions. We can copy those answers into this
 prefix, while leaving the observed positions themselves untouched.
 
-At zero allowance a pivotal letter forces every new ID into that same
-prefix. The converse rearranges a public certificate to start with the
+For the converse, rearrange a public certificate to start with the
 answers already purchased.
 -/
 
@@ -20,11 +19,7 @@ namespace SameVerdict.Word
 
 variable {α : Type} {m t k : Nat}
 
-def read (x : Word α m) (i : Fin m) : α := x.val[i.val]'(by rw [x.property]; exact i.isLt)
-
-def write (x : Word α m) (i : Fin m) (a : α) : Word α m :=
-  ⟨x.val.set i.val a, by simp [x.property]⟩
-
+/-- List the answers of an indexed assignment in increasing index order. -/
 def ofFn (f : Fin m → α) : Word α m := ⟨List.ofFn f, List.length_ofFn⟩
 
 theorem read_ofFn (f : Fin m → α) (i : Fin m) : read (ofFn f) i = f i := by
@@ -141,7 +136,7 @@ private theorem place_prefix (x original : Word α m) (ids : Fin m → Fin m)
 
 /-- Read any compatible public assignment in query order, preserving the
 observed answers. At i the next ID is fixed before response i is read. -/
-private theorem follow (ids : Word α m → Fin m → Fin m)
+theorem follow (ids : Word α m → Fin m → Fin m)
     (causal : ∀ (i : Fin m) x y, x.val.take i = y.val.take i → ids x i = ids y i)
     (x z : Word α m) (given : ∀ i : Fin m, i.val < t → read z (ids x i) = read x i) :
     ∃ y : Word α m, x.val.take t = y.val.take t ∧ ∀ i, read z (ids y i) = read y i := by
@@ -156,8 +151,7 @@ private theorem follow (ids : Word α m → Fin m → Fin m)
       obtain ⟨y, keep, valid⟩ := ih (by omega)
       let i : Fin m := ⟨n, le⟩
       let w := y.write i (read z (ids y i))
-      have same : y.val.take n = w.val.take n :=
-        (List.take_set_of_le (Nat.le_refl n)).symm
+      have same : y.val.take n = w.val.take n := (y.take_write i _ (Nat.le_refl n)).symm
       refine ⟨w, keep.trans (prefix_eq (Nat.le_of_not_lt known) same), ?_⟩
       intro j hj
       rw [← causal j y w (prefix_eq (Nat.le_of_lt_succ hj) same)]
@@ -187,22 +181,6 @@ theorem transfer (ids : Word α m → Fin m → Fin m) (place : Word α m → Wo
     exact (placed y i).trans (valid i).symm
   refine ⟨y, eq, ?_⟩
   rwa [← list_read (place y), same, list_read]
-
-/-- Replacing equal letters commutes with permutation. -/
-private theorem replace_perm {x y : Word α m} {i j : Fin m} (p : x.val.Perm y.val)
-    (eq : read x i = read y j) (v : α) :
-    (x.val.set i.val v).Perm (y.val.set j.val v) := by
-  have rotate (z : Word α m) (k : Fin m) :
-      (read z k :: z.val.set k.val v).Perm (v :: z.val) := by
-    have fit : k.val < z.val.length := by rw [z.property]; exact k.isLt
-    rw [List.set_eq_take_append_cons_drop, ite_eq_left fit]
-    refine (List.perm_middle.cons _).trans ((List.Perm.swap _ _ _).trans
-      ((List.perm_middle.symm.trans (List.Perm.of_eq ?_)).cons _))
-    exact (congrArg (z.val.take k.val ++ ·) (List.getElem_cons_drop fit)).trans
-      (List.take_append_drop _ _)
-  have left := rotate x i
-  rw [eq] at left
-  exact List.Perm.cons_inv (left.trans ((p.cons v).trans (rotate y j).symm))
 
 end SameVerdict.Word
 
@@ -242,75 +220,6 @@ open Word
 
 variable {α V : Type} {m : Nat} (D : Decision α V m)
 
-/-- A single replacement in position i can change the verdict. -/
-def Pivotal (x : Word α m) (i : Fin m) : Prop :=
-  ∃ a, D.verdict x ≠ D.verdict (x.write i a)
-
-theorem pivotal_before_stop {x : Word α m} {i : Fin m} (pivot : D.Pivotal x i) :
-    i.val < D.stop x := by
-  obtain ⟨a, diff⟩ := pivot
-  exact Nat.lt_of_not_ge fun le =>
-    diff (D.stop_le_iff.mp (Nat.le_refl _) _ (List.take_set_of_le le).symm)
-
-theorem pivotal_perm {x y : Word α m} {i j : Fin m} (pivot : D.Pivotal x i)
-    (perm : y.val.Perm x.val) (same : read y j = read x i) : D.Pivotal y j := by
-  obtain ⟨a, diff⟩ := pivot
-  exact ⟨a, fun eq => diff ((D.invariant perm).symm.trans
-    (eq.trans (D.invariant (Word.replace_perm perm same a))))⟩
-
-/-- Any as-yet unread position before the earliest possible stop can be
-pivotal on a completion attaining precisely that stop. -/
-theorem pivotal_at_earliest (x : Word α m) {t : Nat} (i : Fin m)
-    (start : t ≤ i.val) (lt : i.val < D.earliest x t) :
-    ∃ u, x.val.take t = u.val.take t ∧ D.stop u = D.earliest x t ∧ D.Pivotal u i := by
-  obtain ⟨y, same, hit⟩ := D.earliest_attained x t
-  let j : Fin m := ⟨D.stop y - 1, by have := D.stop_le y; omega⟩
-  have last : j.val + 1 = D.stop y := by dsimp [j]; omega
-  -- Restore the last letter of a shortest certificate on a dissenting completion.
-  have openY : ¬ D.stop y ≤ j.val := by omega
-  rw [D.stop_le_iff] at openY
-  obtain ⟨z, agree, diff⟩ := Classical.not_forall.mp openY |>.imp fun _ h => Classical.not_imp.mp h
-  let w := z.write j (read y j)
-  have pre : y.val.take (D.stop y) = w.val.take (D.stop y) := by
-    rw [← last, List.take_succ_eq_append_getElem (by rw [y.property]; exact j.isLt),
-      List.take_succ_eq_append_getElem (by rw [w.property]; exact j.isLt)]
-    simp only [w, Word.write, List.getElem_set_self, List.take_set_of_le (Nat.le_refl _),
-      agree, Word.read]
-  have pivot : D.Pivotal w j := by
-    have undo : w.write j (read z j) = z := Subtype.ext (by
-      simp only [w, Word.write, List.set_set, Word.read, List.set_getElem_self])
-    exact ⟨read z j, by rw [undo, ← D.stop_le_iff.mp (Nat.le_refl _) w pre]; exact diff⟩
-  -- Move that pivotal letter to i, preserving the observed prefix.
-  let u := ofFn (read w ∘ exchange i j)
-  have obs : x.val.take t = u.val.take t := by
-    refine same.trans ((prefix_eq (by omega) pre).trans (Word.agree.mpr ?_))
-    intro k hk
-    have ki : k ≠ i := by intro h; subst k; omega
-    have kj : k ≠ j := by intro h; subst k; omega
-    simp [u, read_ofFn, exchange, ki, kj]
-  have full : u.val.Perm w.val := by
-    simpa only [List.take_of_length_le (Nat.le_of_eq u.property),
-      List.take_of_length_le (Nat.le_of_eq w.property)] using
-      (show (u.val.take m).Perm (w.val.take m) from exchange_perm w i j i.isLt j.isLt)
-  have done : D.stop u ≤ D.stop y :=
-    D.stop_of_perm (D.stop_of_perm (Nat.le_refl _) (List.Perm.of_eq pre))
-      (exchange_perm w i j (by omega) (by omega)).symm
-  exact ⟨u, obs, Nat.le_antisymm (hit ▸ done) (D.earliest_le obs),
-    D.pivotal_perm pivot full (by simp [u, read_ofFn, exchange])⟩
-
-/-- If placement never delays a decision, each ID fixed by the observed
-prefix must be inside the earliest possible stop, for as many positions
-as one can buy without overspending. -/
-theorem id_bound (place : Word α m → Word α m)
-    (perm : ∀ y, (place y).val.Perm y.val)
-    (early : ∀ y, D.stop (place y) ≤ D.stop y)
-    (x : Word α m) {t : Nat} (i p : Fin m) (start : t ≤ i.val) (lt : i.val < D.earliest x t)
-    (fixed : ∀ y : Word α m, x.val.take t = y.val.take t → read (place y) p = read y i) :
-    p.val < D.earliest x t := by
-  obtain ⟨y, same, hit, pivot⟩ := D.pivotal_at_earliest x i start lt
-  have publicPivot := D.pivotal_perm pivot (perm y) (fixed y same)
-  exact Nat.lt_of_lt_of_le (D.pivotal_before_stop publicPivot) (hit ▸ early y)
-
 section
 
 variable {x z : Word α m} (ids back : Fin m → Fin m)
@@ -319,7 +228,7 @@ variable {x z : Word α m} (ids back : Fin m → Fin m)
 
 include left right in
 /-- Move the observed answers to the front of any containing certificate. -/
-private theorem earliest_of_subset {t : Nat} (le : t ≤ D.stop z)
+theorem earliest_of_subset {t : Nat} (le : t ≤ D.stop z)
     (inside : ∀ i : Fin m, i.val < t → (ids i).val < D.stop z ∧ read z (ids i) = read x i) :
     D.earliest x t ≤ D.stop z := by
   obtain ⟨p, _, _, perm, fixed⟩ := Word.align (α := α) back right.injective
@@ -338,7 +247,7 @@ include left right placed
 serial prefix. This direction needs no price order. -/
 theorem within_stop
     (rule : ∀ i : Fin m, i.val < D.stop x → (ids i).val < D.earliest x i.val) :
-    ∀ i : Fin m, i.val < D.stop x → (ids i).val < D.stop z := by
+    D.stop x ≤ D.stop z ∧ ∀ i : Fin m, i.val < D.stop x → (ids i).val < D.stop z := by
   have go (t : Nat) (le : t ≤ D.stop x) :
       t ≤ D.stop z ∧ ∀ i : Fin m, i.val < t → (ids i).val < D.stop z := by
     induction t with
@@ -350,65 +259,8 @@ theorem within_stop
       refine ⟨Nat.lt_of_lt_of_le (D.open_earliest le) fit, fun i hi => ?_⟩
       have near := (D.staircase x (show i.val ≤ t by omega)).1
       exact Nat.lt_of_lt_of_le (rule i (by omega)) (Nat.le_trans near fit)
-  exact (go _ (Nat.le_refl _)).2
+  exact go _ (Nat.le_refl _)
 
 end
-
-/-- At zero allowance, each query stream stops at the public serial count
-and obeys the local ID rule (the conclusion of `Order.zero_ids`). If a whole
-block is committed at once, unlimited-capacity greedy covers the buyer's
-purchases on the very same assignment until greedy finishes. -/
-theorem covers_ids (ids : Word α m → Fin m → Fin m) (place : Word α m → Word α m)
-    (t : Word α m → Nat)
-    (zero : ∀ y, D.stop y = t y ∧ t y = D.stop (place y) ∧
-      ∀ i : Fin m, i.val < t y → (ids y i).val < D.earliest y i.val)
-    {q : Nat → Word α m → Nat} (policy : (D.audit (Schedule.unit m) 0).Policy q)
-    (last : ∀ n y, q n y ≤ t y)
-    (committed : ∀ n (x y : Word α m), x.val.take (q n x) = y.val.take (q n x) →
-      ∀ i : Fin m, i.val < q (n + 1) x → ids x i = ids y i)
-    (x : Word α m) (back : Fin m → Fin m)
-    (left : Function.LeftInverse back (ids x)) (right : Function.LeftInverse (ids x) back)
-    (placed : ∀ i, read (place x) (ids x i) = read x i) (r : Nat) :
-    let g := (D.audit (Schedule.unit m) 0).greedy
-    g r (place x) < D.stop (place x) →
-      q r x < t x ∧ q r x ≤ g r (place x) ∧
-        ∀ i : Fin m, i.val < q r x → (ids x i).val < g r (place x) := by
-  -- Play the whole block on a completion attaining the earliest possible stop.
-  have block (n : Nat) :
-      q (n + 1) x ≤ D.earliest x (q n x) ∧
-        ∀ i : Fin m, i.val < q (n + 1) x → (ids x i).val < D.earliest x (q n x) := by
-    obtain ⟨y, obs, hit⟩ := D.earliest_attained x (q n x)
-    have next := policy.causal n x y (policy.agree n x y obs) obs
-    obtain ⟨stop, _, rule⟩ := zero y
-    have bound : q (n + 1) x ≤ t y := next.symm ▸ last (n + 1) y
-    rw [← hit, stop]
-    refine ⟨bound, fun i hi => ?_⟩
-    rw [committed n x y obs i hi]
-    exact Nat.lt_of_lt_of_le (rule i (Nat.lt_of_lt_of_le hi bound))
-      (Nat.le_trans (D.earliest_le rfl) (Nat.le_of_eq stop))
-  -- A certificate covering greedy's prefix also covers all earlier purchases.
-  intro g
-  induction r with
-  | zero => simp [g, policy.start, Audit.greedy, (zero x).2.1]
-  | succ n ih =>
-    intro miss
-    have prev : g n (place x) < D.stop (place x) :=
-      Nat.lt_of_le_of_lt ((D.audit _ _).greedy_advance _ _) miss
-    obtain ⟨_, size, inside⟩ := ih prev
-    obtain ⟨y, eq, hit⟩ := D.earliest_attained (place x) (g n (place x))
-    have openY : g n (place x) < D.stop y := by rw [hit]; exact D.open_earliest prev
-    have near : D.earliest x (q n x) ≤ D.stop y := by
-      apply D.earliest_of_subset (ids x) back left right (by omega)
-      intro i hi
-      have old := inside i hi
-      exact ⟨by omega, (Word.agree.mp eq _ old).symm.trans (placed i)⟩
-    have step : g (n + 1) (place x) = D.stop y := by
-      change (D.audit (Schedule.unit m) 0).step (place x) n (g n (place x)) = _
-      rw [D.step_eq _ prev, Schedule.unit_endpoint, ← hit, Nat.add_zero, Nat.min_eq_right (D.stop_le y)]
-    obtain ⟨bound, all⟩ := block n
-    rw [step] at miss ⊢
-    have le := Nat.le_trans bound near
-    exact ⟨by rw [(zero x).2.1]; exact Nat.lt_of_le_of_lt le miss,
-      le, fun i hi => Nat.lt_of_lt_of_le (all i hi) near⟩
 
 end SameVerdict.Decision

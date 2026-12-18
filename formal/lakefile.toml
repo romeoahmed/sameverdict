@@ -5,6 +5,9 @@ builtinLint = true
 [leanOptions]
 autoImplicit = false
 warningAsError = true
+linter.extra = true
+weak.linter.mathlibStandardSet = true
+weak.linter.style.header = false
 
 [[lean_lib]]
 name = "SameVerdict"

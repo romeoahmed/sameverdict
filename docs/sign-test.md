@@ -2,38 +2,40 @@
 
 [Overview](../README.md) · [Scheduling](theory.md) · [Lean proofs](../formal/README.md) · [Python](../src/sameverdict/decision.py)
 
-Freeze two predictions on each of $B>0$ rows. Only their $N$ disagreements
-can change the loss difference. Among those, let $W$ count correct
-challenger predictions and $L$ correct incumbent predictions. The
-remaining $N-W-L$ are ties, where both are wrong. Common errors cancel.
+Fix an incumbent and a challenger on the same $B>0$ rows. On rows where
+they agree, their 0–1 losses cancel. Among the $N$ disagreements, count
+a win ($W$) when only the challenger is correct, a loss ($L$) when only
+the incumbent is correct, and a tie when both are wrong. Then
 
 $$
 \operatorname{loss}_{\rm old}-\operatorname{loss}_{\rm new}=\frac{W-L}{B}.
 $$
 
-We test $W\le L$ against $W>L$ for whole-batch 0–1 loss. Fix a sample
-size $m\le N$ and a rational level $0<\alpha<1$. Draw $m$ disagreement
-IDs uniformly without replacement. The only randomness in the guarantee
-is this draw. The conclusion concerns the frozen batch and the chosen
-direction. Changing the population, loss or models after seeing labels
-requires a separate analysis.
+To test $W\le L$ against $W>L$, fix a panel size $m\le N$ and a rational
+level $0<\alpha<1$. Sample $m$ disagreements uniformly without replacement.
+Under the null, the probability of approving the challenger is at most
+$\alpha$ over this draw. The result concerns these predictions, this
+batch and this direction of comparison.
 
 ## The terminal test
 
-Let $h$ be the number of non-ties **in the full panel**, $a$ the number
-of wins and $U=N-m$. Of the $M=W+L$ population non-ties, exactly $M-h$
-lie outside the panel. Hence $h\le M\le h+U$.
+Write $h$ and $a$ for the numbers of non-ties and wins in the **full
+sampled panel**. Let $U=N-m$ count unsampled disagreements. Of the $M=W+L$
+population non-ties, $M-h$ lie outside the panel, so $h\le M\le h+U$.
 
-Conditional on $h$, each $h$-subset of non-ties has exactly
-$\binom{N-M}{m-h}$ completions by ties. Write
+Conditional on $h$, each $h$-subset of the non-ties has the same
+$\binom{N-M}{m-h}$ completions by ties. The subset is therefore uniform.
+For a candidate population with $w$ wins and $l$ losses, the number of
+ways to select exactly $i$ wins and the count with at least $a$ wins are
 
 $$
 M_{w,l}(h,i)=\binom wi\binom l{h-i},\qquad
 T_{w,l}(h,a)=\sum_{i=a}^h M_{w,l}(h,i).
 $$
 
-The mass and tail here count subsets. Use a zero binomial coefficient
-outside the support. Define the null envelope and the first passing count
+Take out-of-range binomial coefficients to be zero. Dividing by
+$\binom{w+l}h$ gives the conditional upper-tail probability. Maximize
+it over compatible null populations and take the first passing count
 
 $$
 p_h(a)=\max_{\substack{w\le l\\ h\le w+l\le h+U}}
@@ -41,16 +43,23 @@ p_h(a)=\max_{\substack{w\le l\\ h\le w+l\le h+U}}
 c_h=\min\{a\in\{0,\dots,h+1\}:p_h(a)\le\alpha\}.
 $$
 
-The sentinel $h+1$ always passes. Approve if $a\ge c_h$. At the actual
-null composition the conditional approval probability is at most
-$p_h(c_h)\le\alpha$. Average over $h$. This bound holds for any ordering
-of each selected set because batching preserves every terminal verdict.
-A census approves exactly a strict improvement. An empty panel retains
-the incumbent. See [the subset count](../formal/SameVerdict/Sign/Sampling.lean)
-and [the classifier theorem](../formal/SameVerdict/Sign/Classification.lean).
+Approve if $a\ge c_h$. The sentinel $h+1$ has zero tail, so a cutoff
+always exists. For each possible $h$ under the null the true $(W,L)$
+appears in the maximum. Writing $K$ for the random non-tie count,
 
-Early stopping preserves the full panel's verdict and both kinds of
-decision error. Its receipt need not determine the final p-value.
+$$
+\Pr(\text{approve})
+=\sum_h\Pr(K=h)\frac{T_{W,L}(h,c_h)}{\binom{W+L}h}
+\le\sum_h\Pr(K=h)\alpha=\alpha.
+$$
+
+Sum only over $h$ of positive probability. A census gives $h=W+L$
+and $a=W$, so approval is equivalent to $W>L$. An empty panel retains
+the incumbent. See [Sampling](../formal/SameVerdict/Sign/Sampling.lean)
+and [Classification](../formal/SameVerdict/Sign/Classification.lean).
+
+Early stopping preserves the verdict for every ordering of the selected
+set. The receipt need not reveal the final $h$, $a$ or p-value.
 
 ## How two gaps determine the next order
 
@@ -68,32 +77,40 @@ An urn with no wins contributes zero. For the right inequality, insert
 a loss at a uniform position. The new first $h+1$ contain all original
 first $h$ draws. Maximize in each direction.
 
-Thus $c_0=1$ and $c_{h+1}-c_h\in\{0,1\}$. For any normalized table
-$0\le c_h\le h+1$, this slope rule is equivalent to requiring that
-improving a loss to a tie or a tie to a win preserves approval.
-It is the only shape constraint the scheduler uses.
+Taking $a=c_h$ in the left inequality gives $c_{h+1}\le c_h+1$.
+Taking $a=c_{h+1}$ in the right gives $c_h\le c_{h+1}$. Thus $c_0=1$
+and each step rises by zero or one. For cutoffs in $[0,h+1]$, this
+[slope condition](../formal/SameVerdict/Cutoff.lean) is equivalent to
+preserving approval when a loss becomes a tie or a tie becomes a win.
 
-After $w$ wins, $z$ ties and $l$ losses put $H=m-z$. The gaps are
+After observing $w$ wins, $z$ ties and $l$ losses, write $u=m-w-z-l$
+for the number unread. The largest possible final non-tie count is
+$H=m-z=w+l+u$. By monotonicity, filling all unread positions with
+losses gives the least favorable outcome, and filling them with wins
+gives the most favorable. Both completions have $H$ non-ties.
 
-$$
-g_+=c_H-w,\qquad g_-=H+1-c_H-l.
-$$
+| Decision forced | Extreme completion         | Equivalent gap test           |
+| --------------- | -------------------------- | ----------------------------- |
+| Approve         | Even $w$ wins suffice      | $g_+=c_H-w\le0$               |
+| Retain          | Even $w+u$ wins fall short | $g_-=w+u+1-c_H=H+1-c_H-l\le0$ |
 
-A win reduces $g_+$ by one, a loss reduces $g_-$ by one and a tie
-reduces exactly one of them by one. Their sum is the unread count plus
-one. A nonpositive gap fixes its verdict. Otherwise, repeating the nearer
-extreme closes its gap in exactly $\min(g_+,g_-)$ purchases. No extension
-can close either gap faster.
+The gaps sum to $u+1$. A win reduces $g_+$ by one and a loss reduces
+$g_-$ by one. A tie lowers $H$ by one, so the slope condition makes
+exactly one gap shrink by one. While both gaps are positive, neither
+can close in fewer than $\min(g_+,g_-)$ observations. Repeating wins
+or losses toward the nearer boundary attains that minimum.
 
 Equivalently, $w+c_m-c_H$ is a running binary score with fixed threshold
 $c_m$. The [encoding](../formal/SameVerdict/Cutoff.lean) preserves both gaps.
-It can destroy exchangeability. For instance, two ties under strict
-majority encode as 1 then 0 with certainty. Keep the original ternary
-symbols for probability calculations.
+It can destroy exchangeability. On a two-vote panel with strict
+majority, two ties encode as 1 then 0 with certainty. Keep the original
+ternary symbols for probability calculations.
 
-At $N=512$, $m=64$ and $\alpha=1/20$, [the cutoff is 39](../formal/SameVerdict/Example.lean).
-The initial gaps are 39 and 26. After 10 wins and 16 losses they are
-29 and 10. Ten more labels are safe at zero allowance. The horizon stays 64. The same gaps give the [remaining deadline](theory.md#check-the-remaining-deadline-during-a-run).
+For $N=512$, $m=64$ and $\alpha=1/20$, [`Example.cutoff`](../formal/SameVerdict/Example.lean)
+gives $c_{64}=39$. After 10 wins and 16 losses, the gaps are $39-10=29$
+and $65-39-16=10$. With zero allowance and unlimited capacity, the
+next batch contains ten labels. The [remaining deadline](theory.md#check-the-remaining-deadline-during-a-run)
+depends only on these counts, regardless of their order.
 
 ## Calibrating the whole table in one pass
 
@@ -105,8 +122,27 @@ discard urns with $w<a$ since their tail is zero. Otherwise $2w\ge h$,
 so we can delete surplus losses until the urn is balanced. Deleting a
 loss can only increase the number of wins in the first $h$ draws.
 
-Now let $n=2r\ge h$ and abbreviate $T_r=T_{r,r}(h,a)$. Counting the
-insertion of one win and one loss gives the [identity](../formal/SameVerdict/Sign/Urn.lean)
+It remains to compare balanced urns. Put $n=2r\ge h$,
+$T_r=T_{r,r}(h,a)$ and $S=T_{r+1,r}(h,a)$. Add one win and then one
+loss, keeping the draw size $h$ fixed. The [insertion counts](../formal/SameVerdict/Sign/Urn.lean)
+give
+
+$$
+\begin{aligned}
+(n+1-h)S &=(n+1)T_r+(h-a+1)M_{r,r}(h,a-1),\\
+(n+2-h)T_{r+1} &=(n+2)S-aM_{r+1,r}(h,a).
+\end{aligned}
+$$
+
+For the first line, start with any old $h$-subset. Choose one of the
+$n+1$ items and swap its membership with the new win. Each resulting
+subset has $n+1-h$ preimages. A previously failing subset passes only
+when the swap removes one of its $h-a+1$ losses at exactly $a-1$ wins.
+For the second line, a new loss can spoil a passing subset only by
+replacing one of exactly $a$ wins.
+
+Eliminate $S$ using the binomial identity
+$(r+1)(h-a+1)M_{r,r}(h,a-1)=(r+a-h)aM_{r+1,r}(h,a)$. This yields
 
 $$
 \begin{aligned}
@@ -116,19 +152,27 @@ $$
 \end{aligned}
 $$
 
-The denominator $\binom nh$ scales by the same factors without the last
-term. That term is nonnegative. Hence the tail probability increases
-weakly up to $r=\lfloor(h+U)/2\rfloor$. For $U=0$ use
+The denominator satisfies
+$(n+2-h)(n+1-h)\binom{n+2}h=(n+2)(n+1)\binom nh$.
+Since $2a-1-h\ge0$, the correction term is nonnegative. The tail
+probability is therefore largest at $r=\lfloor(h+U)/2\rfloor$.
+For $U=0$ use
 $c_h=\lfloor h/2\rfloor+1$ directly. The [envelope proof](../formal/SameVerdict/Sign/Test.lean)
 uses integer comparisons throughout.
 
 ### Counting the next boundary
 
-During calibration only, let $a=c_h-1$, $b=h-a$. In the current balanced
-urn, keep the numbers of $h$-subsets with more than $a$ wins, exactly $a$
-wins and any number of wins. Denote them by $A,B,C$. Start at $(0,1,1)$
-for $h=0$. Interlacing leaves just one question for the next row. Does
-$a+1$ still pass?
+For $U>0$, let $r=\lfloor(h+U)/2\rfloor$ and use $a=c_h-1$ for the
+last failing count. Set $b=h-a$. Store three counts of $h$-subsets of the
+balanced urn. Let $A$ count subsets above $a$ wins, $B$ those with
+exactly $a$ wins, and $C$ all subsets of size $h$. Start at $(0,1,1)$
+for $h=0$.
+
+The boundary mass $B$ is positive. Counts up to $\lfloor h/2\rfloor$
+fail, and no compatible null urn has more than $r$ wins. Thus
+$\lfloor h/2\rfloor\le a\le r$ and $b\le\lceil h/2\rceil\le r$.
+Both counts fit in the balanced urn. By interlacing, the next cutoff
+is either $a+1$ or $a+2$. We only need to test $a+1$.
 
 Count $(h+1)$-subsets with at least $a+1$ wins in the current urn. Extend
 each subset above the boundary by any unused item, or one on the boundary
@@ -140,7 +184,9 @@ $$
 
 If $h+U$ is even, the urn stays fixed and the candidate tail count is
 $A'=D$. If $h+U$ is odd, the next urn gains one win and one loss. Split
-according to taking neither, exactly one, or both new items.
+according to taking neither, exactly one, or both new items. Taking
+only the new win leaves $A+B$ choices. Taking only the new loss leaves
+$A$ choices. Hence
 
 $$
 A'=D+(2A+B)+\frac{hA+bB}{U}.
@@ -153,7 +199,8 @@ each such subset $2r-h+1=U$ times. At $h=0$ this term is zero.
 Let $r'$ be the new half-size and $C'=\binom{2r'}{h+1}$. Increase the
 cutoff by $\Delta=1$ if $a<b$ (the candidate is at or below half) or
 $A'>\alpha C'$. Otherwise $\Delta=0$. Equality at the level passes.
-The next triple is
+If the cutoff rises, remove the count at exactly $a+1$ wins from
+$A'$. In either case the next triple is
 
 $$
 \left(A'-\Delta B',\,B',\,C'\right),\qquad
@@ -161,9 +208,9 @@ B'=\binom{r'}{a+\Delta}\binom{r'}{b+1-\Delta}.
 $$
 
 The [integer recurrence](../formal/SameVerdict/Sign/Calibration.lean) cancels
-consecutive binomial factors. Write $(x,y)$
-for $(a,b)$ if the cutoff rises and $(b,a)$ otherwise. In both cases
-$x$ is the count that increases. For example,
+consecutive binomial factors. Let $(x,y)=(a,b)$ if the cutoff rises
+and $(x,y)=(b,a)$ otherwise. In either case $x$ is the count that
+increases, giving
 
 $$
 \frac{B'}{B}=
@@ -179,8 +226,10 @@ so the bit cost per update varies.
 
 ## How much can ties move a cutoff?
 
-The [round bound](rounds.md) needs control over a block of $j$ ties
-starting anywhere. With $C=\lfloor\sqrt{4+1/(2\alpha)}\rfloor+1$,
+The [round bound](rounds.md) approximates a tie by half a win. A block
+of $j$ ties takes the cutoff index from $h+j$ down to $h$, so its
+actual contribution to the running score is $c_{h+j}-c_h$.
+With $C=\lfloor\sqrt{4+1/(2\alpha)}\rfloor+1$,
 
 $$
 \boxed{\left|c_{h+j}-c_h-\frac j2\right|\le(8C+1)\sqrt j.}
@@ -206,8 +255,8 @@ $$
 =hZ-2r\binom{2r-2}{h-2}\le hZ.
 $$
 
-The inequality holds directly for $h=0,1$. At $a=c_h-1$ the test
-fails. If $2a>h$ its tail exceeds $\alpha Z$, hence
+Here $[x]_+=\max(x,0)$. The inequality holds directly for $h=0,1$.
+At $a=c_h-1$ the test fails. If $2a>h$, the tail exceeds $\alpha Z$, so
 $[2a-h]_+^2\le h/(2\alpha)$. Below or at half the left side is zero.
 Adding two and applying Cauchy–Schwarz gives
 
@@ -226,9 +275,12 @@ $$
 XT'=YT+(D-1)(r+1)M_{r,r}(h+1,a),\qquad XZ'=YZ.
 $$
 
-Thus passing in the new row implies passing in the old row, so
-$c_{h+2}\ge c_h+1$. To bound the increase from above, compare the
-last term and the old atom to the new atom. Cancelling binomial
+Dividing by $XZ'=YZ$ shows that the tail probability cannot decrease.
+If $a+1=c_{h+2}$, strict majority gives $2a>h$, so passing in the new
+row implies passing at $a$ in the old one. Thus $c_{h+2}\ge c_h+1$.
+
+To bound the increase from above, compare the correction term and
+the old boundary count $M$ to the new count $M'$. Cancelling binomial
 factors gives
 
 $$
@@ -248,8 +300,9 @@ For induction, multiply the previous inequality by $Y$ and insert the
 shift identity. After dividing by $X$, the old factor $h_i+1$ grows
 to at most $h_i+2$. The added term costs at most
 $(D-1)M_{i+1}/(h_i+1)$. Both fit the displayed bound at $i+1$.
-If $2kD\le h+1$, its coefficient is at most one. Raising the threshold
-one more win removes that entire atom. Consequently
+If $2kD\le h+1$, then $k(D-1)\le(h+1)/2$ and $h_k+1\le2(h+1)$.
+The coefficient is at most one. Raising the threshold by one removes
+the entire boundary mass $M_k$, so the resulting tail passes. Consequently
 
 $$
 k\le c_{h+2k}-c_h\le k+1\qquad(2kD\le h+1).

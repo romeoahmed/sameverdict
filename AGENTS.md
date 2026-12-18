@@ -3,48 +3,33 @@
 Reply in the user's language. Use English in the repository, figures and
 CLI. Keep unrelated working-tree changes intact.
 
-## Where to make a change
+## Keep the decision and schedule separate
 
-- `src/sameverdict/decision.py` defines the terminal rule and the two gaps.
-  Derive changes to the null or cutoffs in [the sign test](docs/sign-test.md)
-  before using them to approve a switch.
-- `src/sameverdict/schedule.py` sets endpoints from prices, capacity and the
-  earliest possible stop. Keep the [proof](docs/theory.md) in sync.
-- `src/sameverdict/audit.py` freezes the panel, buys whole blocks and replays
-  receipts. Charge both endpoints of a pair in the same request.
-- `benchmarks/` counts possible outcomes. Keep full labels, histogram
-  counts and model training out of scheduling. The wheel uses only the
-  standard library.
-- [`formal/`](formal/README.md) contains the Lean proofs. Keep general
-  symmetric decisions separate from ternary cutoffs. Match changes to
-  the rule, scheduler or counting law to the corresponding definitions
-  and theorems. Keep the Python wheel independent.
+- [Decision](src/sameverdict/decision.py) defines the terminal verdict
+  and the two gaps. Derive changes to the null or cutoffs in the
+  [sign test](docs/sign-test.md).
+- [Schedule](src/sameverdict/schedule.py) chooses endpoints from the
+  earliest possible stop, prices, allowance and capacity. Keep the
+  [derivation](docs/theory.md) and [Lean proofs](formal/README.md) in sync.
+- [Audit](src/sameverdict/audit.py) freezes the draw, buys whole batches
+  and replays receipts. Charge both scores of a pair together. Choose
+  requests from purchased answers only. Stop at the first decisive
+  response and replay against trusted inputs and source labels.
+- [Benchmarks](benchmarks/) may inspect full histograms. Keep these
+  counts and model training out of the dispatcher. The wheel uses only
+  the standard library.
 
-## Research contract
-
-Freeze the finite batch, both policies, predictions, eligibility, matching,
-sampling law, draw, prices and terminal decision before paying. Use only
-purchased answers to choose a block. Stop at the first decisive response.
-Replay against trusted inputs and source labels. Preserve the original
-horizon, budget and order.
-
-For classifier comparisons report whole-batch loss, accepted errors, actual
-cost and rounds. The current classifier API assumes full coverage and 0–1
-loss. In the archived studies a paired audit requires equal positive
-accepted counts. At varying coverage fix the rejection price and loss,
-average over the whole batch and fold constant gains into the null cap.
-
-[Preregister external studies](docs/protocol.md) before viewing outcomes.
-Disclose selection using paid labels. Report negative, null and unaffordable
-cases. Mark post-outcome work exploratory. Distinguish published claims,
-derivations and conjectures. Keep data and receipts under `data/` and
-`runs/` locally. Preserve signed protocols and results in Git history.
+[Preregister external comparisons](docs/protocol.md#external-study-proposal)
+before seeing outcomes. The classifier API assumes full coverage and
+whole-batch 0–1 loss. Keep data and receipts local under `data/` and
+`runs/`. Preserve signed protocols and results in Git history.
 
 ## Verify from the repository root
 
-Use Python 3.15 and [uv](https://docs.astral.sh/uv/). Treat warnings as
-errors. For changes to a decision or dispatch, compare small populations
-against direct tails, all completions and first crossings by definition.
+Use [uv](https://docs.astral.sh/uv/) with the [project requirements](pyproject.toml).
+Treat warnings as errors. When changing the rule or scheduler, check small
+cases against direct tail counts, exhaustive completions or the first
+decisive prefix, as appropriate.
 
 ```sh
 uv sync --locked
@@ -72,7 +57,8 @@ through [`SameVerdict.lean`](formal/SameVerdict.lean), directly or via
 an existing import. Review the hypotheses and keep proofs free of
 placeholders and extra axioms.
 
-Build only the affected module locally, for example
-`cd formal && lake build SameVerdict.Frontier`. Leave full builds, import
-checks and [sandboxed replay](formal/README.md#build-and-check) to
-[Linux CI](.github/workflows/lean.yml) unless explicitly requested.
+Keep the decision and scheduling core free of Mathlib imports. Separate
+general symmetric decisions from ternary cutoffs. Build the affected
+target while editing, then run the [local Lean checks](formal/README.md#build-and-check)
+with the same dependency cache. Fix warnings at the source. Leave
+sandboxed kernel replay to [Linux CI](.github/workflows/lean.yml).

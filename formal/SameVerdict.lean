@@ -1,6 +1,7 @@
 module
 
-public import SameVerdict.Counting.Population
+public import SameVerdict.Commitment
+public import SameVerdict.Counting.Benchmark
 public import SameVerdict.Example
 public import SameVerdict.Rounds.Optimality
 public import SameVerdict.Rounds.Sign

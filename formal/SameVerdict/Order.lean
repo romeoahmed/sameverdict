@@ -10,12 +10,12 @@ import Mathlib.Algebra.BigOperators.Fin
 /-!
 # Coupling adaptive choices of fresh IDs
 
-Index a buyer by the answer word in query order. Its i-th ID can depend on
-earlier answers. The ID order within a batch can be fixed in advance. Extend
-a stopped run by listing unused IDs to obtain a full permutation.
+Read `x` in query order and `O.place x` in public order. The permutation
+`O.ids x` sends query positions to public IDs. Its next ID can depend only
+on earlier answers. List unused IDs after the buyer stops.
 
-The induced placement map is injective and preserves counts. Thus on a
-uniform histogram it preserves the entire law, including rare deadlines.
+Placing and replaying are inverse operations, so each histogram has the
+same uniform law in both orders. The two stopping times need not coincide.
 -/
 
 @[expose] public section
@@ -26,57 +26,121 @@ open Finset Word
 
 variable {m : ℕ}
 
+/-- First k IDs in public order. -/
+def initial (m k : ℕ) : Finset (Fin m) := {i | i.val < k}
+
+@[simp] theorem mem_initial {i : Fin m} {k : ℕ} : i ∈ initial m k ↔ i.val < k := by
+  simp [initial]
+
+theorem initial_mono (m : ℕ) : Monotone (initial m) :=
+  fun _ _ le _ hi => mem_initial.mpr ((mem_initial.mp hi).trans_le le)
+
+theorem card_initial {k : ℕ} (fit : k ≤ m) : #(initial m k) = k :=
+  Fin.card_filter_val_lt.trans (min_eq_right fit)
+
 /-- The cost of the first t positions of a given price list. -/
-def bill (price : Fin m → ℕ) (t : ℕ) : ℕ :=
-  ∑ i : Fin m, (if i.val < t then 1 else 0) * price i
+def bill (price : Fin m → ℕ) (t : ℕ) : ℕ := ∑ i ∈ initial m t, price i
 
-theorem bill_eq (p : Fin m → ℕ) (t : ℕ) : bill p t = ((List.ofFn p).take t).sum := by
-  simp only [bill, List.sum_take_ofFn, sum_filter, ite_mul, zero_mul, one_mul]
+theorem bill_eq (p : Fin m → ℕ) (t : ℕ) : bill p t = ((List.ofFn p).take t).sum :=
+  (List.sum_take_ofFn p t).symm
 
-theorem bill_mono (p : Fin m → ℕ) : Monotone (bill p) := by
-  intro i j le
-  rw [bill_eq, bill_eq]
-  exact (Schedule.ofPrices (List.ofFn p) 1 (by decide)).mono le
+theorem bill_mono (p : Fin m → ℕ) : Monotone (bill p) :=
+  (sum_mono_set p).comp (initial_mono m)
 
 theorem Schedule.price_eq_bill (p : Fin m → ℕ) (k : ℕ) (hk : 0 < k) :
     (Schedule.ofPrices (List.ofFn p) k hk).price = bill p :=
   funext fun t => (bill_eq p t).symm
 
 theorem bill_one {t : ℕ} (le : t ≤ m) : bill (fun _ : Fin m => 1) t = t := by
-  simp only [bill, mul_one, ← card_filter]
-  conv_rhs => rw [← card_range t]
-  refine card_bij (fun i _ => i.val) (fun i hi => mem_range.mpr (mem_filter.mp hi).2)
-    (fun _ _ _ _ eq => Fin.ext eq) ?_
-  intro i hi
-  have lt := mem_range.mp hi
-  exact ⟨⟨i, lt.trans_le le⟩, mem_filter.mpr ⟨mem_univ _, lt⟩, rfl⟩
+  simp [bill, card_initial le]
 
 theorem cheapest {price : Fin m → ℕ} (sorted : Monotone price) (π : Equiv.Perm (Fin m)) (t : ℕ) :
     bill price t ≤ bill (price ∘ π) t := by
-  have initial : Antitone (fun i : Fin m => if i.val < t then 1 else 0 : Fin m → ℕ) := by
+  have indicator : Antitone (fun i : Fin m => if i.val < t then 1 else 0 : Fin m → ℕ) := by
     intro i j le
     dsimp only
     split <;> split <;> omega
-  exact (initial.antivary sorted).sum_mul_le_sum_mul_comp_perm (σ := π)
+  simpa only [bill, initial, sum_filter, ite_mul, one_mul, zero_mul, Function.comp_apply] using
+    (indicator.antivary sorted).sum_mul_le_sum_mul_comp_perm (σ := π)
 
 /-- Fresh-ID order as a function of answers, including unused positions. -/
 structure Order (α : Type) (m : ℕ) where
+  /-- Map query positions to public IDs. Unused IDs complete the permutation. -/
   ids : Word α m → Equiv.Perm (Fin m)
   causal : ∀ (i : Fin m) (x y : Word α m), x.val.take i = y.val.take i → ids x i = ids y i
+
+/-- Read a fixed assignment in the specified order of IDs. -/
+def Word.permute {α : Type} (x : Word α m) (π : Equiv.Perm (Fin m)) : Word α m :=
+  ofFn (read x ∘ π)
+
+theorem Word.permute_perm {α : Type} (x : Word α m) (π : Equiv.Perm (Fin m)) :
+    (x.permute π).val.Perm x.val := by
+  simpa only [permute, ofFn, list_read] using π.ofFn_comp_perm (read x)
+
+/-- The answers of a certificate can be read at any distinct IDs. -/
+theorem Decision.certifies {α V : Type} (D : Decision α V m) {x : Word α m} {t : ℕ}
+    (done : D.stop x ≤ t) (π : Equiv.Perm (Fin m)) (z : Word α m)
+    (same : ∀ i : Fin m, i.val < t → read z (π i) = read x i) : D.verdict x = D.verdict z := by
+  refine (D.stop_le_iff.mp done (z.permute π) ?_).trans (D.invariant (z.permute_perm π))
+  apply Word.agree.mpr
+  intro i hi
+  simp only [Word.permute, read_ofFn, Function.comp_apply, same i hi]
+
+/-- A public prefix that contains the image of a certificate decides. -/
+theorem Decision.stop_of_image {α V : Type} (D : Decision α V m)
+    {x y : Word α m} {t k : ℕ} (done : D.stop x ≤ t) (π : Equiv.Perm (Fin m))
+    (placed : ∀ i, read y (π i) = read x i) (inside : ∀ i : Fin m, i.val < t → (π i).val < k) :
+    D.stop y ≤ k := by
+  apply D.stop_le_iff.mpr
+  intro z eq
+  refine (D.certifies done π y (fun i _ => placed i)).symm.trans (D.certifies done π z ?_)
+  intro i hi
+  rw [← Word.agree.mp eq _ (inside i hi), placed]
 
 namespace Order
 
 variable {α V : Type} (O : Order α m)
 
-/-- Put each answer back at the queried ID. -/
-def place (x : Word α m) : Word α m :=
-  ⟨List.ofFn (read x ∘ (O.ids x).symm), List.length_ofFn⟩
+/-- All IDs in the first k requests, independent of their order. -/
+def purchases (x : Word α m) (k : ℕ) : Finset (Fin m) :=
+  (initial m k).map (O.ids x).toEmbedding
 
-theorem perm (x : Word α m) : (O.place x).val.Perm x.val := by
-  simpa only [list_read, place] using Equiv.Perm.ofFn_comp_perm (O.ids x).symm (read x)
+section
+
+variable {x : Word α m} {k l : ℕ}
+
+@[simp] theorem mem_purchases {i : Fin m} :
+    O.ids x i ∈ O.purchases x k ↔ i.val < k := by
+  simp [purchases]
+
+theorem purchases_mono (x : Word α m) : Monotone (O.purchases x) :=
+  fun _ _ le => map_subset_map.mpr (initial_mono m le)
+
+theorem card_purchases (fit : k ≤ m) : #(O.purchases x k) = k := by
+  rw [purchases, card_map, card_initial fit]
+
+theorem purchases_subset :
+    O.purchases x k ⊆ initial m l ↔ ∀ i : Fin m, i.val < k → (O.ids x i).val < l := by
+  constructor
+  · exact fun sub i hi => mem_initial.mp (sub (O.mem_purchases.mpr hi))
+  · intro inside j hj
+    obtain ⟨i, rfl⟩ := (O.ids x).surjective j
+    exact mem_initial.mpr (inside i (O.mem_purchases.mp hj))
+
+theorem bill_purchases (p : Fin m → ℕ) (x : Word α m) (k : ℕ) :
+    ∑ i ∈ O.purchases x k, p i = bill (p ∘ O.ids x) k := by
+  simp only [purchases, sum_map, Equiv.toEmbedding_apply, bill, Function.comp_apply]
+
+end
+
+/-- Put each answer back at the queried ID. -/
+def place (x : Word α m) : Word α m := x.permute (O.ids x).symm
+
+theorem perm (x : Word α m) : (O.place x).val.Perm x.val :=
+  x.permute_perm (O.ids x).symm
 
 theorem placed (x : Word α m) (i : Fin m) : read (O.place x) (O.ids x i) = read x i := by
-  simp [Word.read, place]
+  simp [place, Word.permute, read_ofFn]
 
 theorem injective : Function.Injective O.place := by
   intro x y eq
@@ -91,11 +155,21 @@ theorem injective : Function.Injective O.place := by
       intro i hi
       have pre := prefix_eq (show i.val ≤ n by omega) prev
       rw [← O.placed x i, ← O.placed y i, eq, O.causal i x y pre]
-  exact Subtype.ext (by simpa [List.take_of_length_le (Nat.le_of_eq x.property),
-    List.take_of_length_le (Nat.le_of_eq y.property)] using same m le_rfl)
+  exact Word.eq_of_take (same m le_rfl)
 
-/-- No side information about labels. The fixed support is closed under
-reordering, e.g. all words with one specified histogram. -/
+/-- A causal buyer gives a bijection between response streams and public
+assignments. This holds on the full word space for any alphabet. -/
+theorem bijective : Function.Bijective O.place := by
+  refine ⟨O.injective, fun z => ?_⟩
+  obtain ⟨x, _, play⟩ := Word.follow (fun y i => O.ids y i) O.causal z z
+    (t := 0) (fun _ h => (Nat.not_lt_zero _ h).elim)
+  refine ⟨x, Word.eq_of_take (Word.agree.mpr ?_)⟩
+  intro j _
+  obtain ⟨i, rfl⟩ := (O.ids x).surjective j
+  rw [O.placed, play]
+
+/-- Placing answers preserves sums over any finite set closed under
+permutations, in particular all placements of a fixed histogram. -/
 theorem uniform {s : Finset (Word α m)}
     (closed : PermutationClosed s)
     {M : Type} [AddCommMonoid M] (f : Word α m → M) :
@@ -110,28 +184,43 @@ def Forced (x : Word α m) (t : ℕ) : Prop :=
   ∀ z : Word α m, (∀ i : Fin m, i.val < t → read z (O.ids x i) = read x i) →
     D.verdict (O.place x) = D.verdict z
 
-/-- Certainty on public IDs implies certainty in query order. -/
-theorem stop_necessary (x : Word α m) (known : O.Forced D x t) : D.stop x ≤ t := by
-  apply D.stop_le_iff.mpr
-  intro y eq
-  have consistent (i : Fin m) (lt : i.val < t) : read (O.place y) (O.ids x i) = read x i := by
-    rw [O.causal i x y (prefix_eq (Nat.le_of_lt lt) eq), O.placed, Word.agree.mp eq i lt]
-  exact (D.invariant (O.perm x)).symm.trans
-    ((known (O.place y) consistent).trans (D.invariant (O.perm y)))
+/-- Exactness can be tested in either coordinate system. A completion in
+public order pulls back along the fixed IDs on this response stream. -/
+theorem forced_iff {x : Word α m} : O.Forced D x t ↔ D.stop x ≤ t := by
+  constructor
+  · intro known
+    apply D.stop_le_iff.mpr
+    intro y eq
+    have consistent (i : Fin m) (lt : i.val < t) : read (O.place y) (O.ids x i) = read x i := by
+      rw [O.causal i x y (prefix_eq lt.le eq), O.placed, Word.agree.mp eq i lt]
+    exact (D.invariant (O.perm x)).symm.trans
+      ((known (O.place y) consistent).trans (D.invariant (O.perm y)))
+  · exact fun done z same => (D.invariant (O.perm x)).trans (D.certifies done _ z same)
+
+/-- Complete public certificates are sufficient in query order too. -/
+theorem forced_of_subset {x : Word α m} {k : ℕ}
+    (sub : initial m (D.stop (O.place x)) ⊆ O.purchases x k) : O.Forced D x k := by
+  intro z same
+  apply D.stop_le_iff.mp le_rfl z
+  apply Word.agree.mpr
+  intro j hj
+  obtain ⟨i, rfl⟩ := (O.ids x).surjective j
+  rw [O.placed, same i (O.mem_purchases.mp (sub (mem_initial.mpr hj)))]
 
 /-- A serial-price lower bound, without any budget assumption. -/
 theorem cost_lower (sorted : Monotone p) (x : Word α m) (known : O.Forced D x t) :
     bill p (D.stop x) ≤ bill (p ∘ O.ids x) t :=
-  Nat.le_trans (bill_mono p (O.stop_necessary D x known)) (cheapest sorted _ _)
+  Nat.le_trans (bill_mono p ((O.forced_iff D).mp known)) (cheapest sorted _ _)
 
-/-- Under a common response stream, choosing arbitrary fresh IDs cannot
-improve any deadline. The buyers may face different public assignments. -/
+/-- With nondecreasing prices, if the buyer finishes on `O.place x` by
+round `r`, public greedy finishes on `x` by that round. The comparison
+matches response streams, so the public assignments can differ. -/
 theorem deadline (sorted : Monotone p) (price : ∀ t ≤ m, S.price t = bill p t)
     (policy : (D.audit S e).Policy q)
     (paid : ∀ n x, bill (p ∘ O.ids x) (q n x) ≤ S.price (D.stop (O.place x)) + e)
-    (x : Word α m) (r : ℕ) (done : D.stop x ≤ q r x) :
+    (x : Word α m) (r : ℕ) (known : O.Forced D x (q r x)) :
     D.stop x ≤ (D.audit S e).greedy r x := by
-  refine D.deadline_of_transfer S O.place ?_ policy ?_ x r done
+  refine D.deadline_of_transfer S O.place ?_ policy ?_ x r ((O.forced_iff D).mp known)
   · intro y t k le fit
     exact Word.transfer (fun y i => O.ids y i) O.place (fun y => (O.ids y).injective)
       (fun y => (O.ids y).surjective) O.causal O.placed y le fit
@@ -151,23 +240,24 @@ theorem success_count {s : Finset (Word α m)} (closed : PermutationClosed s)
   apply sum_le_sum
   intro x _
   by_cases yes : success (O.place x) = true
-  · have done := O.stop_necessary D x (exact x yes)
-    simp [yes, O.deadline D sorted price policy paid x r done]
+  · simp [yes, O.deadline D sorted price policy paid x r (exact x yes)]
   · simp [yes]
 
-/-- No buyer guaranteeing r rounds on every placement can pay less. -/
+/-- At nondecreasing prices, every buyer guaranteeing `r` rounds on all
+assignments needs at least the optimal prefix allowance. -/
 theorem hard_price {d r : ℕ} (least : D.Minimum d) (sorted : Monotone p)
     (price : ∀ t ≤ m, S.price t = bill p t)
     (policy : (D.audit S e).Policy q)
     (paid : ∀ n x, bill (p ∘ O.ids x) (q n x) ≤ S.price (D.stop (O.place x)) + e)
     (exact : ∀ x, O.Forced D x (q r x)) :
     S.extraFor m d r ≤ e := by
-  rw [D.extraFor_eq S least, iSup_le_iff]
-  exact fun x => (D.required_iff S x).mpr
-    (O.deadline D sorted price policy paid x r (O.stop_necessary D x (exact x)))
+  obtain ⟨x, hard⟩ := D.hard_word least
+  rw [Schedule.extraFor_le_iff, ← hard]
+  exact O.deadline D sorted price policy paid x r (exact x)
 
-/-- With zero slack an exact buyer must pay the public serial bill on
-*each* placement. The lower and upper bounds are permutations of one another. -/
+/-- On a permutation-closed support, sorted prices bound each bill below
+in query order and the zero allowance bounds it above in public order.
+The two bounds have equal sums, so equality holds on every word. -/
 theorem zero_bill {s : Finset (Word α m)} (closed : PermutationClosed s)
     (sorted : Monotone p) (t : Word α m → ℕ)
     (exact : ∀ x ∈ s, O.Forced D x (t x))
@@ -181,49 +271,6 @@ theorem zero_bill {s : Finset (Word α m)} (closed : PermutationClosed s)
   have back := (eq x hx).ge
   exact ⟨le_antisymm (lower x hx) ((paid x hx).trans back),
     le_antisymm (paid x hx) (back.trans (lower x hx))⟩
-
-/-- Positive prices and zero allowance force the same IDs as public serial
-purchase. Even the next ID must lie inside the earliest possible stop. -/
-theorem zero_ids (s : Finset (Word α m)) (full : ∀ x, x ∈ s)
-    (sorted : Monotone p) (strict : ∀ i j, i < j → j ≤ m → bill p i < bill p j)
-    (t : Word α m → ℕ) (bound : ∀ x, t x ≤ m)
-    (exact : ∀ x, O.Forced D x (t x))
-    (paid : ∀ x, bill (p ∘ O.ids x) (t x) ≤ bill p (D.stop (O.place x))) :
-    ∀ x, D.stop x = t x ∧ t x = D.stop (O.place x) ∧
-      ∀ i : Fin m, i.val < t x → (O.ids x i).val < D.earliest x i.val := by
-  have both := O.zero_bill D (s := s) (fun _ _ y _ => full y) sorted t
-    (fun x _ => exact x) (fun x _ => paid x)
-  have early (x) : D.stop (O.place x) ≤ D.stop x := by
-    obtain ⟨lo, hi⟩ := both x (full x)
-    exact Nat.le_of_not_lt fun h => (strict _ _ h (D.stop_le _)).ne (lo.trans hi)
-  intro x
-  have le : t x ≤ D.stop (O.place x) := Nat.le_of_not_lt fun h =>
-    Nat.not_le.mpr (strict _ _ h (bound x)) ((cheapest sorted (O.ids x) (t x)).trans (paid x))
-  have done := O.stop_necessary D x (exact x)
-  have back := early x
-  refine ⟨Nat.le_antisymm done (le.trans back), Nat.le_antisymm le (back.trans done), fun i lt => ?_⟩
-  have pending : i.val < D.stop x := Nat.lt_of_lt_of_le lt (le.trans (early x))
-  refine D.id_bound O.place O.perm early x i (O.ids x i) (Nat.le_refl _) (D.open_earliest pending) ?_
-  intro y eq
-  rw [O.causal i x y eq, O.placed]
-
-/-- The local ID rule suffices at zero allowance, even with unsorted
-prices. Stop on the first certificate in query order. -/
-theorem bill_of_ids (p : Fin m → ℕ) (x : Word α m)
-    (rule : ∀ i : Fin m, i.val < D.stop x → (O.ids x i).val < D.earliest x i.val) :
-    bill (p ∘ O.ids x) (D.stop x) ≤ bill p (D.stop (O.place x)) := by
-  have inside := D.within_stop (O.ids x) (O.ids x).symm (O.ids x).symm_apply_apply
-    (O.ids x).apply_symm_apply (O.placed x) rule
-  let f := fun i : Fin m => (if i.val < D.stop (O.place x) then 1 else 0) * p i
-  have sum : bill p (D.stop (O.place x)) = ∑ i, f (O.ids x i) :=
-    (Equiv.sum_comp (O.ids x) f).symm
-  rw [sum]
-  unfold bill
-  apply sum_le_sum
-  intro i _
-  by_cases h : i.val < D.stop x
-  · simp [f, h, inside i h]
-  · simp [h]
 
 end Order
 end SameVerdict

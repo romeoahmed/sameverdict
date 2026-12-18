@@ -34,6 +34,7 @@ theorem rate_le (m : ℕ) : c.rate m ≤ 1 / 2 := by
   rw [one_mul]
   exact_mod_cast le
 
+/-- Win credit assigned to each vote when a tie counts as θ wins. -/
 def weight (θ : ℝ) : Vote → ℝ
   | win => 1
   | loss => 0
@@ -158,8 +159,9 @@ private theorem interpolate_min {r w l t n u v D : ℝ}
   · linarith only [high, mul_le_mul_of_nonneg_left hw left, mul_nonneg right yes]
   · linarith only [eq, low, mul_le_mul_of_nonneg_left hl left, mul_nonneg right no]
 
-/-- Every possible dispatch before the final open position makes geometric
-progress up to a single, uniform fourth-root error. -/
+/-- Fix an open prefix of length `n`. For any earlier length `t` the
+smaller gap is at least `rate · (n - t)` up to an error of order
+`(n - t)^(3/4)`. One tracking event controls all choices of `t`. -/
 theorem progress (openAt : n < c.stop x) (ha : 0 ≤ A) (reg : c.Regular x θ A)
     (track : x.Tracks (weight θ) n b) (lt : t < n) :
     c.rate m * (n - t : ℕ) ≤ (c.gap (x.val.take t) (m - t) : ℝ) +
@@ -186,6 +188,7 @@ theorem progress (openAt : n < c.stop x) (ha : 0 ≤ A) (reg : c.Regular x θ A)
       (sub_nonneg.mpr (Nat.cast_le.mpr lt.le))
     _ = _ := by field_simp
 
+/-- Indicator of the sign with smaller initial quota. Equal quotas select wins. -/
 def marked (m : ℕ) (v : Vote) : ℝ := if v = c.mark m then 1 else 0
 
 theorem marked_bound (m : ℕ) (v : Vote) : c.marked m v ∈ Set.Icc (0 : ℝ) 1 := by
