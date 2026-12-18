@@ -1,16 +1,113 @@
-# SameVerdict proofs
+# SameVerdict in Lean
 
-[Derivation](../docs/theory.md) · [Worked examples](SameVerdict/Example.lean) · [Library root](SameVerdict.lean)
+[Scheduling](../docs/theory.md) · [Query order](../docs/query-order.md) · [Design](../docs/design.md) · [Finite bounds](../docs/finite-rounds.md) · [Rates](../docs/rounds.md)
 
-Lean verifies the mathematical guarantees and a dispatcher for wins,
-ties and losses. The [worked sign test](SameVerdict/Example.lean)
-derives the allowance needed for six rounds and recalculates it for
-three remaining rounds. Python evaluates the [numerical benchmark](../docs/protocol.md).
-Its sampling, scheduling, billing and replay code are tested separately.
+Lean checks the path from a terminal decision to legal batches, the
+finite-population test and the analysis of shuffled panels. It includes
+an executable [dispatcher](SameVerdict/Dispatch.lean) and a worked
+[deadline calculation](SameVerdict/Example.lean). The Python package
+is a separate implementation.
+
+## Read the statements first
+
+The [library root](SameVerdict.lean) exports the public statements.
+The [module system](https://lean-lang.org/doc/reference/latest/Source-Files-and-Modules/)
+keeps proof details local. Names below are relative to `SameVerdict`.
+Run this from `formal/` after [building](#build-and-check).
+
+```sh
+printf '%s\n' 'import SameVerdict' \
+  '#check SameVerdict.Cutoff.majority_bounds' \
+  '#print axioms SameVerdict.Cutoff.majority_bounds' | lake env lean --stdin
+```
+
+[`#check`](https://lean-lang.org/doc/reference/latest/find/?domain=Verso.Genre.Manual.section&name=hash-check)
+shows the declaration with its hypotheses. [`#print axioms`](https://lean-lang.org/doc/reference/latest/ValidatingProofs/)
+reports transitive axiom dependencies. An ordinary hypothesis does
+not appear in that list. In particular, `Cutoff.majority_bounds` takes
+a [`Words.MajorityTable`](SameVerdict/Rounds/Certificates.lean) as an
+argument. Inspect the fields with `#print SameVerdict.Words.MajorityTable`.
+
+| Question                                        | Start here                                                                                                                  |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Which batch can I afford?                       | [`Audit.deadline_iff`](SameVerdict/Deadline.lean) and [`Audit.required_le_iff`](SameVerdict/Price.lean)                     |
+| How many rounds must I reserve?                 | [`Decision.unit_deadline_iff` and `Decision.remaining_iff`](SameVerdict/Frontier.lean)                                      |
+| Can a buyer choose different IDs?               | [`Order.zero_iff`](SameVerdict/Rigidity.lean) and [`Decision.sample_minimax`](SameVerdict/Counting/Population.lean)         |
+| Can another buyer improve the worst mean?       | [`Order.minimax`](SameVerdict/Rounds/Optimality.lean) and [`Cutoff.worstMean_bounds`](SameVerdict/Rounds/Mean.lean)         |
+| How much can a biased order change?             | [`Reorder.worst` and `Reorder.reachable_sample`](SameVerdict/Counting/Reorder.lean)                                         |
+| What does the sign test guarantee?              | [`Classification.audit_size` and `Classification.census`](SameVerdict/Sign/Classification.lean)                             |
+| Can a test meet the target power by a deadline? | [`Cutoff.timely_design_iff`](SameVerdict/Sign/Timely.lean) for binary alternatives                                          |
+| Which tally takes longest?                      | [`Cutoff.binary_score`](SameVerdict/Rounds/Binary.lean) and [`Cutoff.majority_score_iff`](SameVerdict/Rounds/Majority.lean) |
+| What changes with the margin?                   | [`Level.rate_floor`, `Level.center_gap` and `Level.sign_minimax`](SameVerdict/Rounds/Sign.lean)                             |
+
+## Follow a proof
+
+### From a verdict to a schedule
+
+- [Decision](SameVerdict/Decision.lean) models a symmetric verdict on
+  all words of a fixed length. `Decision.pivotal_path` constructs a
+  tight continuation from any open prefix. [Frontier](SameVerdict/Frontier.lean)
+  uses one such word to make every checkpoint tight at once.
+  [Feedback](SameVerdict/Feedback.lean) characterizes the summaries
+  that preserve the entire greedy schedule.
+- [Order](SameVerdict/Order.lean) relates public ID assignments to query
+  streams by a bijection. [Placement](SameVerdict/Placement.lean)
+  transfers certificates between orders. [Commitment](SameVerdict/Commitment.lean)
+  prices a prescribed first batch. IDs start at zero.
+- [Panel](SameVerdict/Panel.lean) specializes the verdict to wins, ties
+  and losses. [`Cutoff.trace_eq_greedy`](SameVerdict/Dispatch.lean)
+  connects the two-gap computation to the abstract policy.
+  `Cutoff.rounds_eq` identifies the computed count with
+  [`Decision.rounds`](SameVerdict/Schedule.lean). `Cutoff.trace_bill`
+  and `Cutoff.trace_verdict` give the spending and verdict guarantees.
+
+### From a population to an approval
+
+- [`Urn.pair_drift`](SameVerdict/Sign/Urn.lean) locates the worst urn
+  in [`Level.margin_iff`](SameVerdict/Sign/Test.lean).
+  [`Level.calibrated_cutoff`](SameVerdict/Sign/Calibration.lean)
+  checks the recurrence. [`Example.interior_peak`](SameVerdict/Example.lean)
+  shows why the largest urn can give the wrong answer.
+- [`Cutoff.audit_count`](SameVerdict/Sign/Sampling.lean) counts approving
+  subsets for any monotone table. [Power](SameVerdict/Sign/Power.lean)
+  reduces size and power to two boundaries. `Level.design_optimal`
+  prices hard deadlines under conditional control.
+- [Unconditional](SameVerdict/Sign/Unconditional.lean) bounds power by a
+  single cell and proves `Cutoff.binary_design_iff`. [Timely](SameVerdict/Sign/Timely.lean)
+  replaces power by approval within a deadline. The size bound counts
+  subsets, while timely power counts ordered draws. Both design criteria
+  allow ties under the null.
+
+### From shuffled IDs to rounds
+
+- [`Panel.draws_eq`](SameVerdict/Counting/Draw.lean) counts ordered
+  samples of distinct IDs. [`Words.dispatch_sum`](SameVerdict/Counting/Blocks.lean)
+  groups equivalent batches. For general symmetric decisions,
+  [`Decision.miss_of_sublist`](SameVerdict/Rounds/Insertion.lean)
+  reduces the analysis to [maximal open prefixes](SameVerdict/Rounds/OpenPrefix.lean).
+- [`Cutoff.lateCount_law`](SameVerdict/Rounds/Binary.lean) connects
+  binary word counts to ID permutations. For odd majorities,
+  [`Panel.unread_tail`](SameVerdict/Rounds/Envelope.lean) controls the
+  first rounds. [`Words.central_suffix`](SameVerdict/Counting/Suffix.lean)
+  transfers a fair-bit estimate to a central tally.
+  [`Panel.hasSuffix`](SameVerdict/Rounds/Dyadic.lean) covers every panel
+  size. [`Cutoff.majority_bounds`](SameVerdict/Rounds/Majority.lean)
+  combines these steps. Lean proves the [recurrence](SameVerdict/Rounds/Suffix.lean).
+  [Python](../benchmarks/tails.py) checks the 27 pairs of numerical
+  inequalities and the counterexample to a smaller correction.
+- [Hoeffding](SameVerdict/Rounds/Hoeffding.lean) and
+  [Exchange](SameVerdict/Rounds/Exchange.lean) give a finite-sum
+  concentration bound. [Shuffle](SameVerdict/Rounds/Shuffle.lean)
+  applies it at the last open prefix. [`Level.local_bound`](SameVerdict/Sign/Regularity.lean)
+  controls ties uniformly over the margin. [Mean](SameVerdict/Rounds/Mean.lean)
+  bounds the worst mean around a logarithmic center. [Optimality](SameVerdict/Rounds/Optimality.lean)
+  extends the comparison to any nondecreasing round cost for each verdict.
+  [`Example.all_ties`](SameVerdict/Example.lean) shows why regularity matters.
 
 ## Build and check
 
-Install [Elan](https://lean-lang.org/install/) and run from this directory.
+Install [Elan](https://lean-lang.org/install/). The [toolchain](lean-toolchain)
+and [manifest](lake-manifest.json) pin Lean and the libraries.
 
 ```sh
 lake build
@@ -18,84 +115,12 @@ lake lint
 lake shake --keep-public --keep-prefix
 ```
 
-To check one module, use a target such as `lake build SameVerdict.Frontier`.
-The [toolchain](lean-toolchain) and [manifest](lake-manifest.json) pin
-Lean and its dependencies. Decision, scheduling and placement proofs
-use only Lean's standard libraries.
+Use `lake build SameVerdict.Sign.Timely` to build a single module.
+[This project](lakefile.toml) treats warnings as errors and enables Lean's extra
+linters. Modules that import Mathlib also use its standard linters
+except for the file header check.
 
-[Package options](lakefile.toml) enable Lean's extra linters and treat
-warnings as errors. Modules importing Mathlib also use its
-[standard linter set](https://github.com/leanprover-community/mathlib4/blob/v4.37.0/Mathlib/Init.lean#L86-L124)
-except for the file header convention. These checks run during compilation.
-`No environment linters were run` refers to Lake's separate checks on
-compiled declarations.
-
-[Linux CI](../.github/workflows/lean.yml) runs `lake check --paranoid`
-for sandboxed kernel replay. The allowed axioms are `propext`,
-`Classical.choice` and `Quot.sound`.
-
-## Read by claim
-
-Names are relative to `SameVerdict`. The proofs use zero-based IDs.
-A prefix of length `s` contains the IDs `i` with `i.val < s`.
-
-### Prefix decisions
-
-- [Deadline](SameVerdict/Deadline.lean) proves `Audit.deadline_iff`. A
-  missed deadline has a chain of blocked jumps. [Price](SameVerdict/Price.lean)
-  gives the least allowance in `Audit.required_le_iff` and the success
-  mass in `Audit.quantile`.
-- [Feedback](SameVerdict/Feedback.lean) characterizes summaries that
-  preserve every greedy order in `Audit.Signal.same_trace_iff`.
-
-### Symmetric decisions on all words
-
-- [Decision](SameVerdict/Decision.lean) constructs `Decision.of` for a
-  permutation-invariant verdict. At any open prefix, `pivotal_path`
-  realizes every attainable stop by changing a single answer in the
-  same word. `tight_completion` makes every later checkpoint tight.
-  `attainable_iff` gives the interval of possible stops.
-- [Schedule](SameVerdict/Schedule.lean) proves the endpoint formula and
-  the adjacent capacity exchange `Decision.swap_widths`.
-  [Frontier](SameVerdict/Frontier.lean) compares fixed and adaptive
-  deadlines, including the unit-price tests `Schedule.calendar_iff` and
-  `Decision.remaining_iff`. [`Decision.extraFor_attained`](SameVerdict/Price.lean)
-  gives one input attaining the worst-case allowance for every deadline.
-
-### Buyers who choose IDs
-
-- [Order](SameVerdict/Order.lean) proves `Order.bijective` and
-  `Order.forced_iff` for public assignments and query streams.
-  [Placement](SameVerdict/Placement.lean) supplies `Word.transfer` for
-  comparing deadlines and `Decision.earliest_of_subset` for reordering
-  a certificate.
-- [Rigidity](SameVerdict/Rigidity.lean) proves `Order.force_prefix`,
-  the local zero-allowance rule `zero_iff` and the same-assignment
-  round comparison `covers_ids` at unlimited capacity.
-- [Commitment](SameVerdict/Commitment.lean)
-  gives `Decision.first_block_iff` for monotone costs and caps.
-  `first_bill_iff` gives the minimum allowance for any price order.
-  `first_endpoint_iff` recovers the prefix endpoint even when later
-  batches can contain any fresh IDs.
-- [Population](SameVerdict/Counting/Population.lean) proves
-  `Decision.sample_minimax` for any alphabet and nondecreasing prices. [Optimality](SameVerdict/Rounds/Optimality.lean)
-  uses full support in `Order.legal_of_mean` to turn equality of mean
-  bills into a budget guarantee in query order.
-
-### Wins, ties and losses
-
-- [Cutoff](SameVerdict/Cutoff.lean) and [Panel](SameVerdict/Panel.lean)
-  derive the two gaps and `Cutoff.minimax_exit`.
-  [Dispatch](SameVerdict/Dispatch.lean) proves `Cutoff.trace_eq_greedy`,
-  `trace_bill` and `trace_verdict` for the executable Lean rule.
-- [Test](SameVerdict/Sign/Test.lean) and [Calibration](SameVerdict/Sign/Calibration.lean)
-  give `Level.valid_iff` and `Level.calibrated_cutoff`.
-  [Sampling](SameVerdict/Sign/Sampling.lean) and [Classification](SameVerdict/Sign/Classification.lean)
-  connect the sample to `Classification.audit_size` and `census`.
-- [Words](SameVerdict/Counting/Words.lean) counts full populations.
-  [Benchmark](SameVerdict/Counting/Benchmark.lean) relates the block
-  recurrence `Words.dispatch_sum` to shuffled IDs in `Cutoff.draw_deadline`.
-- [Static](SameVerdict/Counting/Static.lean) gives `Cutoff.fixed_mean`.
-  [Tails](SameVerdict/Rounds/Tails.lean) and [Sign](SameVerdict/Rounds/Sign.lean)
-  bound adaptive rounds under the [regularity assumptions](../docs/rounds.md).
-  `Example.all_ties` shows what can fail without regularity.
+[Linux CI](../.github/workflows/lean.yml) runs [`lake check`](https://lean-lang.org/doc/reference/latest/Build-Tools-and-Distribution/Lake/)
+in a sandbox with only `propext`, `Classical.choice` and `Quot.sound`
+allowed as axioms. Pushes to `main` and manual runs add `--paranoid`
+to replay proofs with all bundled external checkers.

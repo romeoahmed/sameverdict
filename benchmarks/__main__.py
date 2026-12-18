@@ -1,4 +1,4 @@
-"""Run the two fixed mathematical benchmarks. No data files or random draws."""
+"""Run the mathematical benchmarks. No data files or random draws."""
 
 import csv
 from argparse import ArgumentParser
@@ -6,8 +6,10 @@ from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
 
-from benchmarks import Histogram, profiles
+from benchmarks import ALPHA, DISAGREEMENTS, PANEL_SIZE, Histogram, profiles
 from benchmarks.deadlines import deadlines
+from benchmarks.power import report as power_report
+from benchmarks.tails import report as tail_report
 from sameverdict import Rule, Schedule
 
 
@@ -28,12 +30,12 @@ class Row(NamedTuple):
     adaptive_p99: int
 
 
-def compare(study: str, rule: Rule, target: Histogram | None = None) -> list[Row]:
-    serial = profiles(rule, capacity=1, target=target)
+def compare(study: str, rule: Rule, population: Histogram | None = None) -> list[Row]:
+    serial = profiles(rule, capacity=1, population=population)
     rows = []
     for e in (0, 3):
-        fixed = profiles(rule, static=True, extra=e, target=target)
-        adaptive = profiles(rule, extra=e, target=target)
+        fixed = profiles(rule, static=True, extra=e, population=population)
+        adaptive = profiles(rule, extra=e, population=population)
         for counts, baseline in sorted(serial.items()):
             cost = baseline.labels
             s, a = fixed[counts], adaptive[counts]
@@ -60,7 +62,7 @@ def compare(study: str, rule: Rule, target: Histogram | None = None) -> list[Row
 
 
 def majority() -> list[Row]:
-    print("Majority by one vote · uniform placements · rounded means")
+    print("Majority by one vote · sharp worst adaptive round tails under uniform order")
     print("                  Labels bought                  Feedback rounds")
     print(
         "   m   e     serial      fixed   adaptive    fixed  adaptive  p95  p99  worst"
@@ -84,10 +86,13 @@ def majority() -> list[Row]:
 
 
 def sign_test() -> list[Row]:
-    rule = Rule.sign_test(512, 64)
+    rule = Rule.sign_test(DISAGREEMENTS, PANEL_SIZE, ALPHA)
     rows = compare("sign", rule)
-    print("\nSign test · N = 512, m = 64, alpha = 1/20 · uniform within each histogram")
-    for e in (0, 3):
+    print(
+        f"\nSign test · N = {DISAGREEMENTS}, m = {rule.size}, alpha = {ALPHA}"
+        " · uniform within each histogram"
+    )
+    for e in sorted({r.extra for r in rows}):
         group = [r for r in rows if r.extra == e]
         peak = max(group, key=lambda r: r.adaptive_rounds)
         faster = sum(r.adaptive_rounds < r.static_rounds for r in group)
@@ -102,7 +107,7 @@ def sign_test() -> list[Row]:
             f"\n  Relative to fixed checkpoints across {len(group)} histograms,"
             f"\n  {faster} have fewer mean rounds and {dearer} have more mean labels."
         )
-    deadlines(512, rule)
+    deadlines(DISAGREEMENTS, rule)
     return rows
 
 
@@ -113,6 +118,8 @@ def main() -> None:
     )
     args = parser.parse_args()
     rows = majority() + sign_test()
+    tail_report()
+    power_report()
     if args.csv:
         args.csv.parent.mkdir(parents=True, exist_ok=True)
         with args.csv.open("w", newline="", encoding="utf-8") as stream:

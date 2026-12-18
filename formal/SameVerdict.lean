@@ -1,15 +1,17 @@
 module
 
 public import SameVerdict.Commitment
-public import SameVerdict.Counting.Benchmark
+public import SameVerdict.Counting.Reorder
 public import SameVerdict.Example
-public import SameVerdict.Rounds.Optimality
+public import SameVerdict.Rounds.Majority
+public import SameVerdict.Rounds.OpenPrefix
 public import SameVerdict.Rounds.Sign
 public import SameVerdict.Sign.Classification
+public import SameVerdict.Sign.Timely
 
 /-!
 # SameVerdict
 
-Finite decision and batching guarantees, exact sign-test calibration,
-sampling and benchmark laws, and logarithmic bounds on feedback rounds.
+Exact decision and batching guarantees, finite-population test design,
+and sharp binary and asymptotic round bounds.
 -/

@@ -5,9 +5,14 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from functools import cache
 from itertools import pairwise
-from math import comb
+from math import comb, perm
 
 from sameverdict import Rule, Schedule
+
+# Fixed study design, independent of the library defaults.
+DISAGREEMENTS = 512
+PANEL_SIZE = 64
+ALPHA = Fraction(1, 20)
 
 type Histogram = tuple[int, int, int]  # wins, ties, losses
 
@@ -29,6 +34,10 @@ class Profile:
     def labels(self) -> Fraction:
         return Fraction(self.label_sum, self.round_counts.total())
 
+    def misses(self, deadline: int) -> int:
+        """Number of orders that need further feedback after the deadline."""
+        return sum(n for r, n in self.round_counts.items() if r > deadline)
+
     def percentile(self, percent: int) -> int:
         """First round by which at least this percentage of placements have stopped."""
         target = self.round_counts.total() * percent
@@ -40,19 +49,33 @@ class Profile:
         raise ValueError("Percent must be at most 100.")
 
 
+def ordered_probability(
+    m: int, population: Histogram, counts: dict[Histogram, int]
+) -> Fraction:
+    """Weight each successful vote word by its number of distinct ID assignments."""
+    wins, ties, losses = ([perm(c, i) for i in range(m + 1)] for c in population)
+    successes = sum(
+        k * wins[a] * ties[z] * losses[b] for (a, z, b), k in counts.items()
+    )
+    return Fraction(successes, perm(sum(population), m))
+
+
 def profiles(
     rule: Rule,
     *,
     extra: int = 0,
     static: bool = False,
     capacity: int | None = None,
-    target: Histogram | None = None,
+    population: Histogram | None = None,
 ) -> dict[Histogram, Profile]:
-    """Average over every word, optionally keeping only one final histogram."""
+    """Count orders for each histogram attainable from the given population.
+
+    Omit the population to cover every panel. A census has just one histogram.
+    """
     m = rule.size
     schedule = Schedule((1,) * m, extra, capacity)
     fixed = dict(pairwise((0, *schedule.checkpoints(rule.minimum)))) if static else {}
-    max_wins, max_ties, max_losses = target or (m, m, m)
+    max_wins, max_ties, max_losses = population or (m, m, m)
 
     @cache
     def blocks(size: int) -> list[tuple[int, int, int, int]]:
@@ -100,5 +123,13 @@ def profiles(
         totals.label_sum += labels
     for (a, z, _), profile in result.items():
         assert profile.round_counts.total() == comb(m, a) * comb(m - a, z)
-    assert len(result) == (1 if target else comb(m + 2, 2))
+    if population is None:
+        assert len(result) == comb(m + 2, 2)
+    else:
+        # The retained histograms must account for every size-m subset.
+        covered = sum(
+            comb(max_wins, w) * comb(max_ties, z) * comb(max_losses, l)
+            for w, z, l in result
+        )
+        assert covered == comb(sum(population), m)
     return dict(result)

@@ -1,7 +1,7 @@
 module
 
-public import SameVerdict.Rounds.Shuffle
 public import SameVerdict.Counting.Static
+public import SameVerdict.Rounds.Shuffle
 
 /-!
 # From a shuffled score to progress of the two gaps
@@ -54,13 +54,14 @@ private theorem weight_sum (θ : ℝ) (xs : List Vote) :
 def offset (m : ℕ) (θ : ℝ) (z : ℕ) : ℝ :=
   c.atCount m - (c.atCount (m - z) : ℝ) - θ * z
 
-/-- Only tie counts attainable on the given panel enter this condition. -/
+/-- Approximate the credit for a block of ties only while approval remains
+possible. Rows where even a sweep fails can never occur at an open prefix. -/
 def Regular (x : Panel m) (θ A : ℝ) : Prop :=
-  ∀ i j : ℕ, i ≤ j → j ≤ x.val.count tie →
+  ∀ i j : ℕ, i ≤ j → j ≤ x.val.count tie → c.atCount (m - j) ≤ m - j →
     |c.offset m θ i - c.offset m θ j| ≤ A * √(j - i : ℕ)
 
 theorem binary_regular (binary : x.val.count tie = 0) : c.Regular x 0 0 := by
-  intro i j le fit
+  intro i j le fit _
   rw [show i = j by omega]
   simp
 
@@ -96,10 +97,16 @@ private theorem used_eq (x : Panel m) (t : ℕ) (θ : ℝ) :
   rw [used, Panel.score, weight_sum, offset]
   ring
 
-private theorem used_tracks (le : n ≤ m) (ha : 0 ≤ A) (reg : c.Regular x θ A)
+private theorem used_tracks (openAt : n < c.stop x) (ha : 0 ≤ A) (reg : c.Regular x θ A)
     (track : x.Tracks (weight θ) n b) (lt : t < n) :
-    |c.used x t - t / (n : ℝ) * c.used x n| ≤ (5 * b + 2 * A) * root (n - t : ℕ) ^ 3 := by
+    |c.used x t - t / (n : ℝ) * c.used x n| ≤ (b + 2 * A) * root (n - t : ℕ) ^ 3 := by
   let z (k : ℕ) := (x.val.take k).count tie
+  have le := (openAt.trans_le (c.stop_le x)).le
+  have possible : c.atCount (m - z n) ≤ m - z n := by
+    rw [← Nat.not_le, stop_le_iff, known_iff, gap_eq] at openAt
+    simp only [List.length_take, x.property, Nat.min_eq_left le, Nat.add_sub_of_le le] at openAt
+    unfold z
+    omega
   have order : z t ≤ z n := by
     simpa only [List.take_take, Nat.min_eq_left lt.le] using
       (List.take_sublist t (x.val.take n)).count_le tie
@@ -113,9 +120,9 @@ private theorem used_tracks (le : n ≤ m) (ha : 0 ≤ A) (reg : c.Regular x θ 
     rw [List.count_append, List.take_take, Nat.min_eq_left lt.le] at eq
     dsimp only [z]
     omega
-  have near := (reg _ _ order bound).trans (mul_le_mul_of_nonneg_left
+  have near := (reg _ _ order bound possible).trans (mul_le_mul_of_nonneg_left
     (sqrt_le_sqrt (Nat.cast_le.mpr diff)) ha)
-  have far := (reg 0 _ (Nat.zero_le _) bound)
+  have far := (reg 0 _ (Nat.zero_le _) bound possible)
   rw [show c.offset m θ 0 = 0 by simp [offset], zero_sub, abs_neg, Nat.sub_zero] at far
   have big : (1 : ℝ) ≤ (n - t : ℕ) := by exact_mod_cast (by omega : 1 ≤ n - t)
   have raw := track t lt
@@ -165,7 +172,7 @@ smaller gap is at least `rate · (n - t)` up to an error of order
 theorem progress (openAt : n < c.stop x) (ha : 0 ≤ A) (reg : c.Regular x θ A)
     (track : x.Tracks (weight θ) n b) (lt : t < n) :
     c.rate m * (n - t : ℕ) ≤ (c.gap (x.val.take t) (m - t) : ℝ) +
-      (5 * b + 2 * A) * root (n - t : ℕ) ^ 3 := by
+      (b + 2 * A) * root (n - t : ℕ) ^ 3 := by
   have le := (openAt.trans_le (c.stop_le x)).le
   have hw : (c.minimum m : ℝ) ≤ c.atCount m := by rw [minimum_eq]; exact_mod_cast min_le_left _ _
   have hl : (c.minimum m : ℝ) ≤ (m : ℝ) + 1 - c.atCount m := by
@@ -178,7 +185,7 @@ theorem progress (openAt : n < c.stop x) (ha : 0 ≤ A) (reg : c.Regular x θ A)
   rw [c.open_gap openAt] at last
   rw [c.open_gap (lt.trans openAt)]
   refine le_trans ?_ (interpolate_min hw hl (Nat.cast_nonneg _) (Nat.cast_lt.mpr lt) last
-    (c.used_tracks le ha reg track lt))
+    (c.used_tracks openAt ha reg track lt))
   have hn : (0 : ℝ) < n := by exact_mod_cast (Nat.zero_le t).trans_lt lt
   have bound : (n : ℝ) ≤ (m : ℝ) + 1 := by exact_mod_cast (by omega : n ≤ m + 1)
   rw [rate, Nat.cast_sub lt.le]
@@ -188,30 +195,30 @@ theorem progress (openAt : n < c.stop x) (ha : 0 ≤ A) (reg : c.Regular x θ A)
       (sub_nonneg.mpr (Nat.cast_le.mpr lt.le))
     _ = _ := by field_simp
 
-/-- Indicator of the sign with smaller initial quota. Equal quotas select wins. -/
-def marked (m : ℕ) (v : Vote) : ℝ := if v = c.mark m then 1 else 0
+/-- Indicator of a chosen vote, for tracking a suffix count. -/
+def marked (v w : Vote) : ℝ := if w = v then 1 else 0
 
-theorem marked_bound (m : ℕ) (v : Vote) : c.marked m v ∈ Set.Icc (0 : ℝ) 1 := by
+theorem marked_bound (v w : Vote) : marked v w ∈ Set.Icc (0 : ℝ) 1 := by
   unfold marked
   split <;> simp
 
-private theorem marked_sum (xs : List Vote) :
-    (xs.map (c.marked m)).sum = (xs.count (c.mark m) : ℝ) := by
+theorem marked_sum (v : Vote) (xs : List Vote) :
+    (xs.map (marked v)).sum = (xs.count v : ℝ) := by
   induction xs with
   | nil => simp
-  | cons v xs ih =>
-    by_cases h : v = c.mark m <;> simp [marked, h, ih, add_comm]
+  | cons w xs ih =>
+    by_cases h : w = v <;> simp [marked, h, ih, add_comm]
 
-theorem critical_tracks (h : c.Critical x) (track : x.Tracks (c.marked m) m b)
+theorem critical_tracks (h : c.Critical x) (track : x.Tracks (marked (c.mark m)) m b)
     (le : t ≤ m) :
     |(c.remaining x t : ℝ) - c.rate m * (m - t : ℕ)| ≤
-      1 + 5 * b * root (m - t : ℕ) ^ 3 := by
+      1 + b * root (m - t : ℕ) ^ 3 := by
   rcases le.eq_or_lt with eq | lt
   · subst t
     simp [remaining, List.drop_eq_nil_of_le (Nat.le_of_eq x.property)]
   have dev := track t lt
   rw [Panel.score, Panel.score, List.take_of_length_le (Nat.le_of_eq x.property),
-    c.marked_sum, c.marked_sum, h.2] at dev
+    marked_sum, marked_sum, h.2] at dev
   have count := congrArg (List.count (c.mark m)) (List.take_append_drop t x.val)
   rw [List.count_append, h.2] at count
   have eq : ((x.val.take t).count (c.mark m) : ℝ) + c.remaining x t = c.minimum m := by

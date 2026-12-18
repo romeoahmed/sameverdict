@@ -66,6 +66,50 @@ theorem trace_finishes (x : Panel m) (e : Nat) : c.stop x ≤ c.trace S e m x :=
   rw [trace_eq_greedy, ← c.decided_iff S (e := e)]
   exact (c.audit S m e).greedy_finishes x
 
+/-- Without ties only the last row of the cutoff table affects the
+orders. This holds even if the original buyer allowed for future ties. -/
+theorem binary_trace (binary : x.val.count .tie = 0) (e i : Nat) :
+    c.trace S e i x = (threshold (c.atCount m)).trace S e i x := by
+  induction i with
+  | zero => rfl
+  | succ i ih =>
+    rw [trace, trace, ← ih]
+    let t := c.trace S e i x
+    let ys := x.val.take t
+    have len : ys.length ≤ m := by
+      simp only [ys, List.length_take, x.property]
+      omega
+    have ties : ys.count .tie = 0 :=
+      Nat.eq_zero_of_le_zero (Nat.le_trans ((List.take_sublist t x.val).count_le .tie)
+        (Nat.le_of_eq binary))
+    have gap : c.gap ys (m - ys.length) =
+        (threshold (c.atCount m)).gap ys (m - ys.length) := by
+      simp only [gap_eq, Nat.add_sub_of_le len, ties, Nat.sub_zero, threshold]
+      omega
+    change c.dispatch S m e i ys = (threshold (c.atCount m)).dispatch S m e i ys
+    simp only [dispatch, gap]
+
+theorem trace_mono {i j : Nat} (le : i ≤ j) :
+    c.trace S e i x ≤ c.trace S e j x := by
+  rw [trace_eq_greedy]
+  exact Audit.greedy_mono _ le x
+
+/-- First decisive feedback round. The default schedule has unit prices
+and room for the entire panel in each request. -/
+def rounds (x : Panel m) (e : Nat) (schedule : Schedule := .unit m) : Nat :=
+  first m fun r => c.stop x ≤ c.trace schedule e r x
+
+/-- The executable count realizes the optimum for this symmetric decision. -/
+theorem rounds_eq (x : Panel m) (e : Nat) :
+    c.rounds x e S = (c.decision m).rounds S x e := by
+  rw [rounds, c.trace_eq_greedy]
+  rfl
+
+theorem rounds_le_iff {schedule : Schedule} :
+    c.rounds x e schedule ≤ r ↔ c.stop x ≤ c.trace schedule e r x := by
+  rw [c.rounds_eq, c.trace_eq_greedy, Decision.rounds_le_iff]
+  rfl
+
 theorem trace_bill (done : c.stop x ≤ c.trace S e r x) :
     S.price (c.stop x) ≤ S.price (c.trace S e r x) ∧
     S.price (c.trace S e r x) ≤ S.price (c.stop x) + e :=

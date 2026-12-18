@@ -1,10 +1,10 @@
 module
 
+public import Mathlib.Data.Nat.Choose.Sum
 public import SameVerdict.Counting.Orbit
 public import SameVerdict.Counting.Words
 public import SameVerdict.Dispatch
 public import SameVerdict.Frontier
-public import Mathlib.Data.Nat.Choose.Sum
 
 /-!
 # Exact fixed-checkpoint law on the critical histogram
@@ -35,22 +35,36 @@ def Critical (x : Panel m) : Prop :=
 /-- Marked votes still hidden after buying the first t positions. -/
 def remaining (x : Panel m) (t : ℕ) := (x.val.drop t).count (c.mark m)
 
+/-- When one sign reaches its quota exactly, the gaps count unread marks
+and unread non-marks plus one. This works on either side of the cutoff. -/
+theorem quota_gap {v : Vote} (side : v ≠ tie) (binary : x.val.count tie = 0)
+    (exactly : x.val.count v = c.quota m v) (le : t ≤ m) :
+    let marks := (x.val.drop t).count v
+    c.gap (x.val.take t) (m - t) = min marks (m - t + 1 - marks) ∧
+      (c.stop x ≤ t ↔ marks = 0) := by
+  intro marks
+  rw [stop_le_iff, known_iff, gap_eq]
+  have ties := (List.take_sublist t x.val).count_le tie
+  have sum := Vote.counts (x.val.take t)
+  have rest := List.count_le_length (l := x.val.drop t) (a := v)
+  rw [List.length_drop, x.property] at rest
+  have eq := congrArg (List.count v) (List.take_append_drop t x.val)
+  rw [List.count_append, exactly] at eq
+  simp only [marks, List.length_take, x.property, Nat.min_eq_left le, Nat.add_sub_of_le le,
+    show (x.val.take t).count tie = 0 by omega, Nat.sub_zero] at sum ⊢
+  cases v with
+  | tie => contradiction
+  | _ => simp [quota] at eq; omega
+
 theorem critical_gap (h : c.Critical x) (le : t ≤ m) :
     c.gap (x.val.take t) (m - t) ≤ c.remaining x t ∧
     (c.stop x ≤ t ↔ c.remaining x t = 0) := by
-  rw [stop_le_iff, known_iff]
-  have ties := (List.take_sublist t x.val).count_le tie
-  have sum := Vote.counts (x.val.take t)
-  rw [List.length_take, x.property, Nat.min_eq_left le] at sum
-  have rest := List.count_le_length (l := x.val.drop t) (a := c.mark m)
-  rw [List.length_drop, x.property] at rest
-  have eq := congrArg (List.count (c.mark m)) (List.take_append_drop t x.val)
-  rw [List.count_append, h.2, minimum_eq] at eq
-  have zero : (x.val.take t).count tie = 0 := Nat.eq_zero_of_le_zero (ties.trans h.1.le)
-  rw [gap_eq]
-  simp only [remaining, mark, List.length_take, x.property, Nat.min_eq_left le,
-    Nat.add_sub_of_le le, zero, Nat.sub_zero] at eq rest ⊢
-  split_ifs at * <;> omega
+  have side : c.mark m ≠ tie := by unfold mark; split <;> decide
+  have quota : c.minimum m = c.quota m (c.mark m) := by
+    rw [minimum_eq, mark]
+    split <;> simp [Cutoff.quota] <;> omega
+  obtain ⟨gap, stop⟩ := c.quota_gap side h.1 (h.2.trans quota) le
+  exact ⟨gap.le.trans (min_le_left ..), stop⟩
 
 open scoped Classical in
 /-- Uniform order of the critical binary histogram. -/
@@ -63,24 +77,6 @@ noncomputable def criticalSet (c : Cutoff) (m : ℕ) : Finset (Panel m) :=
 theorem critical_closed (m : ℕ) : PermutationClosed (c.criticalSet m) := by
   intro x hx y perm
   simpa only [mem_criticalSet, Critical, perm.count_eq] using hx
-
-private theorem marked_words {v : Vote} (hv : v ≠ tie) (t d : ℕ) :
-    #{xs ∈ words t | xs.count v = d ∧ xs.count tie = 0} = t.choose d := by
-  by_cases le : d ≤ t
-  · cases v with
-    | win => simpa [Words.ways] using Words.count t d 0
-    | tie => contradiction
-    | loss =>
-      have eq : {xs ∈ words t | xs.count loss = d ∧ xs.count tie = 0} =
-          {xs ∈ words t | xs.count win = t - d ∧ xs.count tie = 0} := by
-        ext xs
-        have h := counts xs
-        simp only [mem_filter, mem_words]
-        omega
-      rw [eq, Words.count, Words.ways, Nat.choose_symm le, Nat.choose_zero_right, mul_one]
-  · rw [Nat.choose_eq_zero_of_lt (Nat.lt_of_not_ge le), card_eq_zero, filter_eq_empty_iff]
-    intro xs hx h
-    exact le (by rw [← h.1, ← mem_words.mp hx]; exact List.count_le_length)
 
 private def other (m : ℕ) := if c.mark m = win then loss else win
 
@@ -100,7 +96,7 @@ private theorem suffix {x : Panel m} (h : c.Critical x) (le : t ≤ m)
 theorem stop_card (le : t ≤ m) :
     #{x ∈ c.criticalSet m | c.stop x ≤ t} = t.choose (c.minimum m) := by
   have mark : c.mark m ≠ tie := by unfold Cutoff.mark; split <;> decide
-  rw [← marked_words mark]
+  rw [← Words.marked_words mark]
   refine card_bij (fun x _ => x.val.take t) ?_ ?_ ?_
   · intro x hx
     obtain ⟨h, done⟩ := mem_filter.mp hx

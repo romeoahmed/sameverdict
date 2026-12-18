@@ -1,17 +1,23 @@
 # Measuring rounds and labels
 
-[Overview](../README.md) · [Proofs](theory.md) · [Evaluator](../benchmarks/)
+[Overview](../README.md) · [Test design](design.md) · [Scheduling](theory.md) · [Evaluator](../benchmarks/)
 
 ## Reproduce the mathematical benchmark
 
 ```sh
-uv run --locked python -m benchmarks --csv runs/benchmark.csv
+uv run --locked python -W error -m benchmarks --csv runs/benchmark.csv
 ```
 
 The [evaluator](../benchmarks/__main__.py) counts outcomes without
-data downloads or random draws. Omit `--csv` for the summary alone.
-The CSV contains exact fractional means and integer round quantiles
-for each panel histogram and allowance.
+downloads or random draws. The optional CSV gives exact means and
+round quantiles by panel histogram and allowance. To check only
+[power](design.md) or the [finite tail bound](finite-rounds.md), run
+the corresponding module.
+
+```sh
+uv run --locked python -W error -m benchmarks.power
+uv run --locked python -W error -m benchmarks.tails
+```
 
 Compare serial review, fixed checkpoints and adaptive batches on the
 same order. Use unit prices, unlimited capacity and allowances of zero
@@ -46,14 +52,20 @@ the mean cost and the probability of each round count.
 Two facts justify this compression. With the same checkpoint, counts
 and round index, a common unread suffix produces identical future orders.
 Permuting answers within one committed block also preserves **all** order
-endpoints. See [`ByCounts.merge` and `Words.dispatch_sum`](../formal/SameVerdict/Counting/Benchmark.lean).
+endpoints. See [`ByCounts.merge` and `Words.dispatch_sum`](../formal/SameVerdict/Counting/Blocks.lean).
 
 ### Reading the results
 
 For a 512–511 majority the exact mean number of votes purchased at zero
 allowance is $512\cdot1024/513$. The [fixed schedule](rounds.md#fixed-checkpoints-and-a-counterexample)
 takes that many rounds minus 511. The adaptive mean is 11.60 rounds
-and the 99th percentile is 17. The worst order still takes 512 rounds.
+and the 99th percentile is 17. The [lower certificate](finite-rounds.md#finite-checks)
+already rules out 16 without counting the entire round distribution.
+By [binary tail monotonicity](finite-rounds.md#the-exact-worst-binary-tallies),
+these are the largest adaptive mean and 99th percentile over every
+tally of 1,023 binary votes. The worst order still takes 512 rounds.
+For example, start with 511 wins, follow with 511 losses and end with
+a win. After the first order the approval gap stays at one.
 
 At zero allowance the highest adaptive mean over sign-test histograms is
 $26941/2928\approx9.2012$ rounds at 4 wins, 60 ties and 0 losses. Every
@@ -109,14 +121,14 @@ $$
 C_n(w,z,b)=C_{n-1}(w-1,z,b)+C_{n-1}(w,z-1,b)+C_{n-1}(w,z,b-1).
 $$
 
-A negative count contributes zero. Divide $C_N$ by
+Set entries with negative counts to zero. Divide $C_N$ by
 $\binom Nw\binom{N-w}z$ to get the exact miss probability for each population.
 Maximize the ratios by integer comparison. The reported $r$ passes the
 1% limit and $r-1$ fails it. At allowance two, for example, 286 wins,
 32 ties and 194 losses attain the 0.9816% maximum.
 
 [`Words.population`](../formal/SameVerdict/Counting/Words.lean) proves the
-suffix recurrence. [`Cutoff.draw_deadline`](../formal/SameVerdict/Counting/Benchmark.lean)
+suffix recurrence. [`Cutoff.draw_deadline`](../formal/SameVerdict/Counting/Blocks.lean)
 identifies the resulting ratio with the probability that the
 [path price](theory.md#the-price-of-a-deadline) exceeds the allowance.
 [`Decision.sample_minimax`](../formal/SameVerdict/Counting/Population.lean)
@@ -128,9 +140,145 @@ Allowance two succeeds at six. Monotonicity makes two the minimum for
 99% coverage. The [worst-case guarantee](theory.md#from-a-single-word-to-a-worst-case-guarantee)
 requires six extra labels.
 
-The 1% limit concerns **lateness**. The test level $1/20$ concerns
-**false approval**. If a run misses the deadline, keep the test and
-allowance fixed and request further rounds until the verdict is forced.
+## What the randomization buys
+
+| Claim                                                     | Required randomization                                                         |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Full-panel verdict, serial spending cap and hard deadline | None                                                                           |
+| Test size and power                                       | Uniform subset of the frozen population. Order within the subset is arbitrary. |
+| Conditional round distribution at a fixed histogram       | Uniform placement of those votes                                               |
+| Population miss probabilities above                       | Uniform ordered sample                                                         |
+
+`Plan.compare` uses a uniform sample in selection order. Preserve that
+order for the round calculations. Sorting by uncertainty or price may
+change the law of votes at each position. Choosing the population or
+tuning the rule after seeing labels can invalidate even the test.
+Reordering a fixed uniform subset preserves the verdict, size and power.
+
+Within a committed request the answers can be reordered freely. Only
+the histogram of that block affects later requests. More generally, a
+scheduler reproduces the same round law if at every reachable history
+its next **block counts** have the same conditional distribution as
+sampling without replacement. Induct over requests, using the count
+recurrence above. This condition on the sampler cannot be inferred
+from one realized order.
+
+### How much ordering bias can a deadline tolerate?
+
+Suppose the sampler still chooses the **same distribution of subsets**,
+but the order within each may change. Let $P$ be the reference law on
+ordered draws. Consider all laws $Q$ that preserve those subset
+probabilities and satisfy $d_{\rm TV}(P,Q)=\max_B|P(B)-Q(B)|\le\varepsilon$.
+For a miss event $A$, let $A^\star$ contain every draw whose subset
+has **at least one** order in $A$. Then
+
+$$
+\boxed{\max_Q Q(A)=\min\{P(A)+\varepsilon,\ P(A^\star)\}.}
+$$
+
+The first bound is the definition of total variation. The second holds
+because $A\subseteq A^\star$ and $Q(A^\star)=P(A^\star)$. To attain
+the smaller bound, move probability mass from
+$A^\star\setminus A$ to missed orders of the same subsets. Move the
+same fraction of each source until a total of
+$\min(\varepsilon,P(A^\star)-P(A))$ has moved. No event changes by
+more than that much, and the miss probability increases by exactly
+that much. If there is no mass to move, keep $P$.
+
+[`Reorder.worst`](../formal/SameVerdict/Counting/Reorder.lean) works for
+any finite distribution, event and grouping of outcomes. This is a
+[total variation calculation](references.md#sampling-and-concentration)
+with a fixed marginal. The worst ordering may depend on the labels.
+It bounds sensitivity to bias without predicting the effect of a
+specific sorting heuristic.
+
+We can compute both terms from the same counts. For $P(A)$ use the
+number of late orders of each panel histogram. For $P(A^\star)$ use
+**all** orders of that histogram if any are late, zero otherwise.
+[`Reorder.reachable_sample`](../formal/SameVerdict/Counting/Reorder.lean)
+shows why this works even when several IDs carry the same vote.
+Weight by [ordered ID assignments](#will-the-challenger-pass-by-the-deadline).
+The table uses the population with the largest uniform six-round miss
+probability at each allowance.
+
+| Extra labels | Population $(W,Z,L)$ | Uniform miss | Miss possible on the subset | Largest TV radius for 99% coverage |
+| -----------: | -------------------- | -----------: | --------------------------: | ---------------------------------: |
+|            2 | $(286,32,194)$       |   0.9816274% |                   99.96769% |                         0.0183726% |
+|            3 | $(290,29,193)$       |   0.0281156% |                   96.71583% |                         0.9718844% |
+
+These radii are sharp over all populations. The uniform maximum plus
+the radius gives 1%, and at each witness $P(A^\star)>1\%$, so any
+larger radius permits a violation. One extra label of allowance buys
+**over 50 times** as much tolerance for order bias. Values are rounded.
+If no bound on the bias is justified, shuffle uniformly or use the
+hard deadline.
+
+## Will the challenger pass by the deadline?
+
+Keep $N=512$, $m=64$, zero margin, six rounds and two extra labels.
+Suppose the challenger saves at least 64 errors. The smallest probability
+of **approval by round six** is **22.7235%** at $(W,Z,L)=(281,14,217)$.
+Without the deadline the [minimum power](design.md) is **22.9234%**
+at $(282,12,218)$. A timely answer can still be inconclusive.
+
+Let $A$ denote approval and $R$ the round count. If $\Pr(A)\ge\pi$
+and $\Pr(R>r)\le\eta$, then $\Pr(A,R\le r)\ge\pi-\eta$. Here this
+gives only about 21.94%. Multiplying the marginal probabilities would
+assume independence.
+
+For the exact answer let $D_r(a,z,b)$ count length-$m$ vote words with
+$a$ wins, $z$ ties and $b$ losses that approve by round $r$. Each word
+can be filled by choosing and ordering distinct IDs within each sign.
+Write $(n)_j=n!/(n-j)!$, taken as zero when $j>n$. Then
+
+$$
+\Pr(A,R\le r)=
+\frac{\sum_{a+z+b=m}D_r(a,z,b)(W)_a(Z)_z(L)_b}{(N)_m}.
+$$
+
+The denominator counts ordered samples of distinct IDs. Equivalently,
+each such sample extends to $(N-m)!$ population permutations.
+[`Panel.draws_eq`](../formal/SameVerdict/Counting/Draw.lean) proves this
+identity for any nonnegative integer score on the sampled word.
+[`Cutoff.timely_count`](../formal/SameVerdict/Sign/Timely.lean) takes the
+indicator of approval and an on-time response.
+
+Timely approval need not be monotone under an improvement to one vote.
+For example, reverse wins and losses and complement the verdict in the
+[seven-vote example](finite-rounds.md#a-finite-bound-with-ties-or-other-alphabets).
+Both panels now approve. Replacing the only loss by a win drops the
+four-round success probability from one to $5/7$.
+
+We can still avoid counting every alternative. Among approving
+histograms let $\beta$ be the smallest fraction of orders that finish
+on time. For every population,
+
+$$
+\Pr(A,R\le r)\ge\beta\,\Pr(A).
+$$
+
+To see this, group the sum by histogram. Each approving histogram has
+$\binom ma\binom{m-a}z$ orders, of which at least a fraction $\beta$
+succeed. Multiply by the number of ID assignments per order and sum.
+This is [`Cutoff.coverage_le`](../formal/SameVerdict/Sign/Timely.lean).
+It needs no independence between the verdict and round count.
+
+Here $\beta$ is about 96.0656%. The
+[calculation](../benchmarks/power.py) counts joint successes on the
+gain boundaries 64 and 65. At gains of 66 or more, ordinary power is
+at least 23.9645% by the [boundary comparison](design.md#one-sum-for-size-and-power).
+Multiplying by $\beta$ gives at least 23.02%, above the minimum already
+found. All comparisons use exact counts.
+
+When the alternatives have no ties, [one population suffices](design.md#which-budget-buys-timely-approval)
+for the entire deadline calculation. The same counter can discard panel
+histograms that exceed the available counts of any sign.
+
+For the same test and spending cap, no choice of IDs improves the
+[worst-case chance of timely approval](query-order.md#when-the-panel-is-sampled).
+If a run misses its deadline, continue until the verdict is forced.
+Treating a timeout as retention defines a different decision with
+different power.
 
 ## External study proposal
 
@@ -148,7 +296,8 @@ how the schedules perform on real predictions and paired scores.
 
 **Before reveal.** Register the revision, data provenance and licenses,
 split, training recipe, predictions, eligibility, direction of improvement,
-sampling law, cutoff table, prices and schedules. State the unit of
+sampling frame and order law, margin, target gain, power, calibration,
+cutoff table, prices and schedules. State the unit of
 purchase, repetitions, uncertainty summaries and how tasks will be
 weighted. Keep signed protocols and [archived studies](../README.md#earlier-studies)
 separate from exploratory analyses.
@@ -156,9 +305,11 @@ separate from exploratory analyses.
 **After reveal.** Replay each receipt against trusted inputs and source
 values. Compare schedules on identical draws. Any discrepancy with a
 known full-panel verdict invalidates the run. Report paired differences
-in rounds and cost, tail quantiles and cases with no savings. Where a
-census is available, report whole-batch outcomes and both directions of
-decision error. Disclose exclusions, unavailable labels, unaffordable
+in rounds and cost, tail quantiles and cases with no savings. Separate
+the registered random order from any stress test using source order,
+blocks or a ranking computed before labeling. Where a census is
+available, report whole-batch outcomes and both directions of decision
+error. Disclose exclusions, unavailable labels, unaffordable
 censuses and any selection using paid labels. Treat repeated orders as
 replicates within a task. Historical replay measures hypothetical costs.
 

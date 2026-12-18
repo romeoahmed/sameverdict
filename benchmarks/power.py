@@ -1,0 +1,277 @@
+"""Exact power, panel design and certificates of optimality on fixed populations."""
+
+from bisect import bisect_left
+from collections.abc import Iterator
+from fractions import Fraction
+from functools import cache
+from itertools import islice
+from math import comb
+
+from benchmarks import (
+    ALPHA,
+    DISAGREEMENTS,
+    PANEL_SIZE,
+    Histogram,
+    Profile,
+    ordered_probability,
+    profiles,
+)
+from sameverdict import Rule, Schedule
+
+
+def _count(rule: Rule, population: Histogram) -> int:
+    """Approving subsets, grouped by their number of non-ties."""
+    w, z, l = population
+    m = rule.size
+    wins = [comb(w, i) for i in range(min(w, m) + 1)]
+    losses = [comb(l, i) for i in range(min(l, m) + 1)]
+    count = 0
+    for h in range(max(0, m - z), min(m, w + l) + 1):
+        first = max(rule.cutoffs[h], h - l)
+        tail = sum(wins[i] * losses[h - i] for i in range(first, min(h, w) + 1))
+        count += tail * comb(z, m - h)
+    return count
+
+
+def approval(rule: Rule, population: Histogram) -> Fraction:
+    """Uniform subset probability. The order and schedule have dropped out."""
+    return Fraction(_count(rule, population), comb(sum(population), rule.size))
+
+
+def boundary(n: int, gain: int) -> Iterator[Histogram]:
+    """Every population with this net gain. Try fewest ties first."""
+    for l in range((n - gain) // 2, -1, -1):
+        yield l + gain, n - 2 * l - gain, l
+
+
+def design(
+    n: int,
+    gain: int,
+    power: Fraction,
+    *,
+    margin: int = 0,
+    alpha: Fraction = ALPHA,
+) -> Rule:
+    """Smallest conditional panel attaining the target at or above the planned gain."""
+    if not 0 <= margin < gain <= n or not 0 < power <= 1:
+        raise ValueError("Require 0 <= margin < gain <= n and power in (0, 1].")
+    # Cutoffs jump. A binary search can miss the first feasible size.
+    # One witness eliminates a size. At a census every alternative passes.
+    for m in range(margin + 1, n):
+        rule = Rule.sign_test(n, m, alpha, margin=margin)
+        if all(approval(rule, pop) >= power for pop in boundary(n, gain)):
+            return rule
+    return Rule.sign_test(n, n, alpha, margin=margin)
+
+
+def enlarge(n: int, m: int, *, margin: int = 0, alpha: Fraction = ALPHA) -> Rule:
+    """A separate test controlling unconditional size. Specify it before sampling."""
+    rule = Rule.sign_test(n, m, alpha, margin=margin)
+    if margin >= n:
+        return rule
+    nulls = list(boundary(n, margin))
+    cap = int(alpha * comb(n, m))
+    slack = [cap - _count(rule, pop) for pop in nulls]
+    c = list(rule.cutoffs)
+    # Visit larger net gains first, breaking ties by fewer losses. Both
+    # immediate improvements of a cell have already had their turn.
+    for net in range(m, -m - 1, -1):
+        for b in range(max(0, -net), (m - net) // 2 + 1):
+            a = net + b
+            h = a + b
+            if c[h] != a + 1 or (b and c[h - 1] > a) or (h < m and c[h + 1] > a + 1):
+                continue
+            cost = [comb(w, a) * comb(l, b) * comb(z, m - h) for w, z, l in nulls]
+            if all(x <= y for x, y in zip(cost, slack)):
+                c[h] = a
+                slack = [y - x for x, y in zip(cost, slack)]
+    return Rule(tuple(c))
+
+
+def no_tie_cutoff(n: int, m: int, margin: int, alpha: Fraction) -> int:
+    """Sharp lower bound on the no-tie cutoff of any unconditional level test."""
+    wins = min(n, (n + margin) // 2)
+    cap = int(alpha * comb(n, m))
+    for a in range(min(m, wins), -1, -1):
+        cap -= comb(wins, a) * comb(n - wins, m - a)
+        if cap < 0:
+            return a + 1
+    raise AssertionError("A cutoff of zero would approve every panel.")
+
+
+def binary_ceiling(n: int, m: int, gain: int, q: int) -> Fraction:
+    """Optimal minimum power when alternatives have no ties and q is the cutoff floor."""
+    wins = (n + gain + 1) // 2
+    return approval(Rule.threshold(m, q), (wins, 0, n - wins))
+
+
+def cell_limits(
+    m: int, a: int, b: int, null: Histogram, alternative: Histogram
+) -> tuple[Fraction, Fraction]:
+    """Size needed to accept (a, b) and power ceiling if it must be rejected."""
+    above = Rule(tuple(min(h + 1, max(a, h - b)) for h in range(m + 1)))
+    avoid = Rule(tuple(min(a + 1, max(0, h + 1 - b)) for h in range(m + 1)))
+    return approval(above, null), approval(avoid, alternative)
+
+
+def _one_tie_limits(
+    n: int, m: int, gain: int, margin: int, q: int
+) -> tuple[Fraction, Fraction]:
+    """Test q-1 wins and one tie against populations with two ties."""
+    u = (n - 2 + margin) // 2
+    v = (n - 2 + gain + 1) // 2
+    return cell_limits(m, q - 1, m - q, (u, 2, n - 2 - u), (v, 2, n - 2 - v))
+
+
+def power_bound(n: int, m: int, gain: int, margin: int, alpha: Fraction) -> Fraction:
+    """Upper bound on minimum power for any deterministic monotone level test."""
+    q = no_tie_cutoff(n, m, margin, alpha)
+    bound = binary_ceiling(n, m, gain, q)
+    if q > m or gain + 2 > n:
+        return bound
+
+    size, ceiling = _one_tie_limits(n, m, gain, margin, q)
+    return min(bound, ceiling) if size > alpha else bound
+
+
+def timely_counts(
+    rule: Rule, panels: dict[Histogram, Profile], deadline: int
+) -> dict[Histogram, int]:
+    """Successful orders for each approving histogram, including zero successes."""
+    return {
+        h: row.round_counts.total() - row.misses(deadline)
+        for h, row in panels.items()
+        if h[0] >= rule.cutoffs[rule.size - h[1]]
+    }
+
+
+def timely_power(
+    n: int, gain: int, rule: Rule, panels: dict[Histogram, Profile], deadline: int
+) -> tuple[Fraction, Histogram, Fraction, int]:
+    """Minimum timely approval, witness, conditional coverage and last gain counted."""
+    m = rule.size
+    good = timely_counts(rule, panels, deadline)
+    coverage = min(
+        (Fraction(k, panels[h].round_counts.total()) for h, k in good.items()),
+        default=Fraction(),
+    )
+
+    def joint(pop: Histogram) -> Fraction:
+        return ordered_probability(m, pop, good)
+
+    best = min((joint(h), h) for h in boundary(n, gain))
+    for g in range(gain + 1, n + 1):
+        # Timely approval can be nonmonotone. Ordinary approval still
+        # gives a lower bound on all remaining gains at once.
+        if all(coverage * approval(rule, h) >= best[0] for h in boundary(n, g)):
+            return *best, coverage, g - 1
+        best = min(best, min((joint(h), h) for h in boundary(n, g)))
+    return *best, coverage, n
+
+
+def _binary_deadline(
+    n: int, gain: int, target: Fraction, deadline: int, m: int, q: int
+) -> None:
+    """Price timely approval when ordinary power forces the no-tie cutoff."""
+    assert binary_ceiling(n, m, gain, q + 1) < target <= binary_ceiling(n, m, gain, q)
+    rule = Rule.threshold(m, q)
+    wins = (n + gain + 1) // 2
+    population = (wins, 0, n - wins)
+    hard = Schedule((1,) * m).extra_for(rule.minimum, rounds=deadline)
+
+    @cache
+    def power_at(extra: int) -> Fraction:
+        panels = profiles(rule, extra=extra, population=population)
+        return ordered_probability(m, population, timely_counts(rule, panels, deadline))
+
+    # On every order, increasing the allowance can only advance the deadline.
+    e = bisect_left(range(hard + 1), target, key=power_at)
+    assert 0 < e <= hard and power_at(e - 1) < target <= power_at(e)
+    print(f"{m:4} {q:4} {e:6} {power_at(e - 1):15.6%} {power_at(e):15.6%} {hard:6}")
+
+
+def report() -> None:
+    n, alpha = DISAGREEMENTS, ALPHA
+    gain, target, deadline = 64, Fraction(4, 5), 6
+    print(f"\nUniform panels · N = {n}, net gain >= {gain}, target power {target:.0%}")
+    binary_panels: list[tuple[int, list[tuple[int, int]]]] = []
+    for k in (0, 16):
+        first = design(n, gain, target, margin=k, alpha=alpha)
+        sizes = ((m, no_tie_cutoff(n, m, k, alpha)) for m in range(n + 1))
+        feasible = ((m, q) for m, q in sizes if binary_ceiling(n, m, gain, q) >= target)
+        choices = list(islice(feasible, 2))
+        binary_first = choices[0][0]
+        binary_panels.append((k, choices))
+        # A matching construction certifies the first attainable size.
+        lower = next(
+            m
+            for m in range(binary_first, n + 1)
+            if power_bound(n, m, gain, k, alpha) >= target
+        )
+        print(
+            f"\nMargin {k} · no-tie alternatives first reach the target at m = {binary_first}."
+        )
+        print(
+            "   m  test           q       size  min power    worst (W, Z, L)    ceiling  no losses  extra"
+        )
+        for m in sorted({PANEL_SIZE, lower, first.size, first.size + 1}):
+            ceiling = power_bound(n, m, gain, k, alpha)
+            rule = Rule.sign_test(n, m, alpha, margin=k)
+            cases = {"conditional": rule}
+            if m == PANEL_SIZE or lower == m < first.size:
+                cases["overall"] = enlarge(n, m, margin=k, alpha=alpha)
+            for name, test in cases.items():
+                size = max(approval(test, h) for h in boundary(n, k))
+                power, witness = min((approval(test, h), h) for h in boundary(n, gain))
+                assert size <= alpha and power <= ceiling
+                if m == first.size or (name == "overall" and m == lower):
+                    assert power >= target
+                if name == "overall" or lower == m == first.size:
+                    assert power == ceiling
+                    assert test.cutoffs[-1] == no_tie_cutoff(n, m, k, alpha)
+                no_losses = approval(test, (gain, n - gain, 0))
+                extra = Schedule((1,) * m).extra_for(test.minimum, rounds=deadline)
+                print(
+                    f"{m:4}  {name:11} {test.cutoffs[-1]:3} {size:10.5%}"
+                    f" {power:10.4%} {witness!s:>18}"
+                    f" {ceiling:10.4%} {no_losses:10.4%} {extra:6}"
+                )
+
+        if binary_first < lower:
+            print(f"\nMargin {k} · effect of one panel tie")
+            print("   m    q   binary cap    size if accepted   power if rejected")
+            for m in range(binary_first, lower + 1):
+                q = no_tie_cutoff(n, m, k, alpha)
+                binary = binary_ceiling(n, m, gain, q)
+                if binary < target:
+                    continue
+                size, cap = _one_tie_limits(n, m, gain, k, q)
+                assert size > alpha and cap == power_bound(n, m, gain, k, alpha)
+                print(f"{m:4} {q:4} {binary:12.4%} {size:19.4%} {cap:19.4%}")
+
+    print(f"The no-loss population has {gain} wins and {n - gain} ties.")
+    print(f"Extra is the least allowance guaranteeing a verdict in {deadline} rounds.")
+
+    print(
+        f"\nNo-tie alternatives · first two feasible sizes · approve by round {deadline}"
+    )
+    for k, choices in binary_panels:
+        print(f"Margin {k}")
+        print("   m    q      e      power(e-1)        power(e)   hard")
+        for m, q in choices:
+            _binary_deadline(n, gain, target, deadline, m, q)
+
+    extra = 2
+    rule = Rule.sign_test(n, PANEL_SIZE, alpha)
+    power, witness, coverage, last = timely_power(
+        n, gain, rule, profiles(rule, extra=extra), deadline
+    )
+    print(
+        f"\nMargin 0 · {rule.size} labels · extra {extra} · approve by round {deadline}"
+        f"\nMinimum {power:.6%} at {witness}. Coverage on approving panels >= {coverage:.6%}."
+        f"\nCounted gains {gain} through {last}. The coverage bound excludes higher gains."
+    )
+
+
+if __name__ == "__main__":
+    report()

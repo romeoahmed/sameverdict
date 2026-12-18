@@ -6,7 +6,7 @@ from fractions import Fraction
 from math import isfinite
 from random import SystemRandom
 
-from sameverdict.decision import Rule
+from sameverdict.decision import DEFAULT_ALPHA, Rule
 from sameverdict.schedule import Schedule
 
 type ID = int | str
@@ -106,9 +106,10 @@ class Plan[K: ID]:
         challenger: Mapping[K, ID],
         *,
         budget: int,
-        alpha: Fraction = Fraction(1, 20),
+        alpha: Fraction = DEFAULT_ALPHA,
+        margin: int = 0,
     ) -> Plan[K]:
-        """Sample disagreements uniformly from two classifiers on the same batch."""
+        """Test whether the challenger saves more than margin errors on the batch."""
         if not incumbent or incumbent.keys() != challenger.keys():
             raise ValueError("Both classifiers must label the same nonempty batch.")
         if type(budget) is not int or budget < 0:
@@ -123,7 +124,7 @@ class Plan[K: ID]:
             if old != new:
                 changes.append(Disagreement(i, old, new))
         m = min(budget, len(changes))
-        rule = Rule.sign_test(len(changes), m, alpha)
+        rule = Rule.sign_test(len(changes), m, alpha, margin=margin)
         return cls(rule, tuple(SystemRandom().sample(changes, m)))
 
 
@@ -148,17 +149,19 @@ def run[K: ID](plan: Plan[K], buy: Reader[K]) -> Receipt[K]:
     """One call buys every requested ID together. The reader must be atomic."""
     fixed = iter(plan.schedule.checkpoints(plan.rule.minimum)) if plan.static else None
     batches: list[Batch[K]] = []
-    t = wins = ties = losses = 0
+    bought = wins = ties = losses = 0
     while True:
-        positive, negative = plan.rule.gaps(wins, ties, losses)
-        if positive <= 0 or negative <= 0:
-            return Receipt(positive <= 0, tuple(batches), plan.schedule.cumulative[t])
+        approval_gap, retention_gap = plan.rule.gaps(wins, ties, losses)
+        if approval_gap <= 0 or retention_gap <= 0:
+            return Receipt(
+                approval_gap <= 0, tuple(batches), plan.schedule.cumulative[bought]
+            )
         end = (
             next(fixed)
             if fixed is not None
-            else plan.schedule.end(t, min(positive, negative))
+            else plan.schedule.end(bought, min(approval_gap, retention_gap))
         )
-        units = plan.units[t:end]
+        units = plan.units[bought:end]
         ids = tuple(i for u in units for i in _ids(u))
         response = buy(ids)
         if response.keys() != set(ids):
@@ -180,7 +183,7 @@ def run[K: ID](plan: Plan[K], buy: Reader[K]) -> Receipt[K]:
                     ties += 1
                 case -1:
                     losses += 1
-        t = end
+        bought = end
 
 
 def verify[K: ID](plan: Plan[K], receipt: Receipt[K], truth: Mapping[K, Label]) -> None:

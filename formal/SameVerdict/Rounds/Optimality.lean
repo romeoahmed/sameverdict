@@ -1,65 +1,72 @@
 module
 
-public import SameVerdict.Order
-public import SameVerdict.Rounds.Mean
+public import Mathlib.Basic.Real.Basic
+public import SameVerdict.Counting.Population
 
 /-!
-# Prices, arbitrary ID choices and shuffled inputs
+# Minimax round costs for buyers who choose IDs
 
-Transfer the prefix bounds to buyers who may choose any fresh ID. A separate
-argument treats buyers required only to minimize their mean bill.
+On each histogram a change of query order permutes the assignments.
+This transfers the pathwise deadline comparison to any cost that increases
+with delay. A cost may depend on the verdict, for example a penalty for
+a late approval. The last two results concern the bill itself.
 -/
 
 @[expose] public section
 
 namespace SameVerdict
 
-open Finset Vote
+open Finset
 
-variable {m e : ℕ}
+variable {α V : Type} {m e : ℕ} {s : Finset (Word α m)}
+
+/-- The largest mean over a finite family of histograms. Each representative
+selects a uniform shuffle. Repeating a histogram does not affect the maximum. -/
+noncomputable def worstMean (s : Finset (Word α m)) (family : s.Nonempty)
+    (f : Word α m → ℝ) : ℝ :=
+  s.sup' family fun x => (∑ y ∈ x.orbit, f y) / #x.orbit
+
+theorem worstMean_le_iff {family : s.Nonempty} {f : Word α m → ℝ} {a : ℝ} :
+    worstMean s family f ≤ a ↔ ∀ x ∈ s, ∑ y ∈ x.orbit, f y ≤ #x.orbit * a := by
+  rw [worstMean, sup'_le_iff]
+  apply forall_congr'
+  intro x
+  have pos : (0 : ℝ) < #x.orbit := by exact_mod_cast card_pos.mpr x.orbit_nonempty
+  rw [div_le_iff₀ pos, mul_comm]
 
 namespace Order
 
-section Cutoffs
+variable (O : Order α m) (D : Decision α V m)
+  {p : Fin m → ℕ} {S : Schedule} {q : ℕ → Word α m → ℕ}
 
-variable (O : Order Vote m) (c : Cutoff) {s : Finset (Panel m)}
-  {q : ℕ → Panel m → ℕ}
-
-/-- Uniformly permuting a histogram makes the query stream uniform too.
-R records the competitor's completion round on each public placement. -/
+/-- Compare total cost on a permutation-closed support. `R` records the
+competitor's completion round on each public assignment. -/
 theorem round_sum (closed : PermutationClosed s)
-    (policy : (c.audit (Schedule.unit m) m e).Policy q)
-    (paid : ∀ n x, q n x ≤ c.stop (O.place x) + e)
-    (R : Panel m → ℕ) (exact : ∀ x, O.Forced (c.decision m) x (q (R (O.place x)) x)) :
-    ∑ x ∈ s, (c.rounds x e : ℝ) ≤ ∑ x ∈ s, (R x : ℝ) := by
-  rw [← O.uniform closed (fun x => (R x : ℝ))]
+    (sorted : Monotone p) (price : ∀ t ≤ m, S.price t = bill p t)
+    (policy : (D.audit S e).Policy q)
+    (paid : ∀ n x, bill (p ∘ O.ids x) (q n x) ≤ S.price (D.stop (O.place x)) + e)
+    (R : Word α m → ℕ) (exact : ∀ x, O.Forced D x (q (R (O.place x)) x))
+    (f : V → ℕ → ℝ) (mono : ∀ v, Monotone (f v)) :
+    ∑ x ∈ s, f (D.verdict x) (D.rounds S x e) ≤ ∑ x ∈ s, f (D.verdict x) (R x) := by
+  rw [← O.uniform closed (fun x => f (D.verdict x) (R x))]
   apply sum_le_sum
   intro x _
-  rw [Nat.cast_le, c.rounds_le_iff, Cutoff.bought, c.trace_eq_greedy]
-  refine O.deadline (c.decision m) (p := fun _ => 1) (fun _ _ _ => le_rfl)
-    (fun _ le => (bill_one le).symm) policy ?_ x _ (exact x)
-  intro n y
-  change bill (fun _ : Fin m => 1) (q n y) ≤ c.stop (O.place y) + e
-  rw [bill_one (show q n y ≤ m from policy.bound _ _)]
-  exact paid n y
+  rw [D.invariant (O.perm x)]
+  exact mono _ ((D.rounds_le_iff S).mpr (O.deadline D sorted price policy paid x _ (exact x)))
 
-/-- A single nonempty histogram supplies the logarithmic lower bound even
-if the buyer can optimize the query order. -/
-theorem minimax_lower {δ : ℝ} (hd : 0 < δ) (rate : δ ≤ c.rate m) (budget : e < m)
-    (policy : (c.audit (Schedule.unit m) m e).Policy q)
-    (paid : ∀ n x, q n x ≤ c.stop (O.place x) + e)
-    (R : Panel m → ℕ) (exact : ∀ x, O.Forced (c.decision m) x (q (R (O.place x)) x)) :
-    (c.criticalSet m).card *
-        (c.logRounds m e - (Real.log (Cutoff.factor δ 0) + 3 / (e + 1 : ℕ)) / δ)
-      ≤ ∑ x ∈ c.criticalSet m, (R x : ℝ) := by
-  have closed := c.critical_closed m
-  exact (c.lower_mean hd rate budget closed (fun x => (c.mem_criticalSet x).mp)).trans
-    (O.round_sum c closed policy paid R exact)
-
-end Cutoffs
-
-variable {α V : Type} (O : Order α m) (D : Decision α V m)
-  {p : Fin m → ℕ} {S : Schedule} {q : ℕ → Word α m → ℕ}
+/-- One policy minimizes the worst mean for every family of histograms
+and every nondecreasing round cost, even against buyers choosing IDs. -/
+theorem minimax (family : s.Nonempty)
+    (sorted : Monotone p) (price : ∀ t ≤ m, S.price t = bill p t)
+    (policy : (D.audit S e).Policy q)
+    (paid : ∀ n x, bill (p ∘ O.ids x) (q n x) ≤ S.price (D.stop (O.place x)) + e)
+    (R : Word α m → ℕ) (exact : ∀ x, O.Forced D x (q (R (O.place x)) x))
+    (f : V → ℕ → ℝ) (mono : ∀ v, Monotone (f v)) :
+    worstMean s family (fun x => f (D.verdict x) (D.rounds S x e)) ≤
+      worstMean s family (fun x => f (D.verdict x) (R x)) := by
+  refine worstMean_le_iff.mpr fun x hx => ?_
+  exact (O.round_sum D x.orbit_closed sorted price policy paid R exact f mono).trans
+    (worstMean_le_iff.mp le_rfl x hx)
 
 /-- Without a bill cap, compare the mean of any increasing cost statistic.
 Taking indicator functions gives the corresponding quantile comparison. -/

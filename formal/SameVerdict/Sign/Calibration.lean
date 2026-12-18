@@ -3,56 +3,56 @@ module
 public import SameVerdict.Sign.Test
 
 /-!
-# One-pass calibration of the finite sign test
+# Incremental calibration of the finite sign test
 
-At row `h`, `a` is the last failing win count. Store the numbers of
-balanced-urn subsets with more than `a` wins, exactly `a` wins and any
-number of wins. At row `h + 1` the first passing count is either `a + 1`
-or `a + 2`, so it suffices to test `a + 1`. For a positive unsampled
-population the updates from a valid row use exact integer divisions.
+Track subsets with more than `a` wins, exactly `a` wins and any number
+of wins in the largest urn on the null boundary. Here `a` is the last
+failing count. At the next row only `a + 1` needs a test. The largest
+urn is always worst at zero margin. At positive margins a second tail
+can be necessary. The recurrence itself works for unequal urns.
 -/
 
 @[expose] public section
 
 namespace SameVerdict.Urn
 
-variable {r h a x y : ℕ}
+variable {w l h a x y : ℕ}
 
 /-- Extend an h-subset by any unused ID above the boundary or a win on it. -/
-theorem above_same (fit : h ≤ r + r) (le : a ≤ r) :
-    ((2 * r - h) * tail r r h (a + 1) + (r - a) * mass r r h a) / (h + 1) =
-      tail r r (h + 1) (a + 1) := by
+theorem above_same (fit : h ≤ w + l) (le : a ≤ w) :
+    ((w + l - h) * tail w l h (a + 1) + (w - a) * mass w l h a) / (h + 1) =
+      tail w l (h + 1) (a + 1) := by
   apply Nat.div_eq_of_eq_mul_right (by omega)
-  have ex := extend r r h (a + 1)
-  have win := extend_win r r h a
-  have n := congrArg (· * tail r r h (a + 1)) (Nat.sub_add_cancel (by omega : h ≤ 2 * r))
-  have b := congrArg (· * mass r r h a) (Nat.sub_add_cancel le)
+  have ex := extend w l h (a + 1)
+  have win := extend_win w l h a
+  have n := congrArg (· * tail w l h (a + 1)) (Nat.sub_add_cancel (by omega : h ≤ w + l))
+  have b := congrArg (· * mass w l h a) (Nat.sub_add_cancel le)
   ring_nf at ex win n b ⊢
   omega
 
 /-- If both new IDs are drawn, count old subsets by deleting a marked item. -/
-theorem both (fit : h ≤ r + r) :
-    (h * tail r r h (a + 1) + (h - a) * mass r r h a) / (2 * r + 1 - h) =
-      if h = 0 then 0 else tail r r (h - 1) a := by
+theorem both (fit : h ≤ w + l) :
+    (h * tail w l h (a + 1) + (h - a) * mass w l h a) / (w + l + 1 - h) =
+      if h = 0 then 0 else tail w l (h - 1) a := by
   cases h with
   | zero => simp
   | succ h =>
     simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_add_right, Nat.add_sub_cancel]
     apply Nat.div_eq_of_eq_mul_right (by omega)
-    have ex := delete r r h a
-    have n := congrArg (· * tail r r h a) (Nat.sub_add_cancel (by omega : h ≤ 2 * r))
+    have ex := delete w l h a
+    have n := congrArg (· * tail w l h a) (Nat.sub_add_cancel (by omega : h ≤ w + l))
     ring_nf at ex n ⊢
     omega
 
-theorem above_grow (fit : h ≤ r + r) :
-    tail r r (h + 1) (a + 1) + (2 * tail r r h (a + 1) + mass r r h a) +
-      (h * tail r r h (a + 1) + (h - a) * mass r r h a) / (2 * r + 1 - h) =
-      tail (r + 1) (r + 1) (h + 1) (a + 1) := by
-  rw [both fit, add_loss, add_win, tail_split r r h a]
+theorem above_grow (fit : h ≤ w + l) :
+    tail w l (h + 1) (a + 1) + (2 * tail w l h (a + 1) + mass w l h a) +
+      (h * tail w l h (a + 1) + (h - a) * mass w l h a) / (w + l + 1 - h) =
+      tail (w + 1) (l + 1) (h + 1) (a + 1) := by
+  rw [both fit, add_loss, add_win, tail_split w l h a]
   cases h with
   | zero =>
     simp only [tail_empty (Nat.zero_lt_succ a), ↓reduceIte]
-    have := tail_split r r 0 a
+    have := tail_split w l 0 a
     simp only [tail_empty (Nat.zero_lt_succ a)] at this
     omega
   | succ h =>
@@ -60,34 +60,32 @@ theorem above_grow (fit : h ≤ r + r) :
     simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
     omega
 
-theorem total_same (r h : ℕ) :
-    ((2 * r).choose h * (2 * r - h)) / (h + 1) = (2 * r).choose (h + 1) :=
+theorem total_same (n h : ℕ) :
+    n.choose h * (n - h) / (h + 1) = n.choose (h + 1) :=
   Nat.div_eq_of_eq_mul_left (by omega) (Nat.choose_succ_right_eq _ _).symm
 
-theorem total_grow (fit : h ≤ 2 * r) :
-    ((2 * r).choose h * (2 * r + 2) * (2 * r + 1)) / ((h + 1) * (2 * r + 1 - h)) =
-      (2 * (r + 1)).choose (h + 1) := by
+theorem total_grow {n : ℕ} (fit : h ≤ n) :
+    n.choose h * (n + 2) * (n + 1) / ((h + 1) * (n + 1 - h)) = (n + 2).choose (h + 1) := by
   apply Nat.div_eq_of_eq_mul_left (Nat.mul_pos (by omega) (by omega))
-  rw [show 2 * (r + 1) = 2 * r + 2 by omega]
   calc
-    _ = (2 * r + 2) * ((2 * r).choose h * (2 * r + 1)) := by ring
+    _ = (n + 2) * (n.choose h * (n + 1)) := by ring
     _ = _ := by
       rw [Nat.choose_mul_succ_eq, ← Nat.mul_assoc, Nat.add_one_mul_choose_eq]
       ring
 
-theorem boundary_same (r x y : ℕ) :
-    (r.choose x * r.choose y * (r - x)) / (x + 1) =
-      r.choose (x + 1) * r.choose y := by
+theorem boundary_same (w l x y : ℕ) :
+    w.choose x * l.choose y * (w - x) / (x + 1) =
+      w.choose (x + 1) * l.choose y := by
   apply Nat.div_eq_of_eq_mul_left (by omega)
-  rw [Nat.mul_right_comm (r.choose x), ← Nat.choose_succ_right_eq]
+  rw [Nat.mul_right_comm (w.choose x), ← Nat.choose_succ_right_eq]
   ring
 
-theorem boundary_grow (le : y ≤ r) :
-    (r.choose x * r.choose y * (r + 1)^2) / ((x + 1) * (r + 1 - y)) =
-      (r + 1).choose (x + 1) * (r + 1).choose y := by
+theorem boundary_grow (le : y ≤ l) :
+    w.choose x * l.choose y * (w + 1) * (l + 1) / ((x + 1) * (l + 1 - y)) =
+      (w + 1).choose (x + 1) * (l + 1).choose y := by
   apply Nat.div_eq_of_eq_mul_left (Nat.mul_pos (by omega) (by omega))
   calc
-    _ = ((r + 1) * r.choose x) * (r.choose y * (r + 1)) := by ring
+    _ = ((w + 1) * w.choose x) * (l.choose y * (l + 1)) := by ring
     _ = _ := by rw [Nat.add_one_mul_choose_eq, Nat.choose_mul_succ_eq]; ring
 
 end SameVerdict.Urn
@@ -96,158 +94,180 @@ namespace SameVerdict.Level
 
 open Urn
 
-/-- Last failing win count, subsets above it, at it, and in total. -/
+/-- Last failing count and three counts of subsets in the largest boundary urn. -/
 structure Row where
   /-- Largest win count that still fails the test. -/
   a : ℕ
-  /-- Subsets with strictly more than a wins in the balanced urn. -/
+  /-- Subsets with strictly more than `a` wins. -/
   above : ℕ
-  /-- Subsets with exactly a wins in the same urn. -/
+  /-- Subsets with exactly `a` wins. -/
   boundary : ℕ
-  /-- All subsets of the current sample size in that urn. -/
+  /-- All subsets of the current sample size. -/
   total : ℕ
 
-variable (α : Level) {u h a r : ℕ}
+variable (α : Level) {u h a w l k : ℕ}
 
-/-- The counts of the mathematical reference test. -/
-def row (u h : ℕ) : Row :=
-  let r := (h + u) / 2
-  let a := α.critical u h - 1
-  ⟨a, tail r r h (a + 1), mass r r h a, (2 * r).choose h⟩
+/-- The reference row at `h ≥ k`. -/
+def row (u h k : ℕ) : Row :=
+  let r := (h + u - k) / 2
+  let a := α.critical u h k - 1
+  ⟨a, tail (r + k) r h (a + 1), mass (r + k) r h a, (r + k + r).choose h⟩
 
-/-- Count subsets of size `h + 1` with at least `v.a + 1` wins, and all
-subsets of that size. The next balanced urn grows exactly when `h + u` is odd. -/
-def Row.candidate (v : Row) (u h : ℕ) : ℕ × ℕ :=
-  let r := (h + u) / 2
-  let d := ((2 * r - h) * v.above + (r - v.a) * v.boundary) / (h + 1)
-  if (h + u) % 2 = 1 then
-    let both := (h * v.above + (h - v.a) * v.boundary) / u
+/-- Pass to one more draw, possibly adding one item of each sign. -/
+def Row.candidate (v : Row) (w l h : ℕ) (grow : Bool) : ℕ × ℕ :=
+  let n := w + l
+  let d := ((n - h) * v.above + (w - v.a) * v.boundary) / (h + 1)
+  if grow then
+    let both := (h * v.above + (h - v.a) * v.boundary) / (n + 1 - h)
     (d + (2 * v.above + v.boundary) + both,
-      v.total * (2 * r + 2) * (2 * r + 1) / ((h + 1) * u))
-  else (d, v.total * (2 * r - h) / (h + 1))
+      v.total * (n + 2) * (n + 1) / ((h + 1) * (n + 1 - h)))
+  else (d, v.total * (n - h) / (h + 1))
 
-/-- New boundary mass after increasing one of the two sign counts by one. -/
-def Row.move (v : Row) (u h x y : ℕ) : ℕ :=
-  let r := (h + u) / 2
-  if (h + u) % 2 = 1 then
-    v.boundary * (r + 1)^2 / ((x + 1) * (r + 1 - y))
-  else v.boundary * (r - x) / (x + 1)
+/-- Increment the first of the two observed sign counts. -/
+def Row.move (v : Row) (w l x y : ℕ) (grow : Bool) : ℕ :=
+  if grow then v.boundary * (w + 1) * (l + 1) / ((x + 1) * (l + 1 - y))
+  else v.boundary * (w - x) / (x + 1)
 
-/-- One update of the Python calibration recurrence, using integer arithmetic. -/
-def advance (u h : ℕ) (v : Row) : Row :=
-  let (above, total) := v.candidate u h
+/-- Test the one candidate. Count a different peak urn only if necessary. -/
+def advance (u h k : ℕ) (v : Row) : Row :=
+  let l := (h + u - k) / 2
+  let w := l + k
+  let grow := (h + u - k) % 2 == 1
+  let (above, total) := v.candidate w l h grow
   let a := v.a
   let b := h - a
-  if b ≤ a ∧ α.den * above ≤ α.num * total then
-    ⟨a, above, v.move u h b a, total⟩
+  let p := peak k u (h + 1) (a + 1)
+  if b + k ≤ a ∧ α.den * above ≤ α.num * total ∧
+      (p = l + grow.toNat ∨ α.Pass (p + k) p (h + 1) (a + 1)) then
+    ⟨a, above, v.move l w b a grow, total⟩
   else
-    let boundary := v.move u h a b
+    let boundary := v.move w l a b grow
     ⟨a + 1, above - boundary, boundary, total⟩
 
-/-- An executable reference with one update per row. -/
-def calibrate (u : ℕ) : ℕ → Row
-  | 0 => ⟨0, 0, 1, 1⟩
-  | h + 1 => α.advance u h (calibrate u h)
+/-- Row `k + i` after `i` steps. Through row `k` no count can pass. -/
+def calibrate (u k : ℕ) : ℕ → Row
+  | 0 => ⟨k, 0, (u / 2 + k).choose k, (u / 2 + k + u / 2).choose k⟩
+  | i + 1 => α.advance u (k + i) k (calibrate u k i)
 
-theorem boundary_bounds (pos : 0 < u) :
-    let a := α.critical u h - 1
-    let r := (h + u) / 2
-    a ≤ h ∧ a ≤ r ∧ h - a ≤ r := by
-  have lower := α.strict_majority (α.critical_valid u h)
-  have upper := α.critical_bound u h
-  have fit : α.critical u h ≤ (h + u) / 2 + 1 := by
-    rw [critical_le_iff, valid_iff]
-    exact ⟨by omega, α.no_wins (by omega)⟩
+theorem boundary_bounds (pos : 0 < u) (start : k ≤ h) :
+    let a := α.critical u h k - 1
+    let r := (h + u - k) / 2
+    a ≤ h ∧ a ≤ r + k ∧ h - a ≤ r := by
+  have lower := α.exceeds_margin (α.critical_valid u h k)
+  have upper := α.critical_bound u h k
+  have fit : α.critical u h k ≤ (h + u - k) / 2 + k + 1 := by
+    rw [critical_le_iff]
+    intro w l null fit size
+    exact α.no_wins (by omega)
   dsimp only
   omega
 
-theorem candidate_eq (pos : 0 < u) (h : ℕ) :
-    let R := (h + 1 + u) / 2
-    (α.row u h).candidate u h =
-      (tail R R (h + 1) (α.critical u h - 1 + 1), (2 * R).choose (h + 1)) := by
-  let r := (h + u) / 2
-  have bounds := α.boundary_bounds (h := h) pos
-  have fit : h ≤ r + r := by omega
-  dsimp only [Row.candidate, row]
-  rw [above_same fit bounds.2.1]
-  split
-  · have size : u = 2 * r + 1 - h := by omega
-    rw [show (h + 1 + u) / 2 = r + 1 by omega]
-    have bothEq : ∀ z : ℕ, z / u = z / (2 * r + 1 - h) := fun z => congrArg (z / ·) size
-    have denEq : ∀ z : ℕ, z / ((h + 1) * u) = z / ((h + 1) * (2 * r + 1 - h)) :=
-      fun z => congrArg (fun d => z / ((h + 1) * d)) size
-    rw [bothEq, denEq]
-    exact Prod.ext (above_grow fit) (total_grow (by omega))
-  · rw [show (h + 1 + u) / 2 = r by omega]
-    exact Prod.ext rfl (total_same _ _)
+theorem candidate_eq (fit : h ≤ w + l) (le : a ≤ w) (grow : Bool) :
+    let v : Row := ⟨a, tail w l h (a + 1), mass w l h a, (w + l).choose h⟩
+    v.candidate w l h grow =
+      (tail (w + grow.toNat) (l + grow.toNat) (h + 1) (a + 1),
+        (w + grow.toNat + (l + grow.toNat)).choose (h + 1)) := by
+  dsimp only [Row.candidate]
+  rw [above_same fit le]
+  cases grow
+  · exact Prod.ext rfl (total_same _ _)
+  · simp only [Bool.toNat_true, ↓reduceIte, show w + 1 + (l + 1) = w + l + 2 by omega]
+    exact Prod.ext (above_grow fit) (total_grow fit)
 
-theorem move_eq {x y : ℕ} (v : Row) (base : v.boundary = r.choose x * r.choose y)
-    (hr : r = (h + u) / 2) (le : y ≤ r) :
-    let R := (h + 1 + u) / 2
-    v.move u h x y = R.choose (x + 1) * R.choose y := by
-  simp only [Row.move, ← hr, base]
-  split
-  · rw [show (h + 1 + u) / 2 = r + 1 by omega]
-    exact boundary_grow le
-  · rw [show (h + 1 + u) / 2 = r by omega]
-    exact boundary_same _ _ _
+theorem move_eq {x y : ℕ} (v : Row) (base : v.boundary = w.choose x * l.choose y)
+    (le : y ≤ l) (grow : Bool) :
+    v.move w l x y grow = (w + grow.toNat).choose (x + 1) * (l + grow.toNat).choose y := by
+  simp only [Row.move, base]
+  cases grow
+  · exact boundary_same _ _ _ _
+  · exact boundary_grow le
 
-/-- The one comparison selects exactly the first passing win count. -/
-theorem advance_row (pos : 0 < u) (h : ℕ) :
-    α.advance u h (α.row u h) = α.row u (h + 1) := by
-  let a := α.critical u h - 1
+/-- The largest boundary urn gives a cheap necessary check. If it is
+the peak it also suffices. -/
+private theorem next_iff {r : ℕ} (pos : 0 < u) (start : k ≤ h)
+    (top : r = (h + 1 + u - k) / 2) :
+    α.critical u (h + 1) k ≤ a + 1 ↔
+      h - a + k ≤ a ∧ α.Pass (r + k) r (h + 1) (a + 1) ∧
+        (peak k u (h + 1) (a + 1) = r ∨
+          α.Pass (peak k u (h + 1) (a + 1) + k) (peak k u (h + 1) (a + 1)) (h + 1) (a + 1)) := by
+  rw [critical_le_iff]
+  constructor
+  · intro valid
+    obtain ⟨high, pass⟩ := α.margin_iff.mp valid
+    exact ⟨by omega, valid _ _ (by omega) (by omega) (by omega), Or.inr pass⟩
+  · rintro ⟨high, pass, eq | known⟩
+    · exact α.margin_iff.mpr ⟨by omega, by rw [eq]; exact pass⟩
+    · exact α.margin_iff.mpr ⟨by omega, known⟩
+
+/-- The count recurrence computes the reference row at every step. -/
+theorem advance_row (pos : 0 < u) (start : k ≤ h) :
+    α.advance u h k (α.row u h k) = α.row u (h + 1) k := by
+  let a := α.critical u h k - 1
   let b := h - a
-  let r := (h + u) / 2
-  let R := (h + 1 + u) / 2
-  have old : α.critical u h = a + 1 := by
-    have := α.strict_majority (α.critical_valid u h)
+  let r := (h + u - k) / 2
+  let R := (h + 1 + u - k) / 2
+  let grow := (h + u - k) % 2 == 1
+  have change : r + grow.toNat = R := by
+    unfold r grow R
+    rcases Nat.mod_two_eq_zero_or_one (h + u - k) with even | odd
+    · rw [even]; change _ + 0 = _; omega
+    · rw [odd]; change _ + 1 = _; omega
+  have change' : r + k + grow.toNat = R + k := by omega
+  have old : α.critical u h k = a + 1 := by
+    have := α.exceeds_margin (α.critical_valid u h k)
     omega
-  obtain ⟨fit, ha, hb⟩ := α.boundary_bounds (h := h) pos
-  have base : (α.row u h).boundary = r.choose a * r.choose b :=
+  obtain ⟨fit, ha, hb⟩ := α.boundary_bounds pos start
+  have base : (α.row u h k).boundary = (r + k).choose a * r.choose b :=
     ite_eq_left fit
-  have slope : a + 1 ≤ α.critical u (h + 1) ∧ α.critical u (h + 1) ≤ a + 2 := by
-    have step := (α.rule u).slope h
-    change α.critical u h ≤ α.critical u (h + 1) ∧
-      α.critical u (h + 1) ≤ α.critical u h + 1 at step
+  have slope : a + 1 ≤ α.critical u (h + 1) k ∧ α.critical u (h + 1) k ≤ a + 2 := by
+    have step := (α.rule u k).slope h
+    simp only [rule] at step
     omega
-  have test : α.critical u (h + 1) ≤ a + 1 ↔
-      b ≤ a ∧ α.den * tail R R (h + 1) (a + 1) ≤ α.num * (2 * R).choose (h + 1) := by
-    rw [critical_le_iff, valid_iff, Pass, two_mul R]
-    exact and_congr (by omega) Iff.rfl
-  unfold advance
-  rw [α.candidate_eq pos h]
+  have pair := candidate_eq (h := h) (w := r + k) (l := r) (a := a) (by omega) ha grow
+  change (α.row u h k).candidate (r + k) r h grow = _ at pair
+  rw [change', change] at pair
+  have test := α.next_iff (a := a) pos start (r := R) rfl
+  simp only [advance]
+  rw [pair]
   dsimp only
-  rw [show (α.row u h).a = a from rfl]
+  rw [show (α.row u h k).a = a from rfl, change]
   split
   · rename_i good
     have eq := Nat.le_antisymm (test.mpr good) slope.1
-    have next := move_eq _ (base.trans (Nat.mul_comm _ _)) rfl ha
+    have next := move_eq _ (base.trans (Nat.mul_comm _ _)) ha grow
+    rw [change, change'] at next
     simp only [row, eq, Nat.add_sub_cancel, mass, ite_eq_left (show a ≤ h + 1 by omega)]
-    rw [show h + 1 - a = b + 1 by omega, Nat.mul_comm (R.choose a)]
+    rw [show h + 1 - a = b + 1 by omega, Nat.mul_comm ((R + k).choose a)]
     exact congrArg (fun z => Row.mk a _ z _) next
   · rename_i bad
-    have eq : α.critical u (h + 1) = a + 2 := by
+    have eq : α.critical u (h + 1) k = a + 2 := by
       have := mt test.mp bad
       omega
-    have next := move_eq _ base rfl hb
-    have eqB : (α.row u h).move u h a b = mass R R (h + 1) (a + 1) := by
+    have next := move_eq _ base hb grow
+    rw [change', change] at next
+    have eqB : (α.row u h k).move (r + k) r a b grow =
+        mass (R + k) R (h + 1) (a + 1) := by
       rw [next, mass, ite_eq_left (show a + 1 ≤ h + 1 by omega), Nat.add_sub_add_right]
-    change Row.mk (a + 1) (_ - (α.row u h).move u h a b) ((α.row u h).move u h a b) _ = _
-    rw [eqB, tail_split]
-    rw [Nat.add_sub_cancel_left]
+    change Row.mk (a + 1) (_ - (α.row u h k).move (r + k) r a b grow) _ _ = _
+    rw [eqB, tail_split, Nat.add_sub_cancel_left]
     simp only [row, eq, show a + 2 - 1 = a + 1 by omega]
     rfl
 
-theorem calibrate_eq (pos : 0 < u) (h : ℕ) : α.calibrate u h = α.row u h := by
-  induction h with
+theorem calibrate_eq (pos : 0 < u) (k i : ℕ) :
+    α.calibrate u k i = α.row u (k + i) k := by
+  induction i with
   | zero =>
-    simp [calibrate, row, critical_zero, mass, tail_empty (by decide : 0 < 1)]
-  | succ h ih => rw [calibrate, ih, advance_row α pos]
+    have start : α.critical u k k = k + 1 := by
+      have := α.exceeds_margin (α.critical_valid u k k)
+      have := α.critical_bound u k k
+      omega
+    simp [calibrate, row, start, mass, tail_empty (Nat.lt_succ_self k)]
+  | succ i ih => rw [calibrate, ih, advance_row α pos (by omega), Nat.add_assoc]
 
-/-- Every output of the integer recurrence is the least valid cutoff. -/
-theorem calibrated_cutoff (pos : 0 < u) (h : ℕ) :
-    (α.calibrate u h).a + 1 = α.critical u h := by
-  have := α.strict_majority (α.critical_valid u h)
+/-- Each output of the integer recurrence is the least valid cutoff. -/
+theorem calibrated_cutoff (pos : 0 < u) (k i : ℕ) :
+    (α.calibrate u k i).a + 1 = α.critical u (k + i) k := by
+  have := α.exceeds_margin (α.critical_valid u (k + i) k)
   simp only [calibrate_eq α pos, row]
   omega
 

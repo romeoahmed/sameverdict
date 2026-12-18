@@ -1,14 +1,13 @@
 module
 
-public import SameVerdict.Dispatch
-public import SameVerdict.Frontier
 public import SameVerdict.Sign.Calibration
+public import SameVerdict.Sign.Power
 
 /-!
-# Two decisions with sharp deadlines
+# Sharp deadlines and an interior null maximum
 
-A panel of 64 sampled from 512 disagreements at level 1/20, and a
-monotone rule where shuffling never helps on one histogram.
+Two sign tests at level 1/20 and a monotone rule where shuffling
+never helps on one histogram.
 -/
 
 @[expose] public section
@@ -22,7 +21,14 @@ def level : Level := ⟨1, 20, by decide⟩
 def rule := level.rule 448
 
 theorem cutoff : rule.atCount 64 = 39 := by
-  simp only [rule, Level.rule, ← level.calibrated_cutoff (by decide : 0 < 448)]
+  simp only [rule, Level.rule]
+  exact (level.calibrated_cutoff (by decide : 0 < 448) 0 64).symm.trans (by cbv)
+
+/-- An interior urn matters even in eight draws. At a margin of four
+the largest boundary urn would let seven wins pass at level 1/20. -/
+theorem interior_peak :
+    level.Pass 15 11 8 7 ∧ ¬level.Pass 8 4 8 7 ∧ level.critical 18 8 4 = 8 := by
+  rw [← level.calibrated_cutoff (by decide : 0 < 18) 4 4]
   cbv
 
 theorem minimum : rule.minimum 64 = 26 := by
@@ -35,9 +41,8 @@ prices and unlimited capacity the worst case therefore needs
 theorem deadline (r e : ℕ) :
     (∃ q, (rule.audit (Schedule.unit 64) 64 e).Legal q ∧ ∀ x, rule.stop x ≤ q r x) ↔
       39 ≤ r * (e + 1) := by
-  have least : (rule.decision 64).Minimum 26 := minimum ▸ rule.isMinimum 64
-  simpa only [Cutoff.audit, Cutoff.decision] using
-    (rule.decision 64).unit_deadline_iff least (by decide) e r
+  rw [← cutoff]
+  exact rule.majority_deadline_iff (by rw [cutoff]; decide) (by rw [cutoff]; decide) r e
 
 theorem three_rounds (e : ℕ) :
     (∃ q, (rule.audit (Schedule.unit 64) 64 e).Legal q ∧ ∀ x, rule.stop x ≤ q 3 x) ↔

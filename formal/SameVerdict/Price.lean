@@ -1,8 +1,9 @@
 module
 
-public import SameVerdict.Frontier
-public import Mathlib.Data.ENat.Lattice
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+public import Mathlib.Data.ENat.Lattice
+public import SameVerdict.Frontier
+
 import Mathlib.Tactic.TypeStar
 
 /-!

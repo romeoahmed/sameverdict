@@ -4,8 +4,21 @@ from fractions import Fraction
 from itertools import pairwise, zip_longest
 from math import comb
 
-from benchmarks import Histogram, Profile, profiles
+from benchmarks import Histogram, Profile, ordered_probability, profiles
 from sameverdict import Rule, Schedule
+
+
+def order_risk(
+    panels: dict[Histogram, Profile], population: Histogram, deadline: int
+) -> tuple[Fraction, Fraction]:
+    """Miss probability under uniform order and its maximum with the same subsets."""
+    m = sum(next(iter(panels)))
+    late = {h: row.misses(deadline) for h, row in panels.items()}
+    # Every subset with at least one late order can be sent to such an order.
+    possible = {h: panels[h].round_counts.total() for h, count in late.items() if count}
+    return ordered_probability(m, population, late), ordered_probability(
+        m, population, possible
+    )
 
 
 def worst_miss(
@@ -16,7 +29,7 @@ def worst_miss(
     n = len(totals) - 1
     rows = [[0] * (m + 1 - w) for w in range(m + 1)]
     for (w, z, _), profile in panels.items():
-        rows[w][z] = sum(c for r, c in profile.round_counts.items() if r > deadline)
+        rows[w][z] = profile.misses(deadline)
 
     # Every longer word ends with a win, tie or loss. At each length, rows
     # index wins and columns index ties. Out-of-range predecessors count zero.
@@ -49,7 +62,7 @@ def deadlines(population: int, rule: Rule) -> None:
         f"\nUniform draws · all {comb(n + 2, 2):,} fixed populations · adaptive rounds"
     )
     print(
-        "extra   hard   p99    max miss at p99    one round earlier    worst (W, T, L)"
+        "extra   hard   p99    max miss at p99    one round earlier    worst (W, Z, L)    order cap"
     )
     for e in range(4):
         panels = profiles(rule, extra=e)
@@ -63,4 +76,11 @@ def deadlines(population: int, rule: Rule) -> None:
                 break
             r, risk, witness = r - 1, earlier, counts
         hard = len(Schedule((1,) * rule.size, e).checkpoints(rule.minimum))
-        print(f"{e:5} {hard:6} {r:5} {risk:17.4%} {earlier:20.4%}    {witness}")
+        nominal, cap = order_risk(panels, witness, r)
+        assert nominal == risk
+        print(
+            f"{e:5} {hard:6} {r:5} {risk:17.7%} {earlier:20.4%}    {witness!s:17} {cap:12.5%}"
+        )
+    print(
+        "Order cap is the miss probability at this same population under worst within-panel order."
+    )

@@ -1,18 +1,19 @@
 # The price of a feedback round
 
-[Overview](../README.md) · [Lean proofs](../formal/README.md) · [Sign test](sign-test.md) · [Exact benchmark](protocol.md)
+[Overview](../README.md) · [Lean proofs](../formal/README.md) · [Test design](design.md) · [Exact benchmark](protocol.md)
 
 A serial reviewer reads one answer at a time, in a public order.
 The reviewer stops as soon as the unread answers cannot affect the
 verdict. A batch buyer pays for a whole request before seeing any of
-its answers. How many rounds of feedback can batching save?
+its answers. How many rounds of feedback can batching save given a
+limit on what it can spend beyond the serial bill?
 
-| Question                                                                    | Assumptions                                                       | Result                                               |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------- |
-| [How far can the next request go?](#the-last-safe-endpoint)                 | Fixed order, any terminal rule                                    | The earliest compatible stop sets the budget.        |
-| [Can we guarantee a deadline?](#one-number-determines-the-hard-deadline)    | Symmetric verdict, all inputs possible                            | One input tests every deadline.                      |
-| [Can we request specific IDs first?](#the-cost-of-a-prescribed-first-block) | All inputs, symmetric verdict, free choice of IDs                 | Only IDs beyond the shortest certificate cost extra. |
-| [How often will we finish on time?](#when-the-panel-is-sampled)             | Same decision model, uniform ordered sample, nondecreasing prices | Greedy minimizes the worst miss probability.         |
+| Question                                                                                  | Assumptions                                                       | Result                                               |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------- |
+| [How far can the next request go?](#the-last-safe-endpoint)                               | Fixed order, any terminal rule                                    | The earliest compatible stop sets the budget.        |
+| [Can we guarantee a deadline?](#one-number-determines-the-hard-deadline)                  | Symmetric verdict, all inputs possible                            | One input tests every deadline.                      |
+| [Can we request specific IDs first?](query-order.md#the-cost-of-a-prescribed-first-block) | All inputs, symmetric verdict, free choice of IDs                 | Only IDs beyond the shortest certificate cost extra. |
+| [How often will we finish on time?](query-order.md#when-the-panel-is-sampled)             | Same decision model, uniform ordered sample, nondecreasing prices | Greedy minimizes the worst miss probability.         |
 
 ## The last safe endpoint
 
@@ -20,7 +21,8 @@ Fix a panel of $m$ units. A **word** $x=(x_1,\ldots,x_m)$ lists their
 answers in public order. The terminal rule $D$ assigns a verdict to each
 feasible word. Write $y\sim_t x$ if the first $t$ answers agree. The
 prefix is **open** if two feasible completions give different verdicts.
-The serial stopping position is
+The [curtailed inspection](references.md#early-decisions-and-certificates)
+rule stops at
 
 $$
 T(x)=\min\{t:\forall y\sim_t x,\ D(y)=D(x)\}.
@@ -28,10 +30,13 @@ $$
 
 An **exact** buyer must return $D(x)$ on every feasible word.
 In round $i$, starting at zero, a **prefix** buyer requests at most
-$k_i>0$ consecutive unread units in public order. The buyer must reach
-$T(x)$ to be exact. Let $P(t)$ be the cumulative price of the first
-$t$ units, with $P(0)=0$ and positive integer increments. The budget
-contract for a prefix buyer is
+$k_i>0$ consecutive unread units in public order. Each request can use
+only the answers already purchased. Stopping before $T(x)$ would give
+the same verdict on two indistinguishable completions that require
+different verdicts.
+
+Let $P(t)$ be the cumulative price of the first $t$ units, with $P(0)=0$
+and positive integer increments. A prefix buyer must satisfy
 
 $$
 P(T(x))\le\operatorname{bill}(x)\le P(T(x))+e
@@ -39,7 +44,7 @@ P(T(x))\le\operatorname{bill}(x)\le P(T(x))+e
 $$
 
 The integer allowance $e\ge0$ applies once per run. At an open prefix
-of length $t$, every completion is still possible. The next endpoint
+of length $t$, every compatible word remains possible. The next endpoint
 $j$ must satisfy $P(j)\le P(T(y))+e$ for **every** $y\sim_t x$.
 Since $P$ is increasing, the tightest constraint comes from the
 earliest possible stop. Define
@@ -104,10 +109,9 @@ p_i(x,t,u)=
 \qquad [a]_+=\max(a,0).
 $$
 
-The chain blocks the deadline if every jump is blocked, equivalently
-if $e<\min_{i<r}p_i(x,s_i,s_{i+1})$. To meet the deadline, the
-allowance must break at least one link in **each** chain. The least
-such allowance is therefore
+All jumps in the chain are blocked exactly when
+$e<\min_{i<r}p_i(x,s_i,s_{i+1})$. Meeting the deadline requires
+breaking at least one link in **each** chain. The least such allowance is
 
 $$
 \boxed{e_r(x)=
@@ -159,7 +163,7 @@ $[t+1,J(x,t)]$. The order crossing $t$ starts no later than $t$, so a
 safe schedule must hit this window. Conversely, hitting every required
 window makes each order safe. Repeatedly choosing the least right
 endpoint leaves a disjoint family of witness windows. This is
-[Gallai's interval theorem, recorded by Gyárfás and Lehel](https://users.renyi.hu/~gyarfas/Cikkek/23_GyarfasLehel_CoveringAndColoringProblemsForRelativesOfIntervals.pdf).
+[Gallai’s interval theorem](references.md#query-costs-and-feedback).
 One path gives adaptive greedy. The union over all paths gives fixed
 checkpoints. The chain proof also covers varying capacity.
 
@@ -218,8 +222,8 @@ last three votes by `+`. The verdict changes from no to yes at position
 Keep its first $b-1$ answers and call its next answer $a$. The retained
 prefix still admits a different verdict. Choose such a completion $z$.
 Writing $a$ at any $s\ge b$ restores the deciding certificate by symmetry.
-No earlier prefix can decide because it still agrees with $z$. Taking
-$s=m$ proves that $z$ itself needs all $m$ answers.
+Every shorter prefix agrees with $z$, whose verdict differs. It must
+remain open. Taking $s=m$ proves that $z$ itself needs all $m$ answers.
 See [`Decision.pivotal_path`](../formal/SameVerdict/Decision.lean).
 
 Consequently every stop in $[b,m]$ is attainable. At every later
@@ -256,7 +260,8 @@ for every deadline, price list and capacity calendar.
 
 For example, on three bits both majority and “all equal” have $d=2$.
 Their worst-case deadlines coincide even though “all equal” is
-nonmonotone. Parity has $d=m$, so the whole panel fits the serial budget immediately.
+nonmonotone. Parity has $d=m$, so the whole panel fits the serial
+budget immediately.
 
 With unit prices and unlimited capacity, $F_e(s)=\min(m,s+e)$.
 The first request reaches $\min(m,d+e)$. Each subsequent request can
@@ -369,310 +374,14 @@ The [Python scheduler](../src/sameverdict/schedule.py)
 uses constant capacity and binary search. It raises an error if capacity
 makes the deadline impossible.
 
-## What if buyers can choose any IDs?
+## When order is random
 
-Keep the symmetric verdict and allow all assignments. Write
-$[s]=\{1,\ldots,s\}$ for the first $s$ public IDs, with $[0]=\varnothing$.
-A buyer chooses fresh IDs using only purchased answers. Each block is
-committed before its answers arrive. Fix any independent random seed.
+The hard deadline applies to every order. Under a uniform shuffle,
+the [placement argument](query-order.md#comparing-buyers-on-the-same-population)
+compares the entire distribution of round counts, including buyers
+that choose their own IDs. For a 512–511 majority and no allowance,
+the worst order takes 512 rounds. The shuffled mean is 11.60.
 
-There are two orders to track.
-
-- $z$ lists the answers in **public order**. The cap is $P(T(z))+e$,
-  and the bill sums the prices of the IDs actually purchased.
-- $y$ lists the same answers in **query order**. The buyer can decide
-  after $Q$ purchases exactly when $Q\ge T(y)$.
-
-To see the second claim, fix the observed answers. Any public assignment
-consistent with the purchases can be reordered to start with those
-answers. Conversely, every continuation in query order can be realized
-by placing its answers at the IDs the buyer requests. Symmetry preserves
-the verdict in both directions.
-
-Complete a stopped run by listing unused IDs in public order. Placing
-answers defines a map $z=\phi(y)$. Replaying the buyer on $z$ recovers
-$y$ one answer at a time, since each next ID depends only on earlier
-answers. These operations are inverses. In particular, $\phi$ is a
-bijection within each histogram. See [`Order.bijective` and
-`Order.forced_iff`](../formal/SameVerdict/Order.lean).
-
-### Forcing a public prefix
-
-> **Forcing lemma.** Suppose $t$ answers have been observed and the
-> verdict is open. Pick $b(y,t)\le s\le m$. If all purchases so far
-> lie in $[s]$, some completion makes the public reviewer stop by $s$
-> and forces the buyer to purchase **all** of $[s]$.
-
-**Proof.** Use the [single replacement](#one-word-makes-every-checkpoint-tight)
-at position $s$. It gives two completions with different verdicts that
-agree everywhere except at $s$. Write $w$ for the edited word, which
-decides at $s$.
-
-For each request inside $[s]$, give the next of the first $s$ letters
-of $w$ in order of arrival. For each request outside $[s]$, give the
-letter of $w$ at that public ID. The first $t$ answers are unchanged.
-The public prefix of length $s$ is a permutation of the certificate,
-so the public reviewer stops by $s$.
-
-Until the last inside request, both completions have given identical
-answers. The buyer therefore asks the same questions on both and
-cannot distinguish their verdicts. This proves the lower bound even
-for adaptive ID choices. [`Order.force_prefix`](../formal/SameVerdict/Rigidity.lean)
-constructs the corresponding public assignment.
-
-### The cost of a prescribed first block
-
-Let $B$ be a set of IDs that fits in the first batch. Subsequent
-requests may be singletons. With positive prices $p_i$ in **any order**,
-the exact allowance needed to buy $B$ first is
-
-$$
-\boxed{e_{\min}(B)=\sum_{i\in B\setminus[d]}p_i.}
-$$
-
-For three-of-five majority, $d=3$. With prices $(10,10,10,1,1)$ the
-first three IDs cost 30 and need zero allowance. The last two cost
-only 2 but need 2 extra. On `+++--`, seeing the two losses first leaves
-all three wins necessary. The final bill is 32 and the serial bill is 30.
-
-**Proof for general costs.** Let $C(A)$ be the cost of a set $A$,
-nondecreasing under inclusion. Let $G(s)$ be a nondecreasing cap
-when the public reviewer stops at $s$. Buying $B$ first is feasible
-exactly when
-
-$$
-C(B\cup[s])\le G(s)\quad\text{for every attainable }s.
-$$
-
-- **Necessity.** For each attainable $s>0$, apply the forcing lemma
-  at the empty history. On the resulting assignment $z$ the buyer's
-  final set $A$ contains $B\cup[s]$ and $T(z)\le s$. Hence
-  $C(B\cup[s])\le C(A)\le G(T(z))\le G(s)$. This argument only needs
-  a promise to buy $B$ at some point on every input.
-- **Sufficiency.** Buy $B$, then request missing IDs in public order
-  until the verdict is forced. If $T(z)=s$, the buyer stops no later
-  than the moment it has all of $[s]$. Thus $A\subseteq B\cup[s]$.
-  For a constant rule the sole attainable stop is zero and the test
-  reduces directly to $C(B)\le G(0)$.
-
-For additive prices and $G(s)=P(s)+e$, subtract the serial bill.
-
-$$
-C(B\cup[s])-P(s)=\sum_{i\in B\setminus[s]}p_i.
-$$
-
-The sum can only decrease as $s$ grows. Its maximum is at the earliest
-attainable stop $d$, proving the formula. See [`first_block_iff` and
-`first_bill_iff`](../formal/SameVerdict/Commitment.lean).
-
-The formula also prices the next order **after an open public prefix**
-of length $t$. Apply it to the unread suffix with minimum $b(x,t)-t$.
-Write $b=b(x,t)$ in the original numbering. Only requested IDs beyond
-$b$ count against the allowance. For a consecutive block ending at $j$,
-
-$$
-e_{\min}(\{t+1,\ldots,j\})=[P(j)-P(b)]_+.
-$$
-
-Requiring this excess to be at most $e$ and imposing capacity recovers
-the [last safe endpoint](#the-last-safe-endpoint). Freedom to choose
-later IDs cannot make a longer first batch safe.
-[`Decision.first_endpoint_iff`](../formal/SameVerdict/Commitment.lean)
-proves the initial case. The reduction to a suffix requires that all
-earlier purchases form a public prefix.
-
-### Zero allowance forces the same IDs
-
-**Dichotomy.** An exact buyer either buys the serial set $[T(z)]$ on
-every assignment $z$, or buys a strict superset of it on some assignment.
-Thus every strictly increasing set cost gives the same zero-allowance
-contract, including positive prices in any order.
-
-Strict increase here means that adding any fresh ID raises the cost.
-The contract has a local form. After $t$ purchases at an open history,
-compute $b=b(y,t)$ in **query order**. Request any nonempty subset of
-the unpurchased IDs in $[b]$ that fits capacity. Stop at the first
-decisive response.
-
-**Why this is necessary.** Consider the first batch containing an
-ID outside the current $[b]$. All earlier IDs lie inside because $b$
-never decreases. Force the public prefix with $s=b$. The history is
-unchanged, so the buyer commits to the same batch. It must buy all of
-$[b]$ as well as the outside ID, a strict superset of the serial set.
-
-**Why this suffices.** Let $s=T(z)$ and $u=T(y)$. We prove equality
-by two inclusions.
-
-1. Suppose the purchases so far lie in $[s]$. Reorder this public
-   certificate to start with the observed answers. It witnesses $b\le s$,
-   so the next purchases stay inside $[s]$. Induction from the empty
-   history shows that the buyer decides within $s$ purchases, so $u\le s$.
-2. Before a decision, $b\le u$ because $y$ itself is a completion.
-   Thus every committed batch lies in $[u]$. The buyer must purchase
-   at least $u$ distinct IDs to decide. It therefore buys exactly
-   $[u]$, and this public prefix forces the verdict, so $s\le u$.
-
-Any extra purchase after deciding would itself give a strict superset.
-This proves both the local rule and the dichotomy.
-
-With enough capacity the unique largest safe order takes all $b-t$
-unread IDs in $[b]$. See [`Order.rigidity`, `zero_iff` and `block_subset`](../formal/SameVerdict/Rigidity.lean).
-
-### Comparing rounds on one assignment
-
-At zero allowance and unlimited capacity the public greedy prefix
-contains **every ID** the other buyer has bought after each round,
-on the same assignment. For the induction step, take a fastest
-completion of the greedy history. Its certificate contains all the
-other buyer's observations by the induction hypothesis. Their earliest
-stop is therefore no later, so their next order lies in the next greedy
-prefix. After greedy finishes, the identical final sets give the same
-inclusion. Hence greedy finishes no later. See
-[`Order.covers_ids`](../formal/SameVerdict/Rigidity.lean).
-
-A binding capacity changes this conclusion. Consider a three-of-five
-vote $(+,+,-,+,-)$ with capacity two. Both orders below respect the
-zero-allowance cap on all assignments. The second simply interchanges
-IDs 2 and 3 inside the first three positions.
-
-| Buyer        | First order | Second order | Third order |
-| ------------ | ----------- | ------------ | ----------- |
-| Public order | 1, 2        | 3            | 4           |
-| Reordered    | 1, 3        | 2, 4         | Done        |
-
-Both buy the same four IDs. Seeing a split first makes the larger second
-order safe. The comparison under uniform placements still holds for sorted prices.
-
-### Moving a certificate into public order
-
-For the deadline and mean-cost comparisons that follow, assume
-**nondecreasing prices per ID**. The first $Q$ IDs are the cheapest
-$Q$, so exactness and the spending cap give
-
-$$
-P(T(y))\le P(Q)\le\operatorname{bill}(z)\le P(T(z))+e.
-$$
-
-The [forcing argument](#forcing-a-public-prefix) assumed the earlier
-purchases lay inside the prefix. At positive allowance some may lie
-outside it. To bound the next order, take an extension of the current
-$t$ answers that decides at $b=b(y,t)$. Keep every purchased answer at
-its actual public ID. Copy each outside answer into a vacant position
-in $[b]$, then fill the remaining $b-t$ vacancies with the deciding
-extension. The first $b$ public answers now contain the certificate.
-
-Replay produces the same first $t$ responses and the same next order.
-If the order brings total purchases to $j$, then $P(j)\le P(b)+e$.
-Capacity supplies the other bound on $J_i$. The earlier chain argument
-therefore applies **in query order**.
-[`Word.transfer`](../formal/SameVerdict/Placement.lean) constructs the
-assignment and the replay.
-
-This assignment can depend on the buyer. For [ternary cutoffs](../formal/SameVerdict/Panel.lean)
-repeating the nearer extreme gives a single completion that decides
-by $b$ under **every** permutation. For “all equal” on three bits,
-$b=2$ initially, yet every word has a permutation beginning with two
-equal bits, still open at two.
-
-### Comparing buyers on the same population
-
-A uniform public assignment gives a uniform query stream on the same
-histogram $H$ because $\phi$ is a bijection. For every $y$, if buyer
-$A$ finishes by round $r$ on $\phi(y)$, greedy finishes by $r$ on $y$.
-Counting successful words gives
-
-$$
-\Pr_H(R_A\le r)\le\Pr_H(R_{\rm greedy}\le r).
-$$
-
-The comparison holds for each histogram separately and therefore for
-any mixture of these uniform distributions.
-
-This comparison can pair different public assignments. At positive
-allowance even the bills can reverse on a single assignment. For a
-two-bit OR with unit prices and $e=1$, asking ID 2 first saves a label
-on $(0,1)$ and costs one more on $(1,0)$.
-
-### The minimum price of an exact decision
-
-Keep prices sorted and remove the spending cap. The lower bound $P(T(y))$ still
-holds. Under uniform placements it has the public serial bill's law.
-Zero-allowance batching therefore minimizes the mean and every cost
-quantile. This accounts for the work of **locating** a certificate when
-its positions are unknown.
-
-Under an exchangeable law giving positive mass to every word, the
-nonnegative excess over $P(T(y))$ can have mean zero only if it vanishes
-on every stream. Such a buyer obeys the serial cap in query order.
-Greedy therefore minimizes mean rounds among mean-cost minimizers.
-[The mean-cost proof](../formal/SameVerdict/Rounds/Optimality.lean)
-uses full support in this last step. On an OR supported only on all
-zeros, buying everything at once attains the minimum mean cost.
-
-### When the panel is sampled
-
-Draw an ordered panel of $m$ distinct IDs uniformly from $N$. Fix the
-population histogram and a nondecreasing price list indexed by panel
-position, common to all draws. For an assignment $z$ of those answers to the
-$N$ IDs, let $L_A(z)$ be the probability over draws that buyer $A$
-misses round $r$.
-
-First fix the drawn IDs and their order. Average over a uniform
-assignment $Z$ to all $N$ IDs. Conditional on the resulting panel
-histogram, the panel is uniformly ordered. The preceding comparison
-applies even if $A$ uses the identities of the drawn IDs. Now average
-over draws. Greedy's risk is the same for every assignment because
-shuffling the IDs erases their original order. Thus for any $z_0$,
-
-$$
-\max_z L_A(z)\ge \mathbb E_Z L_A(Z)
-\ge \mathbb E_Z L_{\rm greedy}(Z)=L_{\rm greedy}(z_0).
-$$
-
-This proves minimax optimality. [`Decision.sample_minimax`](../formal/SameVerdict/Counting/Population.lean)
-allows any alphabet and any symmetric verdict. The [benchmark](../formal/SameVerdict/Counting/Benchmark.lean)
-specializes the count to wins, ties and losses.
-
-**Limits.** With prices $(1,3,1,1)$, capacity two, $e=2$ and an OR,
-prefix buyers need three rounds on all zeros. Querying IDs 1 and 3, then
-2 and 4 if needed, takes two. The second order implies public $T\ge2$,
-so its bill of six is safe. Prefix optimality still holds for unsorted
-prices. Side information or a restricted space of possible words can
-also change the comparison.
-
-## How many rounds under a random order?
-
-Assume unit prices, unlimited capacity, $0\le e<m$ and
-$\rho=d/(m+1)\ge\delta>0$. For binary threshold rules, or for ternary
-cutoffs satisfying the [tie regularity condition](rounds.md#the-result),
-the worst mean over uniformly shuffled histograms $H$ is
-
-$$
-\min_B\max_H\mathbb E_H R_B
-=\max_H\mathbb E_H R_{\rm adaptive}
-=\frac{\log(m/(e+1))}{-\log(1-\rho)}+O(1).
-$$
-
-One critical histogram gives the matching logarithmic lower bound
-while forcing fixed checkpoints to take $\Theta(m/(e+1))$ rounds on
-average.
-For odd majority and the finite sign test at fixed level the leading
-term is $\log_2(m/(e+1))$. The [round proof](rounds.md) gives finite
-tail inequalities and an all-tie counterexample without regularity.
-
-## Prior work
-
-[Curtailed inspection](https://doi.org/10.1080/00401706.1972.10488988)
-and [Corlay and Enttsel, Proposition 2](https://arxiv.org/abs/2609.21813)
-address early decisions. [Model-choice certificates](https://arxiv.org/abs/2609.18622)
-and [instance complexity](https://arxiv.org/abs/2309.15026) study how
-much information suffices with hindsight.
-
-Related work on symmetric Boolean functions studies
-[competitive ratios](https://arxiv.org/abs/1006.4136) and
-[expected query cost](https://arxiv.org/abs/2111.08793).
-Other models study [adaptivity gaps](https://arxiv.org/abs/2208.03810),
-[round competitiveness](https://doi.org/10.1007/s00453-022-01035-6)
-and [batch setup costs](https://optimization-online.org/wp-content/uploads/2024/06/sequential_batch_testing.pdf).
-Here the spending limit depends on what a serial reviewer would buy
-on that same assignment.
+Use the [finite bounds](finite-rounds.md) for binary thresholds,
+the [growth rate](rounds.md) for general cutoff tables with ties,
+or [exact counts](protocol.md) for a specific panel design.

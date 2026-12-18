@@ -9,11 +9,11 @@ import pytest
 from sameverdict import Rule, Schedule
 
 
-def null_tails(outside: int, h: int) -> list[Fraction]:
+def null_tails(outside: int, h: int, margin: int) -> list[Fraction]:
     tails = [Fraction()] * (h + 1)
     for total in range(h, h + outside + 1):
         draws = list(combinations(range(total), h))
-        for wins in range(total // 2 + 1):
+        for wins in range(min(total, (total + margin) // 2) + 1):
             counts = [sum(i < wins for i in draw) for draw in draws]
             for a, p in enumerate(tails):
                 tail = Fraction(sum(x >= a for x in counts), len(draws))
@@ -21,19 +21,27 @@ def null_tails(outside: int, h: int) -> list[Fraction]:
     return tails
 
 
-def test_cutoffs_match_every_null_urn_including_equality():
+@pytest.mark.parametrize("margin", [0, 1, 4])
+def test_cutoffs_match_every_null_urn_including_equality(margin: int):
     for outside in range(10):
         m = 9 - outside
-        tails = [null_tails(outside, h) for h in range(m + 1)]
+        tails = [null_tails(outside, h, margin) for h in range(m + 1)]
         levels = {p for row in tails for p in row if 0 < p < 1}
         for alpha in levels | {Fraction(1, 20), Fraction(2, 3)}:
-            rule = Rule.sign_test(m + outside, m, alpha)
+            rule = Rule.sign_test(m + outside, m, alpha, margin=margin)
             assert rule.cutoffs == tuple(sum(p > alpha for p in row) for row in tails)
 
 
+def test_worst_null_can_be_an_interior_urn():
+    # Seven wins in eight draws. The largest null urn gives 108/2185 < 5%,
+    # but a compatible urn with 8 wins and 4 losses gives 1/15.
+    assert Rule.sign_test(26, 8, margin=4).cutoffs[8] == 8
+    assert Rule.sign_test(26, 8, Fraction(1, 15), margin=4).cutoffs[8] == 7
+
+
 def test_first_decision_and_largest_legal_dispatch():
-    m = 5
     prices = (1, 4, 2, 1, 3)
+    m = len(prices)
     for rule in (Rule.threshold(m, 2), Rule.sign_test(8, m, Fraction(1, 5))):
         verdicts = defaultdict(set)
         for word in product((-1, 0, 1), repeat=m):

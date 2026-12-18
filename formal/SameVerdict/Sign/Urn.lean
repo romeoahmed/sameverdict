@@ -216,40 +216,59 @@ theorem insert_win (fit : h ≤ w + l + 1) (a : ℕ) :
     ring_nf at ex eq ⊢
     omega
 
-private theorem boundary (r h a : ℕ) :
-    (r + 1) * ((h - a) * mass r r h a) =
-      (r + 1 - (h - a)) * ((a + 1) * mass (r + 1) r h (a + 1)) := by
+private theorem boundary (w l h a : ℕ) :
+    (w + 1) * ((h - a) * mass w l h a) =
+      (l + 1 - (h - a)) * ((a + 1) * mass (w + 1) l h (a + 1)) := by
   by_cases ha : a < h
   · let b := h - (a + 1)
     have hb : h - a = b + 1 := by omega
     simp only [mass, ite_eq_left (Nat.le_of_lt ha), ite_eq_left (show a + 1 ≤ h from ha), hb,
       Nat.add_sub_add_right]
-    have win := Nat.add_one_mul_choose_eq r a
-    have loss := Nat.choose_succ_right_eq r b
-    change (r + 1) * ((b + 1) * (r.choose a * r.choose (b + 1))) =
-      (r - b) * ((a + 1) * ((r + 1).choose (a + 1) * r.choose b))
     calc
-      _ = ((r + 1) * r.choose a) * (r.choose (b + 1) * (b + 1)) := by ring
-      _ = _ := by rw [win, loss]; ring
+      _ = ((w + 1) * w.choose a) * (l.choose (b + 1) * (b + 1)) := by ring
+      _ = _ := by rw [Nat.add_one_mul_choose_eq w a, Nat.choose_succ_right_eq l b]; ring
   · simp [Nat.sub_eq_zero_of_le (by omega : h ≤ a), mass, show ¬a + 1 ≤ h by omega]
 
-/-- Exact outward drift of a balanced upper tail when one win and one loss
-are added. The last summand is nonnegative even at a support boundary. -/
-theorem balanced_growth {r : ℕ} (fit : h ≤ r + r) (high : h < 2 * (a + 1)) :
-    (r + r + 2 - h) * (r + r + 1 - h) * tail (r + 1) (r + 1) h (a + 1) =
-      (r + r + 2) * (r + r + 1) * tail r r h (a + 1) +
-        (2 * a + 1 - h) * ((a + 1) * mass (r + 1) r h (a + 1)) := by
-  by_cases le : a ≤ h
-  · have win := insert_win (w := r) (l := r) (h := h) (by omega) a
-    have loss := insert_loss (w := r + 1) (l := r) (h := h) (by omega) (a + 1)
-    rw [show r + 1 + r + 1 = r + r + 2 by omega] at loss
-    have co := boundary r h a
-    have diff : 2 * (r + 1 - (h - a)) = (r + r + 1 - h) + (2 * a + 1 - h) := by omega
-    have extra := congrArg (· * ((a + 1) * mass (r + 1) r h (a + 1))) diff
-    have left := congrArg ((r + r + 1 - h) * ·) loss
-    have right := congrArg ((r + r + 2) * ·) win
-    ring_nf at left right extra co ⊢
-    omega
+private theorem eliminate {A B C D E F G H x y z v u : ℕ}
+    (win : A * y = B * x + v) (loss : C * z + u = D * y)
+    (edge : E * v = F * u) (coeff : D * F + G = E * A + H) :
+    E * (C * A * z) + G * u = E * (D * B * x) + H * u := by
+  have left := congrArg (E * A * ·) loss
+  have right := congrArg (E * D * ·) win
+  have term := congrArg (D * ·) edge
+  have diff := congrArg (· * u) coeff
+  ring_nf at left right term diff ⊢
+  omega
+
+/-- Add a win and a loss at fixed excess `k`. Cross-multiply the tails
+to avoid dividing by a vanishing boundary mass. The two coefficients of
+`a * mass` give the sign of the change, affine in the loss count `r`. -/
+theorem pair_drift {r k : ℕ} (fit : h ≤ r + k + r) (high : h + k < 2 * a) :
+    let w := r + k
+    let n := w + r
+    let edge := a * mass (w + 1) r h a
+    (w + 1) * ((n + 2 - h) * (n + 1 - h) * tail (w + 1) (r + 1) h a) +
+        ((r + 1) * (h + 1 + 2 * k) + k * k) * edge =
+      (w + 1) * ((n + 2) * (n + 1) * tail w r h a) +
+        ((2 * (r + 1) + k) * a) * edge := by
+  obtain _ | a := a
+  · omega
+  by_cases le : a < h
+  · let w := r + k
+    let n := w + r
+    have win := insert_win (w := w) (l := r) (h := h) (by omega) a
+    have loss := insert_loss (w := w + 1) (l := r) (h := h) (by omega) (a + 1)
+    rw [show w + 1 + r + 1 = n + 2 by omega] at loss
+    have coeff :
+        (n + 2) * (r + 1 - (h - a)) + ((r + 1) * (h + 1 + 2 * k) + k * k) =
+        (w + 1) * (n + 1 - h) + (2 * (r + 1) + k) * (a + 1) := by
+      have p := congrArg ((n + 2) * ·)
+        (show r + 1 - (h - a) + h = r + 1 + a by omega)
+      have q := congrArg ((w + 1) * ·) (Nat.sub_add_cancel (by omega : h ≤ n + 1))
+      unfold n w at *
+      ring_nf at p q ⊢
+      omega
+    exact eliminate win loss (boundary w r h a) coeff
   · simp [tail_empty (by omega : h < a + 1), mass, show ¬a + 1 ≤ h by omega]
 
 end SameVerdict.Urn

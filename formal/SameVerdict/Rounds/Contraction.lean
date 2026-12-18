@@ -48,16 +48,6 @@ theorem root_add_le (hu : 0 ≤ u) (hv : 0 ≤ v) : root (u + v) ≤ root u + ro
     _ = root u ^ 4 + root v ^ 4 := by rw [root_four hu, root_four hv]
     _ ≤ _ := pow_add_pow_le h k (by decide)
 
-private theorem perturb {x y z : ℝ} (hy : 0 ≤ y) (hb : 0 ≤ B)
-    (scale : z ≤ 2 * x ^ 3 ∨ z ≤ 2 * y ^ 3) (step : x ^ 4 ≤ y ^ 4 + B * z) :
-    x ≤ y + 2 * B := by
-  rcases le_or_gt x y with le | lt
-  · linarith
-  have factor : z ≤ 2 * x ^ 3 := scale.elim id fun le => le.trans (by gcongr)
-  apply le_of_mul_le_mul_right _ (pow_pos (hy.trans_lt lt) 3)
-  linarith only [step, mul_le_mul_of_nonneg_left factor hb,
-    mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hy lt.le 3) hy]
-
 private theorem scale (hq : 1 / 2 ≤ q) (small : q ≤ 1) (u : ℝ) :
     root u ^ 3 ≤ 2 * (root q * root u) ^ 3 := by
   have nn := root_nonneg u
@@ -69,19 +59,37 @@ private theorem scale (hq : 1 / 2 ≤ q) (small : q ≤ 1) (u : ℝ) :
   rw [mul_pow]
   linarith only [mul_le_mul_of_nonneg_right lower (pow_nonneg nn 3)]
 
+/-- The tangent bound on the upper side gains a factor of four.
+For the reverse step only the largest cubic term is guaranteed. -/
 theorem root_upper (hq : 1 / 2 ≤ q) (small : q ≤ 1) (hu : 0 ≤ u) (hv : 0 ≤ v)
     (hb : 0 ≤ B) (step : v ≤ q * u + B * root u ^ 3) :
-    root v ≤ root q * root u + 2 * B := by
-  apply perturb (mul_nonneg (root_nonneg _) (root_nonneg _)) hb
-    (.inr (scale hq small u))
-  rwa [mul_pow, root_four hu, root_four hv, root_four (by linarith : 0 ≤ q)]
+    root v ≤ root q * root u + B / 2 := by
+  let y := root q * root u
+  have nn : 0 ≤ y := mul_nonneg (root_nonneg _) (root_nonneg _)
+  have eq : y ^ 4 = q * u := by
+    rw [show y = root q * root u by rfl, mul_pow, root_four hu, root_four (by linarith)]
+  apply le_of_pow_le_pow_left₀ (by decide : 4 ≠ 0) (show 0 ≤ y + B / 2 by positivity)
+  rw [root_four hv]
+  have bound : root u ^ 3 ≤ 2 * y ^ 3 := scale hq small u
+  change v ≤ (y + B / 2) ^ 4
+  linarith only [eq, step, mul_le_mul_of_nonneg_left bound hb,
+    show 0 ≤ y ^ 2 * B ^ 2 by positivity, show 0 ≤ y * B ^ 3 by positivity,
+    show 0 ≤ B ^ 4 by positivity]
 
 theorem root_lower (hq : 1 / 2 ≤ q) (small : q ≤ 1) (hu : 0 ≤ u) (hv : 0 ≤ v)
     (hb : 0 ≤ B) (step : q * u ≤ v + B * root u ^ 3) :
     root q * root u ≤ root v + 2 * B := by
-  apply perturb (root_nonneg _) hb
-    (.inl (scale hq small u))
-  rwa [mul_pow, root_four hu, root_four hv, root_four (by linarith : 0 ≤ q)]
+  let y := root q * root u
+  rcases le_or_gt y (root v) with le | lt
+  · exact le.trans (le_add_of_nonneg_right (by positivity))
+  have eq : y ^ 4 = q * u := by
+    rw [show y = root q * root u by rfl, mul_pow, root_four hu, root_four (by linarith)]
+  have bound : root u ^ 3 ≤ 2 * y ^ 3 := scale hq small u
+  have nn := root_nonneg v
+  change y ≤ _
+  apply le_of_mul_le_mul_right _ (pow_pos (nn.trans_lt lt) 3)
+  linarith only [step, eq, root_four hv, mul_le_mul_of_nonneg_left bound hb,
+    mul_le_mul_of_nonneg_left (pow_le_pow_left₀ nn lt.le 3) nn]
 
 /-- Iterate a perturbed contraction in either direction by bounding
 the difference between two trajectories. -/

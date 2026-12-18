@@ -22,9 +22,8 @@ def bought (x : Panel m) (e i : ℕ) : ℕ := c.trace (Schedule.unit m) e i x
 theorem bought_le (x : Panel m) (e i : ℕ) : c.bought x e i ≤ m :=
   (c.trace_legal (Schedule.unit m) m e).bound i x
 
-theorem bought_mono (le : i ≤ j) : c.bought x e i ≤ c.bought x e j := by
-  rw [bought, bought, trace_eq_greedy]
-  exact Audit.greedy_mono _ le x
+theorem bought_mono (le : i ≤ j) : c.bought x e i ≤ c.bought x e j :=
+  c.trace_mono (Schedule.unit m) le
 
 theorem bought_next (pending : c.bought x e i < c.stop x) :
     c.bought x e (i + 1) = min m (c.bought x e i +
@@ -36,18 +35,10 @@ theorem bought_next (pending : c.bought x e i < c.stop x) :
   simp only [dispatch, List.length_take, x.property, Nat.min_eq_left le, ite_eq_right openAt,
     Schedule.unit_endpoint]
 
-/-- First decisive feedback round, including zero for a constant rule. -/
-def rounds (x : Panel m) (e : ℕ) : ℕ :=
-  first m fun r => c.stop x ≤ c.bought x e r
-
-theorem rounds_le_iff : c.rounds x e ≤ r ↔ c.stop x ≤ c.bought x e r :=
-  first_le_iff (fun le done => done.trans (c.bought_mono le))
-    (c.trace_finishes (Schedule.unit m) x e)
-
 /-- After any round, each further order advances by at least e+1 or finishes. -/
 theorem finish (enough : c.stop x ≤ c.bought x e i + j * (e + 1)) :
     c.rounds x e ≤ i + j := by
-  rw [rounds_le_iff]
+  rw [rounds_le_iff, ← bought]
   induction j generalizing i with
   | zero => simpa using enough
   | succ j ih =>
@@ -83,7 +74,7 @@ theorem ratio_pow (m r : ℕ) :
 private theorem upper_step {n : ℕ} (openAt : n < c.stop x) (ha : 0 ≤ A)
     (reg : c.Regular x θ A) (hb : 1 ≤ b) (track : x.Tracks (weight θ) n b) (e i : ℕ) :
     root (n - c.bought x e (i + 1) : ℕ) ≤
-      c.ratio m * root (n - c.bought x e i : ℕ) + 2 * (5 * b + 2 * A) := by
+      c.ratio m * root (n - c.bought x e i : ℕ) + (b + 2 * A) / 2 := by
   have pos := c.rate_pos (Nat.pos_of_ne_zero fun zero => by
     have := (c.minimum_zero_iff x).mp zero
     omega)
@@ -110,14 +101,14 @@ private theorem upper_step {n : ℕ} (openAt : n < c.stop x) (ha : 0 ≤ A)
 theorem upper_rounds (pos : 0 < c.minimum m) (ha : 0 ≤ A)
     (reg : c.Regular x θ A) (hb : 1 ≤ b)
     (track : x.Tracks (weight θ) (c.stop x - 1) b)
-    (enough : (c.ratio m ^ r * root m + 2 * (5 * b + 2 * A) / (1 - c.ratio m)) ^ 4 <
+    (enough : (c.ratio m ^ r * root m + (b + 2 * A) / 2 / (1 - c.ratio m)) ^ 4 <
       (j : ℝ) * (e + 1 : ℕ)) :
     c.rounds x e ≤ r + j := by
   let n := c.stop x - 1
   have openAt : n < c.stop x := by have := c.minimum_le x; unfold n; omega
   let u (i : ℕ) := root (n - c.bought x e i : ℕ)
   have ra : 0 ≤ c.ratio m := root_nonneg _
-  have bound := drift ra (c.ratio_lt pos) (by linarith : 0 ≤ 2 * (5 * b + 2 * A))
+  have bound := drift ra (c.ratio_lt pos) (by linarith : 0 ≤ (b + 2 * A) / 2)
     u (c.upper_step openAt ha reg hb track e) r
   have init : u 0 ≤ root m := root_mono (Nat.cast_le.mpr (by
     have := c.stop_le x
@@ -129,9 +120,9 @@ theorem upper_rounds (pos : 0 < c.minimum m) (ha : 0 ≤ A)
   exact c.finish (by unfold n at steps; omega)
 
 private theorem lower_step (crit : c.Critical x) (hb : 1 ≤ b)
-    (track : x.Tracks (c.marked m) m b) (e i : ℕ) :
+    (track : x.Tracks (marked (c.mark m)) m b) (e i : ℕ) :
     c.ratio m * root (m - c.bought x e i : ℕ) ≤
-      root (m - c.bought x e (i + 1) : ℕ) + (10 * b + root (e + 1 : ℕ)) := by
+      root (m - c.bought x e (i + 1) : ℕ) + (2 * b + root (e + 1 : ℕ)) := by
   have bound : m - c.bought x e i ≤
       m - c.bought x e (i + 1) + c.remaining x (c.bought x e i) + e := by
     by_cases done : c.stop x ≤ c.bought x e i
@@ -150,14 +141,14 @@ private theorem lower_step (crit : c.Critical x) (hb : 1 ≤ b)
   have lin := root_lower (by linarith [c.rate_le m] : 1 / 2 ≤ 1 - c.rate m)
     (by linarith) (Nat.cast_nonneg (m - c.bought x e i))
     (add_nonneg (Nat.cast_nonneg (m - c.bought x e (i + 1))) (Nat.cast_nonneg (e + 1)))
-    (by linarith : 0 ≤ 5 * b) (by rw [Nat.cast_add_one]; linarith only [step, upper])
+    (by linarith : 0 ≤ b) (by rw [Nat.cast_add_one]; linarith only [step, upper])
   unfold ratio
   linarith only [lin, root_add_le (Nat.cast_nonneg (m - c.bought x e (i + 1)))
     (Nat.cast_nonneg (e + 1))]
 
 private theorem last_unread (pos : 0 < c.minimum m) (crit : c.Critical x)
-    (hb : 1 ≤ b) (track : x.Tracks (c.marked m) m b) (done : c.rounds x e ≤ r) :
-    root (m - c.bought x e r : ℕ) ≤ 6 * b / (1 - c.ratio m) := by
+    (hb : 1 ≤ b) (track : x.Tracks (marked (c.mark m)) m b) (done : c.rounds x e ≤ r) :
+    root (m - c.bought x e r : ℕ) ≤ 2 * b / (1 - c.ratio m) := by
   let u : ℝ := (m - c.bought x e r : ℕ)
   have le := c.bought_le x e r
   have zero := (c.critical_gap crit le).2.mp (c.rounds_le_iff.mp done)
@@ -180,7 +171,7 @@ private theorem last_unread (pos : 0 < c.minimum m) (crit : c.Critical x)
   have pow := one_le_pow₀ h (n := 3)
   apply le_of_mul_le_mul_right _ (show 0 < root u ^ 3 by linarith)
   have comp := mul_le_mul_of_nonneg_right loss (pow_nonneg (root_nonneg u) 4)
-  change -(1 + 5 * b * root u ^ 3) ≤ 0 - c.rate m * u at lower
+  change -(1 + b * root u ^ 3) ≤ 0 - c.rate m * u at lower
   change root u * _ * _ ≤ _
   linarith only [comp, one_le_mul_of_one_le_of_one_le hb pow, lower,
     congrArg (c.rate m * ·) (root_four (by linarith : 0 ≤ u))]
@@ -188,20 +179,20 @@ private theorem last_unread (pos : 0 < c.minimum m) (crit : c.Critical x)
 /-- Conversely a critical panel cannot finish too early. This compares
 the actual decision round with the same geometric trajectory. -/
 theorem lower_rounds (pos : 0 < c.minimum m) (crit : c.Critical x)
-    (hb : 1 ≤ b) (track : x.Tracks (c.marked m) m b) (done : c.rounds x e ≤ r) :
-    c.ratio m ^ r * root m ≤ (16 * b + root (e + 1 : ℕ)) / (1 - c.ratio m) := by
+    (hb : 1 ≤ b) (track : x.Tracks (marked (c.mark m)) m b) (done : c.rounds x e ≤ r) :
+    c.ratio m ^ r * root m ≤ (4 * b + root (e + 1 : ℕ)) / (1 - c.ratio m) := by
   let f (i : ℕ) := c.ratio m ^ i * root m - root (m - c.bought x e i : ℕ)
   have start : f 0 = 0 := by simp [f, bought, trace]
   have nn := root_nonneg ((e + 1 : ℕ) : ℝ)
   have le := drift (show 0 ≤ c.ratio m from root_nonneg _) (c.ratio_lt pos)
-    (by linarith : 0 ≤ 10 * b + root (e + 1 : ℕ)) f (fun i => by
+    (by linarith : 0 ≤ 2 * b + root (e + 1 : ℕ)) f (fun i => by
       unfold f
       rw [pow_succ']
       linarith only [c.lower_step crit hb track e i]) r
   rw [start, mul_zero, zero_add] at le
   have last := c.last_unread pos crit hb track done
   unfold f at le
-  rw [show 16 * b + root (e + 1 : ℕ) = 6 * b + (10 * b + root (e + 1 : ℕ)) by ring, add_div]
+  rw [show 4 * b + root (e + 1 : ℕ) = 2 * b + (2 * b + root (e + 1 : ℕ)) by ring, add_div]
   linarith only [le, last]
 
 end

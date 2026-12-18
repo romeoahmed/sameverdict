@@ -108,6 +108,18 @@ theorem earlier {a b w : Nat} (sorted : S.Sorted m)
   rw [show b + (w - b) = w by omega, show a + (w - b) = w - (b - a) by omega] at h
   omega
 
+/-- If both the current and the earliest endpoint move at most `d`
+positions to the right, so does the next affordable endpoint. -/
+theorem endpoint_shift {k t' b' d : Nat} (sorted : S.Sorted k)
+    (horizon : k ≤ m + d) (pos : t' ≤ t + d) (base : b' ≤ b + d) :
+    S.endpoint k e n t' b' ≤ S.endpoint m e n t b + d := by
+  obtain ⟨bound, width, cost⟩ := S.le_endpoint_iff.mp (Nat.le_refl (S.endpoint k e n t' b'))
+  have shift := S.earlier sorted (Nat.min_le_right b b') bound cost
+  apply Nat.sub_le_iff_le_add.mp
+  apply S.le_endpoint_iff.mpr
+  exact ⟨by omega, by omega, Nat.le_trans (S.mono (by omega))
+    (Nat.le_trans shift (Nat.add_le_add_right (S.mono (Nat.min_le_left b b')) _))⟩
+
 end Schedule
 
 namespace Decision
@@ -139,6 +151,16 @@ theorem decided_iff : (D.audit S e).Decided x t ↔ D.stop x ≤ t :=
 theorem greedy_iff {r : Nat} :
     D.stop x ≤ (D.audit S e).greedy r x ↔ ∃ q, (D.audit S e).Legal q ∧ D.stop x ≤ q r x := by
   simp only [← D.decided_iff S (e := e), Audit.deadline_iff]
+
+/-- Minimum number of feedback rounds on this word. The same greedy
+policy attains the minimum simultaneously on all words. -/
+noncomputable def rounds (x : Word α m) (e : Nat) : Nat :=
+  first m fun r => D.stop x ≤ (D.audit S e).greedy r x
+
+theorem rounds_le_iff {r : Nat} :
+    D.rounds S x e ≤ r ↔ D.stop x ≤ (D.audit S e).greedy r x :=
+  first_le_iff (fun le done => Nat.le_trans done ((D.audit S e).greedy_mono le x))
+    ((D.decided_iff S).mp ((D.audit S e).greedy_finishes x))
 
 /-- Universal safety over all compatible words reduces to a single price lookup. -/
 theorem safe_iff :

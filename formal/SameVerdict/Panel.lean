@@ -1,7 +1,7 @@
 module
 
-public import SameVerdict.Decision
 public import SameVerdict.Cutoff
+public import SameVerdict.Decision
 
 /-!
 # From ordered observations to the first decisive prefix
@@ -33,6 +33,10 @@ theorem Vote.counts (xs : List Vote) :
 namespace Cutoff
 
 variable (c : Cutoff) {m n k t : Nat} {xs : List Vote} {x y : Panel m}
+
+/-- Marks needed to decide on the chosen side. -/
+def quota (m : Nat) (v : Vote) : Nat :=
+  if v = win then c.atCount m else m + 1 - c.atCount m
 
 /-- Full-panel decision. -/
 def approve (xs : List Vote) : Bool :=

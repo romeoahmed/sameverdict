@@ -1,6 +1,7 @@
 module
 
-public import SameVerdict.Sign.Drift
+public import SameVerdict.Sign.Shift
+public import SameVerdict.Sign.Test
 
 /-!
 # How far above half can the first passing count lie?
@@ -68,7 +69,7 @@ theorem moment (r h : ℕ) :
       (h + 2) * (r + 1 + (r + 1)).choose (h + 2) := by
   have eq := decompose (r + 1) (h + 2)
   rw [pairs_eq] at eq
-  linarith only [eq, shift_total r h]
+  linarith only [eq, shift_total r r h]
 
 /-- One-sided second-moment bound, with denominators cleared. -/
 theorem spread (r h a : ℕ) :
@@ -149,5 +150,13 @@ theorem width (pos : 0 < α.num) (u h : ℕ) :
     (Nat.pos_of_ne_zero zero))
   linarith only [Nat.mul_le_mul_left (2 * α.num) sq, Nat.mul_le_mul_left (h + 1) near,
     Nat.mul_le_mul_left (h * (h + 1)) scale.le]
+
+/-- For `h ≥ k`, the distance above the shifted center has scale
+`√(h - k + 1)`. The margin does not enter the constant. -/
+theorem margin_width (pos : 0 < α.num) (u : ℕ) {k : ℕ} (le : k ≤ h) :
+    (2 * α.critical u h k - h - k) ^ 2 ≤ α.widthFactor ^ 2 * (h - k + 1) := by
+  have bound := α.critical_add_margin u (h - k) k
+  rw [Nat.sub_add_cancel le] at bound
+  exact le_trans (Nat.pow_le_pow_left (by omega) 2) (α.width pos u (h - k))
 
 end SameVerdict.Level

@@ -3,6 +3,9 @@
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import pairwise
+from math import comb
+
+DEFAULT_ALPHA = Fraction(1, 20)
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,8 +28,7 @@ class Rule:
     @property
     def minimum(self) -> int:
         """Fewest units that can force either verdict, including zero."""
-        q = self.cutoffs[-1]
-        return min(q, self.size + 1 - q)
+        return min(self.gaps(0, 0, 0))
 
     def gaps(self, wins: int, ties: int, losses: int) -> tuple[int, int]:
         """Distances to approval and retention. A nonpositive gap decides."""
@@ -49,53 +51,84 @@ class Rule:
 
     @classmethod
     def sign_test(
-        cls, population: int, size: int, alpha: Fraction = Fraction(1, 20)
+        cls,
+        population: int,
+        size: int,
+        alpha: Fraction = DEFAULT_ALPHA,
+        *,
+        margin: int = 0,
     ) -> Rule:
-        """Test total wins <= losses on a uniform panel without replacement."""
+        """Test wins <= losses + margin on a uniform panel without replacement."""
         if type(population) is not int or type(size) is not int:
             raise TypeError("Population and panel sizes must be integers.")
         if not 0 <= size <= population:
             raise ValueError("Panel size must be between zero and the population size.")
         if not isinstance(alpha, Fraction) or not 0 < alpha < 1:
             raise ValueError("Use a Fraction strictly between zero and one.")
+        if type(margin) is not int or margin < 0:
+            raise ValueError("The net-win margin must be a nonnegative integer.")
         if size == population:
-            return cls(tuple(h // 2 + 1 for h in range(size + 1)))
-        return cls(_sign_cutoffs(population - size, size, alpha))
+            return cls(tuple((h + min(h, margin)) // 2 + 1 for h in range(size + 1)))
+        return cls(_sign_cutoffs(population - size, size, alpha, margin))
 
 
-def _sign_cutoffs(outside: int, size: int, alpha: Fraction) -> tuple[int, ...]:
-    """Follow the first passing count through the balanced urns in docs/sign-test.md."""
-    # At h draws, a is the last failing count. Track subsets above a,
-    # exactly at a, and in total. The next cutoff can only stay or rise by one.
-    a = tail = 0
-    boundary = total = 1
-    cutoffs = [1]
-    for h in range(size):
-        r, grow = divmod(h + outside, 2)
+def _tail(wins: int, losses: int, draws: int, start: int) -> int:
+    """Upper-tail count starting at an atom on the support."""
+    mass = total = comb(wins, start) * comb(losses, draws - start)
+    for i in range(start, min(wins, draws)):
+        mass = mass * (wins - i) * (draws - i) // ((i + 1) * (losses + i + 1 - draws))
+        total += mass
+    return total
+
+
+def _sign_cutoffs(outside: int, size: int, alpha: Fraction, k: int) -> tuple[int, ...]:
+    """Track the largest boundary urn. Only an interior peak needs a fresh tail."""
+    # Through h=k even a sweep fits the null. At h=k the last failing
+    # count is a=k, with no subsets above it in the largest urn.
+    if size <= k:
+        return tuple(range(1, size + 2))
+    cutoffs = list(range(1, k + 2))
+    a, tail = k, 0
+    atom = comb(outside // 2 + k, k)
+    total = comb(2 * (outside // 2) + k, k)
+    for h in range(k, size):
+        r, grow = divmod(h + outside - k, 2)
+        w = r + k
+        n = w + r
         b = h - a
 
-        # Count (h+1)-subsets above a in the current r-win, r-loss urn.
-        above = ((2 * r - h) * tail + (r - a) * boundary) // (h + 1)
+        # Count (h+1)-subsets above a. When a win and a loss enter
+        # the urn, split by taking neither, exactly one or both.
+        above = ((n - h) * tail + (w - a) * atom) // (h + 1)
         if grow:
-            # Insert one win and one loss. Split by taking neither, one, or both.
-            both = (h * tail + b * boundary) // outside
-            above += 2 * tail + boundary + both
-            total = total * (2 * r + 2) * (2 * r + 1) // ((h + 1) * outside)
+            both = (h * tail + b * atom) // outside
+            above += 2 * tail + atom + both
+            total = total * (n + 2) * (n + 1) // ((h + 1) * outside)
         else:
-            total = total * (2 * r - h) // (h + 1)
+            total = total * (n - h) // (h + 1)
 
-        # a < b means the candidate a+1 is at or below half of h+1.
-        # Its null envelope is then one. Equality at alpha passes.
-        rise = a < b or above * alpha.denominator > total * alpha.numerator
-        # Extend the boundary by a win if it moves, otherwise by a loss.
-        x, y = (a, b) if rise else (b, a)
+        # Try a+1 wins at h+1 draws. A null census or the largest
+        # boundary urn may already force the cutoff to rise.
+        rise = a < b + k or above * alpha.denominator > total * alpha.numerator
+        denominator = h + 2 * k - 2 * a
+        if not rise and denominator > 0:
+            peak = k * (a + 1 - k) // denominator
+            if peak < r + grow:
+                count = _tail(peak + k, peak, h + 1, a + 1)
+                rise = (
+                    count * alpha.denominator
+                    > comb(2 * peak + k, h + 1) * alpha.numerator
+                )
+
+        # The last failing cell gains a win if the cutoff rises, a loss otherwise.
+        x, y, p, q = (a, b, w, r) if rise else (b, a, r, w)
         if grow:
-            boundary = boundary * (r + 1) ** 2 // ((x + 1) * (r + 1 - y))
+            atom = atom * (p + 1) * (q + 1) // ((x + 1) * (q + 1 - y))
         else:
-            boundary = boundary * (r - x) // (x + 1)
+            atom = atom * (p - x) // (x + 1)
         if rise:
             a += 1
-            above -= boundary
+            above -= atom
         tail = above
         cutoffs.append(a + 1)
     return tuple(cutoffs)

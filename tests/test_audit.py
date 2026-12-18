@@ -6,14 +6,15 @@ from sameverdict import Disagreement, Pair, Plan, Rule, Schedule, run, verify
 from sameverdict.audit import ID, Label
 
 
-def test_compare_skips_agreements_and_handles_a_third_class():
+@pytest.mark.parametrize("margin", [0, 1, 2])
+def test_compare_skips_agreements_and_handles_a_third_class(margin: int):
     old = {0: "cat", 1: "dog", 2: "dog", 3: "dog"}
     new = {0: "cat", 1: "bat", 2: "bat", 3: "bat"}
     truth = {1: "bat", 2: "bat", 3: "owl"}
-    plan = Plan.compare(old, new, budget=9)
+    plan = Plan.compare(old, new, budget=9, margin=margin)
     assert set(plan.units) == {Disagreement(i, "dog", "bat") for i in truth}
     receipt = run(plan, lambda ids: {i: truth[i] for i in ids})
-    assert receipt.approved
+    assert receipt.approved == (2 > margin)
     assert receipt.cost == receipt.labels <= 3
     verify(plan, receipt, truth)
 
@@ -60,10 +61,10 @@ def test_atomic_batches_and_replay():
 
 def test_rounds_and_labels_can_favor_different_schedules():
     rule = Rule.sign_test(512, 64)
-    schedule = Schedule((1,) * 64, extra=12)
+    schedule = Schedule((1,) * rule.size, extra=12)
     assert schedule.extra_for(rule.minimum, rounds=3) == 12
     assert schedule.checkpoints(rule.minimum) == (38, 51, 64)
-    plan = Plan(rule, tuple(range(64)), extra=3)
+    plan = Plan(rule, tuple(range(rule.size)), extra=3)
 
     def ties(ids):
         return dict.fromkeys(ids, 0)

@@ -55,6 +55,20 @@ theorem checkpoint_mono {f : Nat} (le : e ≤ f) :
     · exact Nat.le_refl _
     · exact S.endpoint_mono ih (by omega) le
 
+/-- Compare two horizons on the same nondecreasing price list and capacity
+calendar. A shorter panel with no more positions after its minimum stop
+has no more positions left after any number of fixed checkpoints. -/
+theorem checkpoint_shift {n d' : Nat} (sorted : S.Sorted n) (le : m ≤ n)
+    (pos : 0 < d) (span : d' ≤ d + (n - m)) :
+    S.checkpoint n d' e r ≤ S.checkpoint m d e r + (n - m) := by
+  induction r with
+  | zero => simp [checkpoint]
+  | succ r ih =>
+    rw [checkpoint, checkpoint, ite_eq_right (Nat.ne_of_gt pos)]
+    split
+    · exact Nat.zero_le _
+    · exact S.endpoint_shift sorted (by omega) ih (by omega)
+
 /-- Total capacity before round r. -/
 def room : Nat → Nat
   | 0 => 0

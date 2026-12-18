@@ -1,195 +1,216 @@
 module
 
+public import SameVerdict.Sign.Shift
 public import SameVerdict.Sign.Test
 
 /-!
-# Moving the draw and population together
+# Motion of the critical count at any margin
 
-Increasing the number of non-ties by two adds one win and one loss to
-the largest balanced urn. At fixed distance from the center the change in
-the tail is a single boundary term. Controlling that term by the atom in
-the new urn gives a finite bound on the motion of a critical value.
+Compare two rows of the same parity. Start with the worst urn for the
+*last* row and remove a pair for each step back to the first. The number
+of unused wins is constant along this path. `peak_slack` controls it
+even if the maximizing urn is different at each intermediate row.
 -/
 
-@[expose] public section
-
-namespace SameVerdict.Urn
-
-variable {r a h : ℕ}
-
-private theorem mark_loss (r a h : ℕ) :
-    (h + 2 - a) * mass r (r + 1) (h + 2) a = (r + 1) * mass r r (h + 1) a := by
-  by_cases le : a ≤ h + 1
-  · simp only [mass, ite_eq_left le, ite_eq_left (by omega : a ≤ h + 2),
-      show h + 2 - a = h + 1 - a + 1 by omega]
-    rw [← mul_assoc, mul_comm (h + 1 - a + 1), mul_assoc, mul_comm (h + 1 - a + 1),
-      ← Nat.add_one_mul_choose_eq]
-    ring
-  · simp [mass, le, show h + 2 - a = 0 by omega]
-
-/-- Exact same-parity comparison, with the distance from the center held fixed. -/
-theorem shift (r : ℕ) (high : h < 2 * a) :
-    (h + 2) * (h + 1) * tail (r + 1) (r + 1) (h + 2) (a + 1) =
-      (r + r + 2) * (r + r + 1) * tail r r h a +
-        (2 * a - h - 1) * ((r + 1) * mass r r (h + 1) a) := by
-  have loss := draw_loss r r h a
-  have win := draw_win r (r + 1) (h + 1) a
-  rw [show r + (r + 1) + 1 = r + r + 2 by omega, mark_loss] at win
-  have diff : 2 * a = h + 1 + (2 * a - h - 1) := by omega
-  have eq := congrArg (· * ((r + 1) * mass r r (h + 1) a)) diff
-  have left := congrArg ((h + 1) * ·) win
-  have right := congrArg ((r + r + 2) * ·) loss
-  ring_nf at eq left right ⊢
-  omega
-
-theorem shift_total (r h : ℕ) :
-    (h + 2) * (h + 1) * (r + 1 + (r + 1)).choose (h + 2) =
-      (r + r + 2) * (r + r + 1) * (r + r).choose h := by
-  rw [show r + 1 + (r + 1) = r + r + 1 + 1 by omega,
-    mul_assoc (r + r + 2), Nat.add_one_mul_choose_eq]
-  calc
-    _ = ((r + r + 1 + 1).choose (h + 2) * (h + 2)) * (h + 1) := by ring
-    _ = _ := by rw [← Nat.add_one_mul_choose_eq]; ring
-
-theorem shift_boundary (r h a : ℕ) :
-    (r + 1) * mass r r (h + 1) a ≤ (h + 2) * mass (r + 1) (r + 1) (h + 2) (a + 1) := by
-  by_cases le : a ≤ h + 1
-  · simp only [mass, Nat.succ_le_succ_iff, ite_eq_left le,
-      show h + 2 - (a + 1) = h + 1 - a by omega]
-    rw [← mul_assoc, Nat.add_one_mul_choose_eq]
-    calc
-      _ = (a + 1) * ((r + 1).choose (a + 1) * r.choose (h + 1 - a)) := by ring
-      _ ≤ _ := Nat.mul_le_mul (by omega) (Nat.mul_le_mul_left _ (Nat.choose_le_choose _ (by omega)))
-  · simp [mass, le]
-
-/-- The normalized mass of the shifted boundary decreases by a factor no
-worse than (h+1)/(h+2). The count form includes points off the support. -/
-theorem shift_mass (r h a : ℕ) :
-    (r + r + 2) * (r + r + 1) * mass r r h a ≤
-      (h + 2) ^ 2 * mass (r + 1) (r + 1) (h + 2) (a + 1) := by
-  by_cases le : a ≤ h
-  · simp only [mass, ite_eq_left le, ite_eq_left (by omega : a + 1 ≤ h + 2),
-      show h + 2 - (a + 1) = h - a + 1 by omega]
-    have am : 4 * ((a + 1) * (h - a + 1)) ≤ (h + 2) ^ 2 := by
-      rw [show h + 2 = (a + 1) + (h - a + 1) by omega]
-      rw [← mul_assoc]
-      exact four_mul_le_sq_add _ _
-    calc
-      _ ≤ 4 * (r + 1) ^ 2 * (r.choose a * r.choose (h - a)) := Nat.mul_le_mul_right _ (by nlinarith)
-      _ = 4 * (((r + 1) * r.choose a) * ((r + 1) * r.choose (h - a))) := by ring
-      _ = 4 * ((a + 1) * (h - a + 1)) *
-          ((r + 1).choose (a + 1) * (r + 1).choose (h - a + 1)) := by
-        rw [Nat.add_one_mul_choose_eq, Nat.add_one_mul_choose_eq]
-        ring
-      _ ≤ _ := Nat.mul_le_mul_right _ am
-  · simp [mass, le]
-
-end SameVerdict.Urn
+public section
 
 namespace SameVerdict.Level
 
 open Urn
 
-variable (α : Level) {r h a k u : ℕ}
+variable (α : Level) {w r h a k u j : ℕ}
 
-/-- The drift across k shifts in units of the *last* boundary atom.
-The coefficient L is fixed at the initial draw size. -/
-private theorem drift_step {L : ℕ} (scale : L ≤ (h + 1) ^ 2) (high : h < 2 * a)
-    (bound : L * (α.den * tail r r h a) ≤ L * (α.num * (r + r).choose h) +
-      k * (2 * a - h - 1) * (h + 1) * (α.den * mass r r h a)) :
-    L * (α.den * tail (r + 1) (r + 1) (h + 2) (a + 1)) ≤
-      L * (α.num * (r + 1 + (r + 1)).choose (h + 2)) +
-      (k + 1) * (2 * a - h - 1) * (h + 3) * (α.den * mass (r + 1) (r + 1) (h + 2) (a + 1)) := by
-  let X := (h + 2) * (h + 1)
-  let Y := (r + r + 2) * (r + r + 1)
-  let M := mass (r + 1) (r + 1) (h + 2) (a + 1)
-  let D := 2 * a - h - 1
-  have old : (h + 1) * (Y * mass r r h a) ≤ X * (h + 3) * M := calc
-    _ ≤ (h + 1) * ((h + 2) ^ 2 * M) := Nat.mul_le_mul_left _ (shift_mass _ _ _)
-    _ = X * (h + 2) * M := by unfold X; ring
-    _ ≤ _ := by gcongr; omega
-  have fresh : L * ((r + 1) * mass r r (h + 1) a) ≤ X * (h + 3) * M := calc
-    _ ≤ (h + 1) ^ 2 * ((h + 2) * M) := Nat.mul_le_mul scale (shift_boundary _ _ _)
-    _ = X * (h + 1) * M := by unfold X; ring
-    _ ≤ _ := by gcongr; omega
-  apply Nat.le_of_mul_le_mul_left _ (show 0 < X by unfold X; positivity)
-  have inc := Nat.add_le_add (Nat.mul_le_mul_left (k * D * α.den) old)
-    (Nat.mul_le_mul_left (D * α.den) fresh)
-  have step := shift r high
-  have total := shift_total r h
-  change X * _ = Y * _ + D * _ at step
-  change X * _ = Y * _ at total
-  change X * (L * (α.den * _)) ≤ X * (L * (α.num * _) + (k + 1) * D * (h + 3) * (α.den * M))
-  calc
-    _ = L * (α.den * (X * tail (r + 1) (r + 1) (h + 2) (a + 1))) := by ring
-    _ ≤ L * (α.num * (X * (r + 1 + (r + 1)).choose (h + 2))) +
-          (k + 1) * D * α.den * (X * (h + 3) * M) := by
-      rw [step, total]
-      change L * _ ≤ L * _ + k * D * (h + 1) * _ at bound
-      linarith only [inc, Nat.mul_le_mul_left Y bound]
-    _ = _ := by ring
-
-private theorem drift_bound (high : h < 2 * a) (pass : α.Pass r r h a) (k : ℕ) :
-    let i := h + 2 * k
-    let j := a + k
-    let s := r + k
-    (h + 1) ^ 2 * (α.den * tail s s i j) ≤ (h + 1) ^ 2 * (α.num * (s + s).choose i) +
-      k * (2 * a - h - 1) * (i + 1) * (α.den * mass s s i j) := by
-  induction k with
-  | zero => simpa [Pass] using pass
-  | succ k ih =>
-    dsimp only at ih ⊢
-    have same : 2 * a - h - 1 = 2 * (a + k) - (h + 2 * k) - 1 := by omega
-    rw [same] at ih ⊢
-    rw [show h + 2 * (k + 1) = h + 2 * k + 2 by omega]
-    exact α.drift_step (h := h + 2 * k) (a := a + k) (r := r + k)
-      (Nat.pow_le_pow_left (by omega) 2) (by omega) ih
-
-/-- A short block of 2k extra draws can increase the centered cutoff by
-at most one atom. -/
-theorem short (high : h < 2 * a) (pass : α.Pass r r h a)
-    (small : 2 * k * (2 * a - h) ≤ h + 1) :
-    α.Pass (r + k) (r + k) (h + 2 * k) (a + k + 1) := by
-  have bound := α.drift_bound high pass k
-  dsimp only at bound
-  have few : 2 * k ≤ h + 1 := (Nat.le_mul_of_pos_right _ (by omega : 0 < 2 * a - h)).trans small
-  have coeff : k * (2 * a - h - 1) * (h + 2 * k + 1) ≤ (h + 1) ^ 2 := calc
-    _ ≤ k * (2 * a - h) * (2 * (h + 1)) :=
-      Nat.mul_le_mul (Nat.mul_le_mul_left _ (by omega)) (by omega)
-    _ = 2 * k * (2 * a - h) * (h + 1) := by ring
-    _ ≤ _ := by rw [sq]; exact Nat.mul_le_mul_right _ small
-  apply Nat.le_of_mul_le_mul_left _ (show 0 < (h + 1) ^ 2 by positivity)
-  rw [tail_split] at bound
-  linarith only [bound, Nat.mul_le_mul_right
-    (α.den * mass (r + k) (r + k) (h + 2 * k) (a + k)) coeff]
-
-/-- The centered critical value is nondecreasing within each parity. -/
-theorem critical_shift (u h : ℕ) : α.critical u h + 1 ≤ α.critical u (h + 2) := by
-  have ⟨high, pass⟩ := α.valid_iff.mp (α.critical_valid u (h + 2))
-  generalize α.critical u (h + 2) = a at *
+/-- At fixed margin, adding two draws raises the threshold by at least
+one. Test the first row's worst urn after adding one win and one loss. -/
+theorem critical_shift (u h k : ℕ) :
+    α.critical u h k + 1 ≤ α.critical u (h + 2) k := by
+  have pass := α.critical_valid u (h + 2) k
+  have high := α.exceeds_margin pass
+  have := α.critical_bound u h k
+  generalize α.critical u (h + 2) k = a at *
   obtain _ | a := a
   · omega
-  rw [Nat.succ_le_succ_iff, critical_le_iff, valid_iff]
-  have ht : h < 2 * a := by omega
-  let r := (h + u) / 2
-  rw [show (h + 2 + u) / 2 = r + 1 by omega, Pass] at pass
-  refine ⟨ht, ?_⟩
-  change α.den * tail r r h a ≤ α.num * (r + r).choose h
-  apply Nat.le_of_mul_le_mul_left _ (show 0 < (r + r + 2) * (r + r + 1) by positivity)
-  calc
-    _ = α.den * ((r + r + 2) * (r + r + 1) * tail r r h a) := by ring
-    _ ≤ α.den * ((h + 2) * (h + 1) * tail (r + 1) (r + 1) (h + 2) (a + 1)) := by
-      rw [shift r ht]
-      exact Nat.mul_le_mul_left _ (Nat.le_add_right _ _)
-    _ = (h + 2) * (h + 1) * (α.den * tail (r + 1) (r + 1) (h + 2) (a + 1)) := by ring
-    _ ≤ _ := by
-      have eq := congrArg (α.num * ·) (shift_total r h)
-      linarith only [eq, Nat.mul_le_mul_left ((h + 2) * (h + 1)) pass]
+  by_cases le : a ≤ h
+  case neg => omega
+  have req : h + k < 2 * a := by omega
+  rw [Nat.succ_le_succ_iff, critical_le_iff, margin_iff]
+  refine ⟨by omega, ?_⟩
+  let r := peak k u h a
+  by_cases enough : a ≤ r + k
+  case neg => exact α.no_wins (by omega)
+  let w := r + k
+  have next := pass (w + 1) (r + 1) (by omega) (by omega)
+    (by have : r ≤ (h + u - k) / 2 := peak_le ..; omega)
+  unfold Pass at next ⊢
+  change α.den * tail w r h a ≤ α.num * (w + r).choose h
+  apply Nat.le_of_mul_le_mul_left _ (show 0 < (w + r + 2) * (w + r + 1) by positivity)
+  have step := shift (show w = r + k from rfl) req
+  have mono := (Nat.le_add_right _ _).trans_eq step.symm
+  linarith only [Nat.mul_le_mul_left α.den mono,
+    congrArg (α.num * ·) (shift_total w r h), Nat.mul_le_mul_left ((h + 2) * (h + 1)) next]
 
-theorem critical_short (small : 2 * k * (2 * α.critical u h - h) ≤ h + 1) :
-    α.critical u (h + 2 * k) ≤ α.critical u h + k + 1 := by
-  have ⟨high, pass⟩ := α.valid_iff.mp (α.critical_valid u h)
-  rw [critical_le_iff, valid_iff, show (h + 2 * k + u) / 2 = (h + u) / 2 + k by omega]
-  exact ⟨by omega, α.short high pass small⟩
+/-- The number of unused wins is `L`. At the end of a short block
+the peak slack controls all shifts, including the last increase in threshold. -/
+private theorem slack_bound {t D L : ℕ} (small : t ≤ 2 * (r + 1))
+    (space : L + D ≤ r + 1) (pos : 0 < D) (unused : k * L ≤ 3 * (r + 1) * D + k) :
+    t * (D + 2 * k) * (L + D) ≤ 8 * D * (t + k) * (r + 1) := by
+  linarith only [Nat.mul_le_mul_left (t * D) space, Nat.mul_le_mul_left (2 * t) unused,
+    Nat.mul_le_mul_right (4 * k * D) small, Nat.mul_le_mul_left (2 * t * k) pos,
+    Nat.zero_le (t * D * (r + 1))]
+
+/-- Measure one shift's correction in units of the *new* boundary mass.
+A large margin is harmless because the peak then leaves few unused wins. -/
+private theorem correction (balance : w = r + k) (le : k ≤ h) (high : h + k < 2 * a)
+    (fit : a ≤ w) (limit : a ≤ h + 1)
+    (unused : k * (w - a) ≤ 3 * (r + 1) * (2 * a - h - k) + k) :
+    let D := 2 * a - h - k
+    let C := (r + 1) * (D - 1) + k * (r + 1 + a)
+    (h - k + 1) * (C * mass w r (h + 1) a) ≤
+      8 * D * ((h + 2) * (h + 1)) * mass (w + 1) (r + 1) (h + 2) (a + 1) := by
+  intro D C
+  let t := h - k + 1
+  let M := mass (w + 1) (r + 1) (h + 2) (a + 1)
+  have bound : C ≤ (w + 1) * (D + 2 * k) := calc
+    _ ≤ (w + 1) * D + k * (2 * (w + 1)) :=
+      Nat.add_le_add (Nat.mul_le_mul (by omega) (Nat.sub_le ..)) (Nat.mul_le_mul_left _ (by omega))
+    _ = _ := by ring
+  have cap := slack_bound (t := t) (by unfold t; omega) (by omega) (by omega) unused
+  rw [show t + k = h + 1 by unfold t; omega] at cap
+  apply Nat.le_of_mul_le_mul_left _ (show 0 < r + 1 by omega)
+  calc
+    _ ≤ (r + 1) * (t * ((w + 1) * (D + 2 * k) * mass w r (h + 1) a)) :=
+      Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ bound))
+    _ = t * (D + 2 * k) * ((w + 1) * (r + 1) * mass w r (h + 1) a) := by ring
+    _ = t * (D + 2 * k) * (w - a + D) * (a + 1) * M := by
+      rw [shift_boundary limit fit high balance]
+      unfold M D
+      ring
+    _ ≤ 8 * D * (h + 1) * (r + 1) * (h + 2) * M :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul cap (by omega))
+    _ = _ := by unfold M; ring
+
+/-- Propagate an excess over level through one pair insertion.
+Keep the squared effective length of the first row fixed throughout. -/
+private theorem drift_step {scaleSq : ℕ} (balance : w = r + k) (le : k ≤ h)
+    (high : h + k < 2 * a) (fit : a ≤ w) (limit : a ≤ h + 1)
+    (unused : k * (w - a) ≤ 3 * (r + 1) * (2 * a - h - k) + k)
+    (scale : scaleSq ≤ (h - k + 1) ^ 2)
+    (bound : scaleSq * (α.den * tail w r h a) ≤ scaleSq * (α.num * (w + r).choose h) +
+      j * (8 * (2 * a - h - k)) * (h - k + 1) * (α.den * mass w r h a)) :
+    scaleSq * (α.den * tail (w + 1) (r + 1) (h + 2) (a + 1)) ≤
+      scaleSq * (α.num * (w + 1 + (r + 1)).choose (h + 2)) +
+      (j + 1) * (8 * (2 * a - h - k)) * (h - k + 3) *
+        (α.den * mass (w + 1) (r + 1) (h + 2) (a + 1)) := by
+  let X := (h + 2) * (h + 1)
+  let Y := (w + r + 2) * (w + r + 1)
+  let M := mass (w + 1) (r + 1) (h + 2) (a + 1)
+  let t := h - k + 1
+  let D := 2 * a - h - k
+  let C := (r + 1) * (D - 1) + k * (r + 1 + a)
+  have old : t * (Y * mass w r h a) ≤ X * (t + 2) * M := calc
+    _ ≤ t * ((h + 2) ^ 2 * M) := Nat.mul_le_mul_left _ (shift_mass (by omega) high balance)
+    _ = (h + 2) * (t * (h + 2)) * M := by ring
+    _ ≤ (h + 2) * ((h + 1) * (t + 2)) * M :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (by linarith only [show t ≤ h + 1 by omega]))
+    _ = _ := by unfold X; ring
+  have fresh : scaleSq * (C * mass w r (h + 1) a) ≤ 8 * D * X * (t + 2) * M := calc
+    _ ≤ t ^ 2 * (C * mass w r (h + 1) a) := Nat.mul_le_mul_right _ scale
+    _ = t * (t * (C * mass w r (h + 1) a)) := by ring
+    _ ≤ t * (8 * D * X * M) :=
+      Nat.mul_le_mul_left _ (correction balance le high fit limit unused)
+    _ ≤ _ := by rw [← mul_assoc, mul_comm t]; gcongr; omega
+  apply Nat.le_of_mul_le_mul_left _ (show 0 < X by unfold X; positivity)
+  have step := shift balance high
+  have total := shift_total w r h
+  change X * _ = Y * _ + C * _ at step
+  change X * _ = Y * _ at total
+  change scaleSq * _ ≤ scaleSq * _ + j * (8 * D) * t * _ at bound
+  change X * (scaleSq * (α.den * _)) ≤
+    X * (scaleSq * (α.num * _) + (j + 1) * (8 * D) * (t + 2) * (α.den * M))
+  rw [mul_left_comm X scaleSq, mul_left_comm X α.den, step, mul_add X, mul_left_comm X scaleSq,
+    mul_left_comm X α.num, total]
+  linarith only [Nat.mul_le_mul_left (j * (8 * D) * α.den) old, Nat.mul_le_mul_left α.den fresh,
+    Nat.mul_le_mul_left Y bound]
+
+private theorem drift_bound (balance : w = r + k) (le : k ≤ h)
+    (high : h + k < 2 * a) (fit : a ≤ w) (limit : a ≤ h + 1)
+    (unused : k * (w - a) ≤ 3 * (r + 1) * (2 * a - h - k) + k) (pass : α.Pass w r h a) (j : ℕ) :
+    let t := h - k + 1
+    let H := h + 2 * j
+    t ^ 2 * (α.den * tail (w + j) (r + j) H (a + j)) ≤
+      t ^ 2 * (α.num * (w + j + (r + j)).choose H) +
+      j * (8 * (2 * a - h - k)) * (t + 2 * j) * (α.den * mass (w + j) (r + j) H (a + j)) := by
+  induction j with
+  | zero => simpa [Pass] using pass
+  | succ j ih =>
+    dsimp only at ih ⊢
+    have same : 2 * a - h - k = 2 * (a + j) - (h + 2 * j) - k := by omega
+    have more : k * (w + j - (a + j)) ≤
+        3 * (r + j + 1) * (2 * (a + j) - (h + 2 * j) - k) + k := by
+      rw [Nat.add_sub_add_right, ← same]
+      exact unused.trans (Nat.add_le_add_right (Nat.mul_le_mul_right _ (by omega)) _)
+    rw [same, show h - k + 1 + 2 * j = h + 2 * j - k + 1 by omega] at ih
+    rw [same, show h - k + 1 + 2 * (j + 1) = h + 2 * j - k + 3 by omega,
+      show h + 2 * (j + 1) = h + 2 * j + 2 by omega]
+    exact α.drift_step (w := w + j) (r := r + j) (a := a + j) (h := h + 2 * j)
+      (by omega) (by omega) (by omega) (by omega) (by omega) more
+      (Nat.pow_le_pow_left (by omega) 2) ih
+
+/-- With few enough shifts the cumulative excess costs at most one atom. -/
+private theorem short (balance : w = r + k) (le : k ≤ h) (high : h + k < 2 * a)
+    (fit : a ≤ w) (limit : a ≤ h + 1)
+    (unused : k * (w - a) ≤ 3 * (r + 1) * (2 * a - h - k) + k) (pass : α.Pass w r h a)
+    (small : 10 * j * (2 * a - h - k) ≤ h - k + 1) :
+    α.Pass (w + j) (r + j) (h + 2 * j) (a + j + 1) := by
+  have bound := α.drift_bound balance le high fit limit unused pass j
+  dsimp only at bound
+  let t := h - k + 1
+  let D := 2 * a - h - k
+  have few : 10 * j ≤ t := (Nat.le_mul_of_pos_right _ (by omega : 0 < D)).trans small
+  have coeff : j * (8 * D) * (t + 2 * j) ≤ t ^ 2 := calc
+    _ = j * D * (8 * (t + 2 * j)) := by ring
+    _ ≤ j * D * (10 * t) := Nat.mul_le_mul_left _ (by omega)
+    _ = 10 * j * D * t := by ring
+    _ ≤ _ := by rw [sq]; exact Nat.mul_le_mul_right _ small
+  apply Nat.le_of_mul_le_mul_left _ (show 0 < t ^ 2 by unfold t; positivity)
+  rw [tail_split] at bound
+  unfold D t at coeff
+  unfold t
+  linarith only [bound, Nat.mul_le_mul_right
+    (α.den * mass (w + j) (r + j) (h + 2 * j) (a + j)) coeff]
+
+/-- Short blocks have a uniform one-atom bound in the number of draws
+*above the margin*. The maximizing urn may be interior. -/
+theorem critical_short (le : k ≤ h)
+    (small : 10 * j * (2 * α.critical u h k - h - k) ≤ h - k + 1) :
+    α.critical u (h + 2 * j) k ≤ α.critical u h k + j + 1 := by
+  have valid := α.critical_valid u h k
+  have high := α.exceeds_margin valid
+  have limit := α.critical_bound u h k
+  generalize α.critical u h k = a at *
+  rw [critical_le_iff, margin_iff]
+  refine ⟨by omega, ?_⟩
+  let R := peak k u (h + 2 * j) (a + j + 1)
+  by_cases fits : a + j + 1 ≤ R + k
+  case neg => exact α.no_wins (by omega)
+  let r := R - j
+  have endRow : R = r + j := by omega
+  have top : R ≤ (h + 2 * j + u - k) / 2 := peak_le ..
+  have few := (Nat.le_mul_of_pos_right (10 * j)
+    (show 0 < 2 * a - h - k by omega)).trans small
+  have slack := peak_slack (u := u) (k := k) (h := h + 2 * j)
+    (a := a + j + 1) (by omega) (by omega)
+  change k * (R + k - (a + j + 1)) ≤ R * _ at slack
+  have unused : k * (r + k - a) ≤ 3 * (r + 1) * (2 * a - h - k) + k := by
+    rw [show r + k - a = R + k - (a + j + 1) + 1 by omega, Nat.mul_add, Nat.mul_one]
+    refine (Nat.add_le_add_right slack k).trans (Nat.add_le_add_right ?_ _)
+    calc
+      _ ≤ R * (2 * (2 * a - h - k)) := Nat.mul_le_mul_left _ (by omega)
+      _ = 2 * R * (2 * a - h - k) := by ring
+      _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
+  change α.Pass (R + k) R _ _
+  rw [show R + k = r + k + j by omega, endRow]
+  exact α.short rfl le (by omega) (by omega) limit unused
+    (valid _ _ (by omega) (by omega) (by omega)) small
 
 end SameVerdict.Level

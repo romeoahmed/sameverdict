@@ -1,10 +1,11 @@
 module
 
-public import SameVerdict.Price
+public import Mathlib.Algebra.Order.Rearrangement
+public import Mathlib.Data.Fintype.Fin
 public import SameVerdict.Counting.Orbit
 public import SameVerdict.Placement
-public import Mathlib.Data.Fintype.Fin
-public import Mathlib.Algebra.Order.Rearrangement
+public import SameVerdict.Price
+
 import Mathlib.Algebra.BigOperators.Fin
 
 /-!

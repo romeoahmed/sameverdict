@@ -1,7 +1,7 @@
 [project]
 name = "sameverdict"
 version = "0.4.0.dev0"
-description = "Adaptive batching for fewer labeling rounds with the same full-panel verdict"
+description = "Batch label requests adaptively while preserving the full panel's verdict"
 readme = "README.md"
 authors = [{ name = "Romeo Ahmed", email = "ahmedorqwn@gmail.com" }]
 requires-python = ">=3.15"

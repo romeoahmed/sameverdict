@@ -1,8 +1,8 @@
 module
 
-public import SameVerdict.Rounds.Exchange
 public import SameVerdict.Counting.Orbit
 public import SameVerdict.Panel
+public import SameVerdict.Rounds.Exchange
 
 /-!
 # Which positions can still be shuffled at the serial stop?
@@ -99,24 +99,16 @@ private theorem exchange (le : n ≤ m)
     by_cases hn : n = 0
     · simp [score, hn]
     · rw [div_self (by positivity), one_mul, sub_self]
-  bound x _ i hi := by
-    have pos : (0 : ℝ) < n := by exact_mod_cast (Nat.zero_le i).trans_lt (mem_range.mp hi)
-    have lo : 0 ≤ x.score w n := by
-      rw [← sum_raw w x le]
-      exact sum_nonneg fun _ _ => (bounded _).1
-    have hiScore : x.score w n ≤ (n : ℝ) := by
-      rw [← sum_raw w x le]
-      simpa using sum_le_card_nsmul (range n) (fun j => w (x.val[j]?.getD .tie)) 1
-        (fun _ _ => (bounded _).2)
-    have h := bounded (x.val[i]?.getD .tie)
+  width x _ := by
+    refine ⟨-(x.score w n / n), fun i _ => ?_⟩
+    obtain ⟨lo, up⟩ := bounded (x.val[i]?.getD .tie)
     unfold centered
-    rw [abs_le]
-    constructor <;> linarith [h.1, h.2, div_nonneg lo pos.le, div_le_one_of_le₀ hiScore pos.le]
+    constructor <;> linarith
 
 /-- Every prefix tracks its linear interpolation. The error is measured
 in the length still to be read, even at a random checkpoint. -/
 def Tracks (w : Vote → ℝ) (n : ℕ) (b : ℝ) (x : Panel m) : Prop :=
-  ∀ t < n, |x.score w t - t / (n : ℝ) * x.score w n| ≤ 5 * b * root (n - t : ℕ) ^ 3
+  ∀ t < n, |x.score w t - t / (n : ℝ) * x.score w n| ≤ b * root (n - t : ℕ) ^ 3
 
 private theorem deviations (le : n ≤ m)
     (closed : ∀ x ∈ s, ∀ i < n, ∀ j < n, x.swap i j ∈ s)
@@ -141,6 +133,26 @@ private theorem swap_perm (x : Panel m) (hi : i < m) (hj : j < m) :
   simpa only [List.take_of_length_le (Nat.le_of_eq x.property),
     List.take_of_length_le (Nat.le_of_eq (x.swap i j).property)] using
     take_swap x hi hj le_rfl
+
+/-- One deterministic prefix. Use its complement as the sampled block
+so the variance scale is the length of the unread suffix. -/
+theorem prefix_deviation (closed : PermutationClosed s)
+    (bounded : ∀ v, w v ∈ Set.Icc (0 : ℝ) 1) (lt : t < m) (hb : 0 ≤ b) :
+    (#{x ∈ s | b < |x.score w t - t / (m : ℝ) * x.score w m|} : ℝ) ≤
+      s.card * (2 * exp (-(2 * b ^ 2 / (m - t : ℕ)))) := by
+  have sym := exchange le_rfl (fun x hx _ hi _ hj => closed x hx _ (swap_perm x hi hj)) bounded
+  have len : #(Ico t m) = m - t := Nat.card_Ico ..
+  have bound := sym.deviation (a := Ico t m) (fun _ h => mem_range.mpr (mem_Ico.mp h).2)
+    (by rw [len]; omega) hb
+  rw [len] at bound
+  apply le_trans _ bound
+  apply Nat.cast_le.mpr
+  apply card_le_card
+  intro x hx
+  obtain ⟨mem, high⟩ := mem_filter.mp hx
+  refine mem_filter.mpr ⟨mem, ?_⟩
+  rw [sum_Ico_eq_sub _ lt.le, sym.center x mem, zero_sub, abs_neg, sum_centered w x m lt.le]
+  exact high
 
 /-- All suffixes of the entire panel at once. -/
 theorem full_deviations (closed : PermutationClosed s)

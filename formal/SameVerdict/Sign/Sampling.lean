@@ -4,11 +4,13 @@ public import SameVerdict.Dispatch
 public import SameVerdict.Sign.Test
 
 /-!
-# Exact type I error on a fixed batch
+# Approval counts for every scheduled cutoff test
 
 A draw is a uniform subset of a fixed set of IDs. First split the draw into
 non-ties and ties. Inside the non-ties, split it into wins and losses. Both
-steps use the same bijection and count actual subsets, including empty ones.
+steps use the same bijection. `Cutoff.audit_count` connects the scheduled
+verdict to the exact subset count for any cutoff table, including a
+table calibrated for unconditional size.
 -/
 
 public section
@@ -86,18 +88,24 @@ theorem urn_count (dis : Disjoint s t) (h a : ℕ) :
   rw [select, Urn.mass, ite_eq_left (mem_range_succ_iff.mp hi)]
   split <;> simp [card_powersetCard]
 
-namespace Level
+variable {wins losses ties : Finset ι} {m u k : ℕ}
 
-variable (α : Level) {wins losses ties : Finset ι} {m u : ℕ}
+/-- Numerator of the approval probability for a uniform panel of size `m`.
+Use population counts in the order wins, ties, losses. The denominator
+is `(w + l + z).choose m`. -/
+@[expose] def Cutoff.approvals (c : Cutoff) (m w z l : ℕ) : ℕ :=
+  ∑ h ∈ range (m + 1), Urn.tail w l h (c.atCount h) * z.choose (m - h)
 
 /-- The approval count on actual sampled IDs, split by number of non-ties. -/
-theorem approvals (signs : Disjoint wins losses) (other : Disjoint (wins ∪ losses) ties) :
+theorem Cutoff.approvals_eq (c : Cutoff) (signs : Disjoint wins losses)
+    (other : Disjoint (wins ∪ losses) ties) :
     #{x ∈ (wins ∪ losses ∪ ties).powersetCard m |
-      α.critical u #(x ∩ (wins ∪ losses)) ≤ #(x ∩ wins)} =
-    ∑ h ∈ range (m + 1), Urn.tail #wins #losses h (α.critical u h) * (#ties).choose (m - h) := by
+      c.atCount #(x ∩ (wins ∪ losses)) ≤ #(x ∩ wins)} =
+    c.approvals m #wins #ties #losses := by
+  unfold approvals
   have proj (x : Finset ι) : x ∩ (wins ∪ losses) ∩ wins = x ∩ wins := by
     rw [inter_assoc, inter_eq_right.mpr subset_union_left]
-  have split := sample_split other m (fun v => α.critical u #v ≤ #(v ∩ wins))
+  have split := sample_split other m (fun v => c.atCount #v ≤ #(v ∩ wins))
   simp only [proj] at split
   rw [split]
   apply sum_congr rfl
@@ -108,38 +116,43 @@ theorem approvals (signs : Disjoint wins losses) (other : Disjoint (wins ∪ los
   simp only [mem_filter, mem_powersetCard]
   exact and_congr_right fun hx => by rw [hx.2]
 
-/-- At most α of the uniform m-subsets approve under the finite-batch null.
-The inequality is multiplied by the denominator of α, with no rounding. -/
-theorem size_control (signs : Disjoint wins losses) (other : Disjoint (wins ∪ losses) ties)
-    (null : #wins ≤ #losses) (size : #wins + #losses + #ties = m + u) :
-    α.den * #{x ∈ (wins ∪ losses ∪ ties).powersetCard m |
-      α.critical u #(x ∩ (wins ∪ losses)) ≤ #(x ∩ wins)} ≤
-    α.num * #((wins ∪ losses ∪ ties).powersetCard m) := by
-  rw [α.approvals signs other, card_powersetCard, card_union_of_disjoint other,
-    card_union_of_disjoint signs, Nat.add_choose_eq,
+namespace Level
+
+variable (α : Level)
+
+/-- Exact conditional size control averaged over the non-tie count. -/
+theorem size_control {w l z : ℕ} (null : w ≤ l + k) (size : w + l + z = m + u) :
+    α.den * (α.rule u k).approvals m w z l ≤ α.num * (w + l + z).choose m := by
+  rw [Cutoff.approvals, Nat.add_choose_eq,
     Finset.Nat.sum_antidiagonal_eq_sum_range_succ_mk, mul_sum, mul_sum]
   apply sum_le_sum
   intro h hh
   have fit := mem_range_succ_iff.mp hh
-  dsimp only
-  by_cases tooMany : #wins + #losses < h
-  · have zero := Urn.tail_le #wins #losses h (α.critical u h)
+  dsimp only [rule]
+  by_cases tooMany : w + l < h
+  · have zero := Urn.tail_le w l h (α.critical u h k)
     rw [Nat.choose_eq_zero_of_lt tooMany] at zero
     simp [Nat.eq_zero_of_le_zero zero]
-  by_cases tooFew : #ties < m - h
+  by_cases tooFew : z < m - h
   · simp [Nat.choose_eq_zero_of_lt tooFew]
   rw [← mul_assoc, ← mul_assoc]
-  exact Nat.mul_le_mul_right _ (α.critical_valid u h _ _ null (by omega) (by omega))
+  exact Nat.mul_le_mul_right _ (α.critical_valid u h k _ _ null (by omega) (by omega))
+
+end Level
 
 open Vote
 
 /-- Translate each sampled ID to a vote. No label outside the panel enters. -/
-@[expose] def sign (wins losses : Finset ι) (x : ι) : Vote :=
+@[expose] def Vote.ofSets (wins losses : Finset ι) (x : ι) : Vote :=
   if x ∈ wins then win else if x ∈ losses then loss else tie
 
+namespace Cutoff
+
+variable (c : Cutoff)
+
 private theorem count_sign {xs : List ι} (nd : xs.Nodup) (v : Vote) (s : Finset ι)
-    (iff : ∀ i, sign wins losses i = v ↔ i ∈ s) :
-    (xs.map (sign wins losses)).count v = #(xs.toFinset ∩ s) := by
+    (iff : ∀ i, ofSets wins losses i = v ↔ i ∈ s) :
+    (xs.map (ofSets wins losses)).count v = #(xs.toFinset ∩ s) := by
   rw [List.count_eq_countP, List.countP_map, List.countP_eq_length_filter,
     ← List.toFinset_card_of_nodup (nd.filter _), List.toFinset_filter]
   congr 1
@@ -148,47 +161,46 @@ private theorem count_sign {xs : List ι} (nd : xs.Nodup) (v : Vote) (s : Finset
 
 /-- The verdict returned by the scheduled purchases in the supplied order.
 Padding with empty orders lets us evaluate at a fixed round index. -/
-@[expose] def outcome (S : Schedule) (u e : ℕ) (observe : ι → Vote) (xs : List ι) : Bool :=
+@[expose] def outcome (S : Schedule) (e : ℕ) (observe : ι → Vote) (xs : List ι) : Bool :=
   let panel : Panel xs.length := ⟨xs.map observe, List.length_map _⟩
-  let c := α.rule u
   c.report xs.length (panel.val.take (c.trace S e xs.length panel))
 
-theorem outcome_iff (S : Schedule) (u e : ℕ) (signs : Disjoint wins losses)
+theorem outcome_iff (S : Schedule) (e : ℕ) (signs : Disjoint wins losses)
     {xs : List ι} (nd : xs.Nodup) {observe : ι → Vote}
-    (agree : ∀ i ∈ xs, observe i = sign wins losses i) :
-    α.outcome S u e observe xs = true ↔
-      α.critical u #(xs.toFinset ∩ (wins ∪ losses)) ≤ #(xs.toFinset ∩ wins) := by
+    (agree : ∀ i ∈ xs, observe i = ofSets wins losses i) :
+    c.outcome S e observe xs = true ↔
+      c.atCount #(xs.toFinset ∩ (wins ∪ losses)) ≤ #(xs.toFinset ∩ wins) := by
   have hw := count_sign (wins := wins) (losses := losses) nd win wins (by
     intro i
-    grind [sign])
+    grind [ofSets])
   have hl := count_sign (wins := wins) (losses := losses) nd loss losses (by
     intro i
     by_cases h : i ∈ wins
-    · simp [sign, h, disjoint_left.mp signs h]
-    · simp [sign, h])
+    · simp [ofSets, h, disjoint_left.mp signs h]
+    · simp [ofSets, h])
   unfold outcome
   dsimp only
   rw [Cutoff.trace_verdict, Cutoff.approve, decide_eq_true_eq, inter_union_distrib_left,
     card_union_of_disjoint (signs.mono inter_subset_right inter_subset_right)]
-  simp only [List.map_congr_left agree, rule, hw, hl]
+  simp only [List.map_congr_left agree, hw, hl]
 
-/-- Size control survives *every* ordering of each sampled set, the choice of
-prices, capacities and the batching allowance. Randomize the order freely. -/
-theorem audit_size (S : Schedule) (e : ℕ) (order : Finset ι → List ι)
+/-- The entire approval count survives every ordering of each sampled set,
+prices, capacities and batching allowance. This covers both size and power. -/
+theorem audit_count (S : Schedule) (e m : ℕ) (order : Finset ι → List ι)
     (perm : ∀ x, (order x).Perm x.toList)
     (signs : Disjoint wins losses) (other : Disjoint (wins ∪ losses) ties)
-    (null : #wins ≤ #losses) (size : #wins + #losses + #ties = m + u)
-    {observe : ι → Vote} (agree : ∀ i ∈ wins ∪ losses ∪ ties, observe i = sign wins losses i) :
-    α.den * #{x ∈ (wins ∪ losses ∪ ties).powersetCard m |
-      α.outcome S u e observe (order x) = true} ≤
-    α.num * #((wins ∪ losses ∪ ties).powersetCard m) := by
-  refine le_of_eq_of_le ?_ (α.size_control signs other null size)
-  refine congrArg (fun s : Finset (Finset ι) => α.den * #s) (filter_congr ?_)
+    {observe : ι → Vote} (agree : ∀ i ∈ wins ∪ losses ∪ ties, observe i = ofSets wins losses i) :
+    #{x ∈ (wins ∪ losses ∪ ties).powersetCard m |
+      c.outcome S e observe (order x) = true} =
+    c.approvals m #wins #ties #losses := by
+  rw [← Cutoff.approvals_eq _ signs other]
+  apply congrArg card
+  apply filter_congr
   intro x hx
   have mem (i : ι) : i ∈ order x ↔ i ∈ x := (perm x).mem_iff.trans mem_toList
   have same : (order x).toFinset = x := by ext; simp [mem]
-  rw [α.outcome_iff S u e signs ((perm x).nodup_iff.mpr (nodup_toList x))
+  rw [c.outcome_iff S e signs ((perm x).nodup_iff.mpr (nodup_toList x))
     (fun i hi => agree i ((mem_powersetCard.mp hx).1 ((mem i).mp hi))), same]
 
-end Level
+end Cutoff
 end SameVerdict

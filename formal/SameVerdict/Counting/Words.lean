@@ -1,7 +1,8 @@
 module
 
-public import SameVerdict.Panel
 public import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
+public import SameVerdict.Panel
+
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.GroupWithZero.Nat
 
@@ -37,6 +38,9 @@ def panels (m : ℕ) : Finset (Panel m) := (words m).subtype fun xs => xs.length
 
 @[simp] theorem mem_panels {m : ℕ} (x : Panel m) : x ∈ panels m := by
   simp [panels, x.property]
+
+theorem panels_nonempty (m : ℕ) : (panels m).Nonempty :=
+  ⟨⟨List.replicate m tie, by simp⟩, mem_panels _⟩
 
 namespace Words
 
@@ -105,6 +109,25 @@ theorem count (n w z : ℕ) :
   | succ n ih =>
     rw [extend (fun _ => 1) n w z (by simp), ways_next]
     simp only [previous, ih]
+
+/-- Number of binary words with a given count of either non-tie sign. -/
+theorem marked_words {v : Vote} (hv : v ≠ tie) (t d : ℕ) :
+    #{xs ∈ words t | xs.count v = d ∧ xs.count tie = 0} = t.choose d := by
+  by_cases le : d ≤ t
+  · cases v with
+    | win => simpa [Words.ways] using Words.count t d 0
+    | tie => contradiction
+    | loss =>
+      have eq : {xs ∈ words t | xs.count loss = d ∧ xs.count tie = 0} =
+          {xs ∈ words t | xs.count win = t - d ∧ xs.count tie = 0} := by
+        ext xs
+        have h := counts xs
+        simp only [mem_filter, mem_words]
+        omega
+      rw [eq, Words.count, Words.ways, Nat.choose_symm le, Nat.choose_zero_right, mul_one]
+  · rw [Nat.choose_eq_zero_of_lt (Nat.lt_of_not_ge le), card_eq_zero, filter_eq_empty_iff]
+    intro xs hx h
+    exact le (by rw [← h.1, ← mem_words.mp hx]; exact List.count_le_length)
 
 /-- A representative of all words with the same two independent counts. -/
 def block (n w z : ℕ) : List Vote :=

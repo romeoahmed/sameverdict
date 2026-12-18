@@ -1,7 +1,8 @@
 module
 
-public import SameVerdict.Order
 public import Mathlib.Data.Fintype.Perm
+public import SameVerdict.Order
+
 import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
 
 /-!
@@ -23,7 +24,7 @@ variable {α V : Type} {N m : ℕ}
 namespace Word
 
 /-- Match positions value by value to realize any rearrangement of a word. -/
-private theorem reindex {x y : Word α N} (perm : y.val.Perm x.val) :
+theorem reindex {x y : Word α N} (perm : y.val.Perm x.val) :
     ∃ π : Equiv.Perm (Fin N), read y = read x ∘ π := by
   classical
   have count (z : Word α N) (v : α) :
@@ -138,28 +139,32 @@ theorem worst_assignment [LinearOrder M] [IsOrderedCancelAddMonoid M]
 
 end Word
 
-/-- At nondecreasing prices, some assignment of the population makes the
-buyer's deadline miss count at least greedy's. The buyer can use the drawn
-IDs, but must respect the cap on every panel and only claim success when
-the purchased answers force the verdict. -/
+/-- For any set of desired verdicts, some assignment makes the buyer
+fail to deliver one by the deadline at least as often as greedy. Use
+`fun _ => true` for any decision or `id` for a timely approval. Buyers
+can use drawn IDs but must respect the cap on every panel. -/
 theorem Decision.sample_minimax (D : Decision α V m) (S : Schedule) (x : Word α N) (fit : m ≤ N)
     {e r : ℕ} {p : Fin m → ℕ} (sorted : Monotone p)
     (price : ∀ t ≤ m, S.price t = bill p t)
     (O : Equiv.Perm (Fin N) → Order α m) (q : Equiv.Perm (Fin N) → ℕ → Word α m → ℕ)
     (policy : ∀ π, (D.audit S e).Policy (q π))
     (paid : ∀ π n y, bill (p ∘ (O π).ids y) (q π n y) ≤ S.price (D.stop ((O π).place y)) + e)
-    (success : Equiv.Perm (Fin N) → Word α m → Bool)
-    (exact : ∀ π y, success π ((O π).place y) = true → (O π).Forced D y (q π r y)) :
+    (wanted : V → Bool) (success : Equiv.Perm (Fin N) → Word α m → Bool)
+    (exact : ∀ π y, success π ((O π).place y) = true →
+      (O π).Forced D y (q π r y) ∧ wanted (D.verdict ((O π).place y)) = true) :
     ∃ z ∈ x.orbit, #{π | success π ((z.permute π).sample fit) = false} ≥
-      #{π | let y := (x.permute π).sample fit; (D.audit S e).greedy r y < D.stop y} := by
+      #{π | let y := (x.permute π).sample fit
+        wanted (D.verdict y) = false ∨ (D.audit S e).greedy r y < D.stop y} := by
   simp only [card_filter]
   apply x.worst_assignment fit O
-    (fun y => if (D.audit S e).greedy r y < D.stop y then 1 else 0)
+    (fun y => if wanted (D.verdict y) = false ∨ (D.audit S e).greedy r y < D.stop y then 1 else 0)
     (fun π z => if success π z = false then 1 else 0)
   intro π y
   by_cases h : success π ((O π).place y) = true
-  · have met := (O π).deadline D sorted price (policy π) (paid π) y r (exact π y h)
-    simp [not_lt.mpr met]
+  · obtain ⟨forced, desired⟩ := exact π y h
+    rw [D.invariant ((O π).perm y)] at desired
+    have met := (O π).deadline D sorted price (policy π) (paid π) y r forced
+    simp [desired, not_lt.mpr met]
   · rw [ite_eq_left (Bool.eq_false_iff.mpr h)]
     split <;> decide
 

@@ -144,8 +144,10 @@ private theorem of_sublist (done : D.stop x ≤ t)
   obtain ⟨rest, perm⟩ := sub.exists_perm_append
   exact D.certificate (rest := rest) done perm
 
-/-- A deciding extension still decides at a later prefix if it fits. -/
-theorem extend {k : Nat} (same : x.val.take t = y.val.take t) (later : t ≤ j)
+/-- A deciding extension works after any history containing the original
+observations, provided the extension still fits. -/
+theorem extend_of_sublist {k : Nat} (later : t ≤ j)
+    (sub : (y.val.take t).Sublist (x.val.take j))
     (done : D.stop y ≤ t + k) (fit : j + k ≤ m) :
     ∃ z : Word α m, x.val.take j = z.val.take j ∧ D.stop z ≤ j + k ∧
       D.verdict y = D.verdict z := by
@@ -156,8 +158,14 @@ theorem extend {k : Nat} (same : x.val.take t = y.val.take t) (later : t ≤ j)
     rw [List.length_append, len, List.length_drop, x.property]; omega⟩
   refine ⟨x.fill j suffix, x.fill_prefix _, D.of_sublist done ?_⟩
   have head : suffix.val.take k = extra := List.take_left' len
-  rw [List.take_add, ← same, x.take_fill, head]
-  exact (List.take_sublist_take_left later).append_right extra
+  rw [List.take_add, x.take_fill, head]
+  exact sub.append_right extra
+
+theorem extend {k : Nat} (same : x.val.take t = y.val.take t) (later : t ≤ j)
+    (done : D.stop y ≤ t + k) (fit : j + k ≤ m) :
+    ∃ z : Word α m, x.val.take j = z.val.take j ∧ D.stop z ≤ j + k ∧
+      D.verdict y = D.verdict z :=
+  D.extend_of_sublist later (by rw [← same]; exact List.take_sublist_take_left later) done fit
 
 /-- The shortest possible deciding prefix has length `d`, attained on some word. -/
 def Minimum (d : Nat) : Prop := (∀ x, d ≤ D.stop x) ∧ ∃ x, D.stop x = d
@@ -193,23 +201,39 @@ theorem open_earliest (pending : t < D.stop x) : t < D.earliest x t := by
   exact Nat.lt_of_not_ge fun done =>
     Nat.not_le.mpr pending (D.stop_of_perm done (List.Perm.of_eq eq.symm))
 
+/-- On open histories, adding observations cannot increase the number
+of additional answers needed for the earliest possible decision. -/
+theorem earliest_of_sublist (pending : t < D.stop x)
+    (sub : (x.val.take t).Sublist (y.val.take j)) :
+    D.earliest y j ≤ D.earliest x t + (j - t) := by
+  obtain ⟨z, eq, attain⟩ := D.earliest_attained x t
+  have := D.open_earliest pending
+  by_cases fit : j + (D.stop z - t) ≤ m
+  · rw [eq] at sub
+    have len := sub.length_le
+    rw [List.length_take, List.length_take, z.property, y.property] at len
+    have := D.stop_le x
+    obtain ⟨w, agree, done, _⟩ := D.extend_of_sublist (by omega) sub (by omega) fit
+    have := D.earliest_le agree
+    omega
+  · have actual : D.earliest y j ≤ D.stop y := D.earliest_le rfl
+    have := D.stop_le y
+    omega
+
 /-- One more answer moves the earliest possible stop forward by zero or one
 position. A deciding extension of the shorter history still works if it fits. -/
 theorem staircase (x : Word α m) (le : t ≤ j) :
     D.earliest x t ≤ D.earliest x j ∧ D.earliest x j ≤ D.earliest x t + (j - t) := by
   obtain ⟨z, same, hit⟩ := D.earliest_attained x j
   refine ⟨hit ▸ D.earliest_le (prefix_eq le same), ?_⟩
-  obtain ⟨y, eq, attain⟩ := D.earliest_attained x t
-  have actual : D.earliest x j ≤ D.stop x := D.earliest_le rfl
-  by_cases past : D.stop y ≤ t
-  · have := D.stop_of_perm (Nat.le_refl (D.stop y)) (List.Perm.of_eq (prefix_eq past eq.symm))
+  by_cases past : D.earliest x t ≤ t
+  · obtain ⟨y, eq, attain⟩ := D.earliest_attained x t
+    have := D.stop_of_perm (Nat.le_refl (D.stop y))
+      (List.Perm.of_eq (prefix_eq (by omega : D.stop y ≤ t) eq.symm))
+    have actual : D.earliest x j ≤ D.stop x := D.earliest_le rfl
     omega
-  by_cases fit : j + (D.stop y - t) ≤ m
-  · obtain ⟨w, agree, done, _⟩ := D.extend eq le (by omega) fit
-    have := D.earliest_le agree
-    omega
-  · have := D.stop_le x
-    omega
+  · have actual : D.earliest x t ≤ D.stop x := D.earliest_le rfl
+    exact D.earliest_of_sublist (by omega) (List.take_sublist_take_left le)
 
 /-- A word that stays open to the end while each proper prefix admits
 the earliest stop compatible with the global minimum `d`. -/

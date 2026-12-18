@@ -1,35 +1,32 @@
 # Working on SameVerdict
 
-Reply in the user's language. Use English in the repository, figures and
-CLI. Keep unrelated working-tree changes intact.
+Reply in the user's language. Use English for the repository, figures
+and CLI. Preserve unrelated work and keep local data and receipts in
+`data/` and `runs/`.
 
-## Keep the decision and schedule separate
+## Keep the contracts separate
 
-- [Decision](src/sameverdict/decision.py) defines the terminal verdict
-  and the two gaps. Derive changes to the null or cutoffs in the
-  [sign test](docs/sign-test.md).
-- [Schedule](src/sameverdict/schedule.py) chooses endpoints from the
-  earliest possible stop, prices, allowance and capacity. Keep the
-  [derivation](docs/theory.md) and [Lean proofs](formal/README.md) in sync.
-- [Audit](src/sameverdict/audit.py) freezes the draw, buys whole batches
-  and replays receipts. Charge both scores of a pair together. Choose
-  requests from purchased answers only. Stop at the first decisive
-  response and replay against trusted inputs and source labels.
-- [Benchmarks](benchmarks/) may inspect full histograms. Keep these
-  counts and model training out of the dispatcher. The wheel uses only
-  the standard library.
+- [Decision](src/sameverdict/decision.py) defines the terminal rule and
+  both gaps. For classifier comparisons use full coverage, 0–1 loss and
+  a margin in whole-batch error counts. Distinguish [conditional size](docs/sign-test.md)
+  from [overall size and power](docs/design.md).
+- [Schedule](src/sameverdict/schedule.py) takes the earliest possible
+  stop, prices, capacity and a single allowance for the entire run.
+  Check changes against the [deadline derivation](docs/theory.md).
+- [Audit](src/sameverdict/audit.py) freezes the draw and buys whole
+  requests using only paid answers. Charge both scores of a pair
+  together. Stop at the first decisive response and replay receipts
+  against trusted inputs and source values.
+- [Benchmarks](benchmarks/) can see complete histograms. Keep them,
+  training code and third-party dependencies out of the installed
+  dispatcher. [Register external studies](docs/protocol.md#external-study-proposal)
+  before revealing labels. Preserve signed protocols and results.
 
-[Preregister external comparisons](docs/protocol.md#external-study-proposal)
-before seeing outcomes. The classifier API assumes full coverage and
-whole-batch 0–1 loss. Keep data and receipts local under `data/` and
-`runs/`. Preserve signed protocols and results in Git history.
+## Python
 
-## Verify from the repository root
-
-Use [uv](https://docs.astral.sh/uv/) with the [project requirements](pyproject.toml).
-Treat warnings as errors. When changing the rule or scheduler, check small
-cases against direct tail counts, exhaustive completions or the first
-decisive prefix, as appropriate.
+Use [uv](https://docs.astral.sh/uv/) from the repository root. Treat
+warnings as errors. For changes to the mathematics, prefer a small
+independent count or an exhaustive example at a boundary.
 
 ```sh
 uv sync --locked
@@ -37,28 +34,26 @@ uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked ty check
 uv run --locked pytest
-uv run --locked python -W error -m benchmarks
-uv build
 ```
 
-For packaging or README changes, install the new wheel in an empty
-environment outside the checkout. Run `tests/wheel_smoke.py` with that
-interpreter and the wheel path. The [Python workflow](.github/workflows/python.yml)
-runs every Python example from the installed metadata.
+Use the [focused benchmark commands](docs/protocol.md#reproduce-the-mathematical-benchmark)
+for power or tail calculations.
 
-Use the signed [v0.3.0 tree](https://github.com/romeoahmed/sameverdict/tree/v0.3.0)
-with its own lock and `uv run --locked --group experiments pytest` when
-reproducing the archived studies.
+After packaging or README changes, follow the [Python workflow](.github/workflows/python.yml)
+to build the wheel and run `tests/wheel_smoke.py` in a fresh environment
+outside the checkout. It runs the README examples from the installed package.
 
-## Verify the proofs
+## Lean
 
-Use the pinned toolchain and manifest in `formal/`. Import new modules
-through [`SameVerdict.lean`](formal/SameVerdict.lean), directly or via
-an existing import. Review the hypotheses and keep proofs free of
-placeholders and extra axioms.
+Use the pinned toolchain and manifest in `formal/`. Keep the decision
+and scheduling core independent of Mathlib. Separate symmetric decisions
+from vote-specific cutoffs. Export statements through [SameVerdict.lean](formal/SameVerdict.lean)
+and use private helpers for local arguments. Follow the Mathlib guides
+for [style](https://mathlib.org/contribute/style.html) and
+[documentation](https://mathlib.org/contribute/doc.html).
 
-Keep the decision and scheduling core free of Mathlib imports. Separate
-general symmetric decisions from ternary cutoffs. Build the affected
-target while editing, then run the [local Lean checks](formal/README.md#build-and-check)
-with the same dependency cache. Fix warnings at the source. Leave
-sandboxed kernel replay to [Linux CI](.github/workflows/lean.yml).
+Build the affected target while editing. Check the hypotheses against
+the derivation and state which numerical inputs are supplied separately.
+Use the [proof guide](formal/README.md) for declaration review and local
+checks. Fix warnings at the source and keep proofs free of placeholders
+and extra axioms. Leave sandboxed kernel replay to [Linux CI](.github/workflows/lean.yml).

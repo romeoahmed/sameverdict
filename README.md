@@ -1,16 +1,19 @@
 # SameVerdict
 
-**Get the full panel's verdict in fewer rounds of labeling.**
+**How many labeling rounds can you save without changing the verdict?**
 
-Fix the decision rule and the order of the labels you could buy. A
-serial reviewer reads one label at a time until the remaining labels
-cannot change the decision. SameVerdict requests several labels at
-once. By default it buys exactly the same labels as the reviewer on
-every input. Each request and its answers count as one round.
+SameVerdict batches label requests for votes and model comparisons
+while preserving the full panel’s decision. Each request and its
+reply take one round.
 
-In a 512–511 majority vote, almost every vote matters. With the votes in
-uniformly random order, adaptive batches cut the mean from **511 rounds
-with fixed checkpoints to 11.60**, without buying an extra vote.
+Imagine reading labels in a fixed order until the outcome is certain.
+If you need at least four more labels to decide, you can request all
+four at once. By default, SameVerdict buys **exactly the same labels**
+you would buy one at a time, on every input.
+
+In a 512–511 vote, almost every vote is needed. Under a uniform shuffle,
+adaptive batching cuts the mean from **511 rounds with fixed checkpoints
+to 11.60**, with no extra labels.
 
 | Request schedule     | Mean votes bought | Mean rounds | Worst rounds |
 | -------------------- | ----------------: | ----------: | -----------: |
@@ -19,12 +22,18 @@ with fixed checkpoints to 11.60**, without buying an extra vote.
 | Adaptive batches     |          1,022.00 |       11.60 |          512 |
 | Entire panel at once |          1,023.00 |        1.00 |            1 |
 
-The table shows [exact counts](docs/protocol.md) rounded for display,
-with equal prices and unlimited capacity. Only the evaluator knows the
-tally. The first three schedules stop at the same vote on every order.
-Requesting all votes at once can cost more than serial review.
+These [exact counts](docs/protocol.md) use equal prices and unlimited
+capacity. Means are rounded. Only the evaluator knows the tally.
+The first three schedules stop at the same vote on every order.
 
-[Model comparison](#should-we-switch-classifiers) · [Deadline planning](#price-a-deadline-before-buying-labels) · [Theory](docs/theory.md) · [Lean proofs](formal/README.md) · [Development](AGENTS.md)
+For odd majorities, a one-vote lead is the slowest tally under a
+uniform shuffle. With no extra labels the adaptive [99% deadline](docs/finite-rounds.md)
+is at most $\lceil\log_2 m\rceil+7$ rounds for **every tally** of $m$
+votes. At 1,023 votes, 17 rounds are necessary and sufficient. At
+1,000,001 votes, 27 suffice and the mean is below 22.5. The guarantee
+for an arbitrary order can be much longer.
+
+[Model comparison](#should-we-switch-classifiers) · [Power](docs/design.md) · [Deadlines](#price-a-deadline-before-buying-labels) · [Theory](docs/theory.md) · [Lean](formal/README.md) · [References](docs/references.md)
 
 ## Try it
 
@@ -32,8 +41,9 @@ From the checkout, run `uv run --locked python` with [uv](https://docs.astral.sh
 See [pyproject.toml](pyproject.toml) for the Python requirement. There
 are no runtime dependencies outside the standard library.
 
-Your `buy` function receives a tuple of IDs. Charge the whole request
-together and return a mapping with exactly those IDs.
+Your `buy` function receives a tuple of distinct IDs. Charge the whole
+request together and return a mapping with exactly those IDs. Use
+1 for a win, 0 for a tie and −1 for a loss.
 
 ```python
 from sameverdict import Plan, Rule, run, verify
@@ -52,16 +62,17 @@ assert (receipt.rounds, receipt.labels, receipt.cost) == (2, 6, 6)
 verify(plan, receipt, dict(enumerate(votes)))
 ```
 
-Four votes decide the outcome. The first four split 2–2, so the next
-batch asks for two votes. Both favor the challenger. The seventh vote
-cannot change the result.
+Either side needs four votes to win. The first batch splits 2–2, so
+at least two more votes are needed. Both favor the challenger and the
+seventh vote cannot change the outcome.
 
 ## Should we switch classifiers?
 
-Fix two classifiers' predictions on the same batch. Only disagreements
-can change the difference in error counts. `Plan.compare` samples up to
-`budget` of them uniformly without replacement and freezes their order.
-If both predictions are wrong, the vote is a tie.
+Freeze both classifiers’ predictions on the same batch. Only
+disagreements affect the difference in error counts. `Plan.compare`
+samples up to `budget` disagreements uniformly without replacement
+and fixes their order. In this example the classifiers agree on row 1,
+so it needs no label. Both are wrong on row 4, which counts as a tie.
 
 ```python
 from sameverdict import Plan, run, verify
@@ -70,25 +81,44 @@ old = {1: "oak", 2: "ash", 3: "ash", 4: "ash"}
 new = {1: "oak", 2: "elm", 3: "elm", 4: "elm"}
 labels = {2: "elm", 3: "elm", 4: "fir"}
 
-plan = Plan.compare(old, new, budget=3)
+plan = Plan.compare(old, new, budget=3, margin=1)
 receipt = run(plan, lambda ids: {i: labels[i] for i in ids})
 assert receipt.approved and receipt.labels <= 3
 verify(plan, receipt, labels)
 ```
 
-Here the panel includes all three disagreements. The challenger wins
-two and ties one. With all disagreements in the panel, the rule approves
-exactly when the challenger makes fewer errors on the whole batch.
+The challenger makes two fewer errors. To pass, the reduction across
+the whole batch must **exceed** `margin` (zero by default). On 10,000
+rows, `margin=50` requires an improvement of more than half a percentage
+point, however many predictions differ. Sampling all disagreements
+gives an exact comparison.
 
-With a smaller panel, the default [finite-population sign test](docs/sign-test.md)
-limits the probability of approving a tied or worse challenger to 5%
-over the draw. Batching preserves the sampled verdict, including any
-error. Retention can mean insufficient evidence.
+With a smaller panel the [finite-population sign test](docs/sign-test.md)
+limits the chance of approving a challenger that saves at most the
+specified margin to 5% by default. Retention may mean insufficient
+evidence. Batching preserves the sampled verdict and its error rates.
+
+### How large should the panel be?
+
+Suppose there are 512 disagreements. At zero margin a 64-label panel
+can have only **22.92% power** even when the challenger saves 64 errors.
+For at least 80% power whenever it saves 64 or more, the default test
+needs **232** labels in the panel. With a margin of 16 it needs **303**.
+Early stopping can leave part of that panel unread.
+
+The [design calculation](docs/design.md) explains why one additional
+label can reduce power. It also gives an overall test that reaches the
+same target at **228** labels for zero margin. The default test controls
+false approvals separately at each non-tie count. The overall test
+averages over that count and can change which panels pass. Choose the
+test and panel size before sampling.
 
 ## Choose a schedule
 
-Keep the original `plan`. Use `dataclasses.replace(plan, ...)` to compare
-schedules on the same draw.
+Use `dataclasses.replace(plan, ...)` to compare schedules on the same
+draw. Preserve the [random order](docs/protocol.md#what-the-randomization-buys)
+when relying on a round quantile. The verdict and spending cap hold
+for every order.
 
 | Option         | Meaning                                                                                           |
 | -------------- | ------------------------------------------------------------------------------------------------- |
@@ -97,9 +127,9 @@ schedules on the same draw.
 | `extra=3`      | Allow up to three price units beyond serial stopping **over the whole run**. The default is zero. |
 | `prices=(...)` | Charge one positive integer price per unit. The default is one per label.                         |
 
-A plain ID buys a vote (`1`, `0` or `-1`). A `Pair(old_id, new_id)`
-buys two numeric scores together. The higher score wins. A pair counts
-as one unit of capacity and costs two labels by default.
+A `Pair(old_id, new_id)` buys two numeric scores together. The higher
+score wins. A pair counts as one unit of capacity and costs two labels
+by default.
 
 Keep the plan and receipt. Given trusted source values for the purchased
 IDs, `verify` replays the requests and checks the answers, stopping round,
@@ -107,14 +137,18 @@ charge and verdict.
 
 ## Price a deadline before buying labels
 
-Sample 64 of 512 disagreements at the default level. Each label costs
-one unit and batch size is unlimited. How much extra budget above the
-serial bill do you need to finish in **six rounds**?
+Sample 64 of 512 disagreements at the default level and zero margin.
+Each label costs one unit and batch size is unlimited. How much extra
+budget above the serial bill buys a decision in **six rounds**?
 
-| Required guarantee                                 | Minimum allowance | Calculation                                                                |
-| -------------------------------------------------- | ----------------: | -------------------------------------------------------------------------- |
-| At least 99% of random draws from every population |                 2 | [Exact counts](docs/protocol.md#pricing-a-deadline)                        |
-| Every possible panel and order                     |                 6 | [Worst-case bound](docs/theory.md#one-number-determines-the-hard-deadline) |
+| Required guarantee                                          | Minimum allowance | Calculation                                                                |
+| ----------------------------------------------------------- | ----------------: | -------------------------------------------------------------------------- |
+| At least 99% of uniform ordered draws from every population |                 2 | [Exact counts](docs/protocol.md#pricing-a-deadline)                        |
+| Every possible panel and order                              |                 6 | [Worst-case bound](docs/theory.md#one-number-determines-the-hard-deadline) |
+
+The first guarantee depends on the order. Allowing one more label
+makes the deadline [over 50 times more tolerant of ordering bias](docs/protocol.md#how-much-ordering-bias-can-a-deadline-tolerate)
+when the sampled subset stays uniform.
 
 For the second guarantee, let $d$ be the fewest labels that could ever
 force a decision on a panel of size $m$. A nonconstant symmetric rule
@@ -139,32 +173,48 @@ needed to decide. A [three-round guarantee](docs/theory.md#check-the-remaining-d
 requires $3(e+1)\ge38-10+1$, so $e\ge9$. Keep the original allowance
 fixed. If the deadline slips, continue until the verdict is forced.
 
+### Getting an approval on time
+
+A timely verdict can still mean retention. In the 64-label example
+with two extra labels allowed, the minimum probability of [approval
+within six rounds](docs/protocol.md#will-the-challenger-pass-by-the-deadline)
+for a gain of at least 64 errors is just **22.72%**.
+
+For a binary task where disagreements cannot tie, the overall test
+can reach **80% timely approval** under uniform ordered sampling.
+At the same gain target, level and zero margin, 228 panel slots and a
+threshold of 124 wins require **five** extra labels above serial review.
+A guarantee of either verdict on every order needs **twenty**. With
+230 slots and a threshold of 125 wins, the [timely approval allowance](docs/design.md#which-budget-buys-timely-approval)
+drops to **four**.
+
 ## Can choosing different IDs help?
 
-The Python dispatcher follows the frozen order. The [analysis](docs/theory.md#what-if-buyers-can-choose-any-ids)
+The Python dispatcher follows the frozen order. The [analysis](docs/query-order.md)
 also covers buyers who choose any fresh IDs. Assume a symmetric verdict,
 all assignments possible and no side information about the answers.
 
 - **Zero allowance.** With any positive prices, an exact buyer that
-  never exceeds the serial bill must buy [the same set of IDs](docs/theory.md#zero-allowance-forces-the-same-ids)
+  never exceeds the serial bill must buy [the same set of IDs](docs/query-order.md#zero-allowance-forces-the-same-ids)
   as the serial reviewer on each assignment.
 - **Priority requests.** To guarantee a particular first batch, reserve
-  [the cost of its IDs beyond the earliest possible stop $d$](docs/theory.md#the-cost-of-a-prescribed-first-block).
+  [the cost of its IDs beyond the earliest possible stop $d$](docs/query-order.md#the-cost-of-a-prescribed-first-block).
   For three-of-five majority with prices $(10,10,10,1,1)$, the first
   three cost 30 and need no allowance. Requesting the last two first
   costs 2 and requires 2 extra.
 
 ## Reproduce the results
 
-Run `uv run --locked python -m benchmarks` to compute the
+Run `uv run --locked python -W error -m benchmarks` to compute the
 [benchmark tables](docs/protocol.md) without downloads or random draws.
-[Lean](formal/README.md) proves the scheduling and counting identities,
-including the [worst-case budgets of six and nine](formal/SameVerdict/Example.lean).
-Python computes the 99% deadline. Its implementation is tested separately.
+Python evaluates the numerical certificates. [Lean](formal/README.md)
+proves the underlying guarantees, including the [budgets of six and nine](formal/SameVerdict/Example.lean).
+The [round analysis](docs/rounds.md) explains how the rate changes
+with the margin. See the [development guide](AGENTS.md) for focused checks.
 
 ## Earlier studies
 
-This development version replaces the v0.3 API. The signed
+The signed
 [v0.3.0 snapshot](https://github.com/romeoahmed/sameverdict/tree/v0.3.0)
 preserves the selective-prediction audits, original lockfile,
 [protocol](https://github.com/romeoahmed/sameverdict/blob/v0.3.0/docs/protocol-v0.3.md)

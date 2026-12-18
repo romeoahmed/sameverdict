@@ -8,6 +8,7 @@ on:
       - '!formal/**/*.md'
       - .github/workflows/lean.yml
   pull_request: *changes
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -30,7 +31,7 @@ jobs:
       - uses: actions/cache/restore@v6
         id: packages
         with:
-          path: formal/.lake/packages
+          path: &packages-path formal/.lake/packages
           key: lake-packages-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('formal/lean-toolchain', 'formal/lake-manifest.json') }}
       - uses: leanprover/lean-action@v1
         id: lean
@@ -45,7 +46,7 @@ jobs:
           ${{ !cancelled() && steps.packages.outputs.cache-hit != 'true' &&
               steps.lean.outputs.build-status != '' }}
         with:
-          path: formal/.lake/packages
+          path: *packages-path
           key: ${{ steps.packages.outputs.cache-primary-key }}
       - run: lake shake --keep-public --keep-prefix
       - name: Replay proofs in the sandbox
@@ -54,4 +55,4 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y bubblewrap
           fi
-          lake check --paranoid
+          lake check ${{ github.event_name != 'pull_request' && '--paranoid' || '' }}

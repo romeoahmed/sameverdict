@@ -1,6 +1,7 @@
 module
 
 public import SameVerdict.Rigidity
+
 import Mathlib.Data.Fin.Tuple.Sort
 
 /-!

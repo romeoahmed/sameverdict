@@ -1,7 +1,7 @@
 module
 
-public import SameVerdict.Decision
 public import Mathlib.Algebra.Order.BigOperators.Group.Finset
+public import SameVerdict.Decision
 
 /-!
 # Rearrangements of a finite, permutation-closed support
