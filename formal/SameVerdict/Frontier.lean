@@ -159,6 +159,13 @@ namespace Decision
 
 variable {α V : Type} {m d : Nat} (D : Decision α V m) (S : Schedule) {x : Word α m}
 
+/-- No purchase policy can fit more observations into a calendar. -/
+theorem policy_le_room {e : Nat} {q : Nat → Word α m → Nat}
+    (policy : (D.audit S e).Policy q) (x : Word α m) (r : Nat) : q r x ≤ S.room r := by
+  induction r with
+  | zero => exact Nat.le_of_eq (policy.start x)
+  | succ r ih => exact Nat.le_trans (policy.batch r x) (Nat.add_le_add_right ih _)
+
 theorem zero_of_minimum (least : D.Minimum 0) (x : Word α m) : D.stop x = 0 := by
   obtain ⟨y, hy⟩ := least.2
   exact Nat.eq_zero_of_le_zero (D.stop_of_perm (Nat.le_of_eq hy) (by simp))
@@ -211,17 +218,60 @@ theorem fixed_iff (least : D.Minimum d) (x : Word α m) (e r : Nat) :
     exact Nat.le_trans bill (Nat.add_le_add_right
       (S.mono (Nat.max_le.mpr ⟨least.1 z, spend⟩)) e)
 
+/-- Feedback can only improve on fixed checkpoints. Capacity still limits
+the serial stops reachable by the same deadline. -/
+theorem rounds_bounds (least : D.Minimum d) (x : Word α m) (e r : Nat) :
+    (D.stop x ≤ S.checkpoint m d e r → D.rounds S x e ≤ r) ∧
+    (D.rounds S x e ≤ r → D.stop x ≤ S.room r) := by
+  rw [rounds_le_iff]
+  refine ⟨fun hit => ?_, fun h => Nat.le_trans h
+    (D.policy_le_room S (D.audit S e).greedy_legal.toPolicy x r)⟩
+  obtain ⟨q, legal, done⟩ := (D.fixed_iff S least x e r).mpr hit
+  exact (D.greedy_iff S).mpr ⟨q, (D.audit S e).blind.legal_of_restricted legal, done⟩
+
+/-- Until the last serial answer, agreement with a tight word forces
+exactly the fixed checkpoints, including the final request. -/
+private theorem follows_tight {z : Word α m} (pos : 0 < d) (tight : D.Tight z d)
+    (same : ∀ i < D.stop x, x.val.take i = z.val.take i) (e r : Nat) :
+    D.rounds S x e ≤ r ↔ D.stop x ≤ S.checkpoint m d e r := by
+  rw [rounds_le_iff, ← D.decided_iff S (e := e), ← D.decided_iff S (e := e)]
+  apply (D.audit S e).meets_iff x _ rfl (fun n => S.checkpoint_advance n)
+  intro n pending
+  rw [D.decided_iff S, Nat.not_le] at pending
+  have lt := Nat.lt_of_lt_of_le pending (D.stop_le x)
+  have agree : (D.audit S e).view (S.checkpoint m d e n) x =
+      (D.audit S e).view (S.checkpoint m d e n) z := same _ pending
+  rw [(D.audit S e).step_congr n agree, Schedule.checkpoint,
+    ite_eq_right (Nat.ne_of_gt pos), D.step_eq S (show _ < D.stop z by rwa [tight.1]),
+    tight.2 _ lt]
+
 /-- On a tight word even full feedback cannot improve the fixed deadline. -/
 theorem tight_iff (pos : 0 < d) (tight : D.Tight x d) (e r : Nat) :
     (∃ q, (D.audit S e).Legal q ∧ D.stop x ≤ q r x) ↔ m ≤ S.checkpoint m d e r := by
-  simp only [← D.decided_iff S (e := e), ← Audit.deadline_iff]
-  refine Iff.trans ((D.audit S e).meets_iff x (S.checkpoint m d e)
-    rfl (fun n => S.checkpoint_advance n) ?_ r) ?_
-  · intro n pending
-    rw [D.decided_iff S, Nat.not_le] at pending
-    rw [Schedule.checkpoint, ite_eq_right (Nat.ne_of_gt pos),
-      D.step_eq S pending, tight.2 _ (Nat.lt_of_lt_of_le pending (D.stop_le x))]
-  · rw [D.decided_iff S, tight.1]
+  rw [← D.greedy_iff, ← D.rounds_le_iff, D.follows_tight S pos tight (fun _ _ => rfl), tight.1]
+
+/-- For every attainable serial stop, one word attains the fixed round
+bound for all prices, capacities, allowances and deadlines at once.
+The policy must be legal on all inputs, even those with other stops. -/
+theorem hard_at_stop (least : D.Minimum d) (pos : 0 < d) {t : Nat} (start : d ≤ t)
+    (fit : t ≤ m) :
+    ∃ x, D.stop x = t ∧ ∀ (S : Schedule) (e r : Nat),
+      D.rounds S x e ≤ r ↔ t ≤ S.checkpoint m d e r := by
+  obtain ⟨z, tight⟩ := D.tight_word least pos
+  obtain ⟨x, same, stop⟩ := D.earliest_attained z (t - 1)
+  rw [tight.2 _ (by omega)] at stop
+  have hit : D.stop x = t := by omega
+  refine ⟨x, hit, fun S e r => ?_⟩
+  rw [D.follows_tight S pos tight (fun i _ => prefix_eq (by omega) same.symm), hit]
+
+/-- The fixed checkpoint is the sharp guarantee for all words with
+serial stop at most t. At t = m this is the hard deadline. -/
+theorem covers_iff (least : D.Minimum d) (pos : 0 < d) {t : Nat} (start : d ≤ t)
+    (fit : t ≤ m) (e r : Nat) :
+    (∀ x, D.stop x ≤ t → D.rounds S x e ≤ r) ↔ t ≤ S.checkpoint m d e r := by
+  obtain ⟨x, hit, hard⟩ := D.hard_at_stop least pos start fit
+  exact ⟨fun all => (hard S e r).mp (all x (Nat.le_of_eq hit)),
+    fun reach y hy => (D.rounds_bounds S least y e r).1 (Nat.le_trans hy reach)⟩
 
 /-- Choose the witness before the prices, capacities, allowance and deadline.
 Greedy meets a deadline on this word exactly when the fixed schedule can
@@ -248,16 +298,13 @@ theorem deadline_iff (least : D.Minimum d) (e r : Nat) :
     obtain ⟨x, hard⟩ := D.hard_word least
     exact (hard S e r).mp ((D.greedy_iff S).mpr ⟨q, legal, done x⟩)
   · intro h
-    let A := D.audit S e
-    refine ⟨_, A.blind.legal_of_restricted A.blind.restricted.greedy_legal, fun x => ?_⟩
-    have reachable : D.stop x ≤ S.checkpoint m d e r := by
-      rcases h with rfl | bound
-      · rw [D.zero_of_minimum least x]
-        exact Nat.zero_le _
-      · exact Nat.le_trans (D.stop_le x) bound
-    obtain ⟨q, legal, done⟩ := (D.fixed_iff S least x e r).mpr reachable
-    exact (D.decided_iff S).mp ((A.blind.deadline_iff r).mpr
-      ⟨q, legal, (D.decided_iff S).mpr done⟩)
+    refine ⟨_, (D.audit S e).greedy_legal, fun x => ?_⟩
+    rw [← D.rounds_le_iff]
+    apply (D.rounds_bounds S least x e r).1
+    rcases h with rfl | bound
+    · rw [D.zero_of_minimum least x]
+      exact Nat.zero_le _
+    · exact Nat.le_trans (D.stop_le x) bound
 
 end Decision
 

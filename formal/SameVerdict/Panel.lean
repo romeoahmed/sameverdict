@@ -160,6 +160,17 @@ def decision (m : Nat) : Decision Vote Bool m where
   stop := c.stop
   stop_le_iff := c.stop_le_iff
 
+/-- Freezing any prefix yields exactly the abstract decision on the unread suffix. -/
+theorem given_decision (x : Panel m) (t : Nat) :
+    let xs := x.val.take t
+    (c.given (xs.count win) (xs.count loss)).decision (m - t) = (c.decision m).after x t := by
+  apply Decision.ext
+  intro y
+  rw [Bool.eq_iff_iff]
+  simp only [decision, Decision.after, Word.fill, approve, decide_eq_true_eq,
+    given, List.count_append, Nat.add_assoc, Nat.add_comm, Nat.add_left_comm]
+  omega
+
 theorem stop_le (x : Panel m) : c.stop x ≤ m := (c.decision m).stop_le x
 
 theorem gap_le_unread (xs : List Vote) (n : Nat) : c.gap xs n ≤ n := by
@@ -262,6 +273,14 @@ def minimum (m : Nat) : Nat := c.distance 0 0 m
 
 theorem minimum_eq : c.minimum m = min (c.atCount m) (m + 1 - c.atCount m) := by
   simp [minimum, distance]
+
+/-- The minimum certificate size of the remaining test is the current gap. -/
+theorem given_minimum (xs : List Vote) (n : Nat) :
+    (c.given (xs.count win) (xs.count loss)).minimum n = c.gap xs n := by
+  rw [minimum_eq, gap, distance, given]
+  dsimp only
+  rw [Nat.add_comm n]
+  omega
 
 theorem minimum_zero_iff (x : Panel m) : c.minimum m = 0 ↔ c.stop x = 0 := by
   rw [← Nat.le_zero (i := c.stop x), stop_le_iff, known_iff]

@@ -1,15 +1,15 @@
 # SameVerdict
 
-**How many labeling rounds can you save without changing the verdict?**
+**How many rounds can you save with the same labels and the same verdict?**
 
-SameVerdict batches label requests for votes and model comparisons
-while preserving the full panel’s decision. Each request and its
-reply take one round.
+SameVerdict is a Python library for votes and model comparisons. It
+batches label requests and stops as soon as the full panel’s verdict
+is certain. By default, it buys **exactly the same labels** you would
+request one at a time in the same order.
 
-Imagine reading labels in a fixed order until the outcome is certain.
-If you need at least four more labels to decide, you can request all
-four at once. By default, SameVerdict buys **exactly the same labels**
-you would buy one at a time, on every input.
+Each batch takes one round. If every possible outcome requires at
+least four more labels, you can request all four at once. SameVerdict
+uses the answers to decide how many labels to request next.
 
 In a 512–511 vote, almost every vote is needed. Under a uniform shuffle,
 adaptive batching cuts the mean from **511 rounds with fixed checkpoints
@@ -33,7 +33,7 @@ votes. At 1,023 votes, 17 rounds are necessary and sufficient. At
 1,000,001 votes, 27 suffice and the mean is below 22.5. The guarantee
 for an arbitrary order can be much longer.
 
-[Model comparison](#should-we-switch-classifiers) · [Power](docs/design.md) · [Deadlines](#price-a-deadline-before-buying-labels) · [Theory](docs/theory.md) · [Lean](formal/README.md) · [References](docs/references.md)
+[Model comparison](#should-we-switch-classifiers) · [Power](docs/design.md) · [Deadlines](#price-a-deadline-before-buying-labels) · [Theory](docs/theory.md) · [Study protocol](docs/study.md) · [Lean 4](formal/README.md) · [References](docs/references.md)
 
 ## Try it
 
@@ -65,6 +65,10 @@ verify(plan, receipt, dict(enumerate(votes)))
 Either side needs four votes to win. The first batch splits 2–2, so
 at least two more votes are needed. Both favor the challenger and the
 seventh vote cannot change the outcome.
+
+Now swap votes three and five. The first batch splits 3–1, so the
+very next vote could decide the result. The fourth win still comes on
+vote six, this time in **three rounds instead of two**.
 
 ## Should we switch classifiers?
 
@@ -173,6 +177,17 @@ needed to decide. A [three-round guarantee](docs/theory.md#check-the-remaining-d
 requires $3(e+1)\ge38-10+1$, so $e\ge9$. Keep the original allowance
 fixed. If the deadline slips, continue until the verdict is forced.
 
+### What can past reviews tell us?
+
+The seven-vote example shows why a serial stopping point alone cannot
+predict the exact number of rounds. It does give [sharp bounds](docs/theory.md#what-if-we-already-have-a-log-of-serial-stops).
+For the 64-label test, if every serial review needed the last label,
+adaptive review could take as few as **7 rounds** or as many as **39**
+with no extra labels and unlimited capacity.
+
+If the logs also record the verdict, they give a [sharp upper bound
+on approvals by a deadline](docs/design.md#a-fixed-test).
+
 ### Getting an approval on time
 
 A timely verdict can still mean retention. In the 64-label example
@@ -187,6 +202,11 @@ threshold of 124 wins require **five** extra labels above serial review.
 A guarantee of either verdict on every order needs **twenty**. With
 230 slots and a threshold of 125 wins, the [timely approval allowance](docs/design.md#which-budget-buys-timely-approval)
 drops to **four**.
+
+What if each round has limited space? With six rounds and overall
+size control, [37 slots per round cannot meet this target](docs/design.md#can-a-larger-allowance-overcome-limited-capacity)
+at any allowance. **38 suffice** with enough allowance, even when
+ties are possible and the test is designed for them.
 
 ## Can choosing different IDs help?
 
@@ -211,6 +231,10 @@ Python evaluates the numerical certificates. [Lean](formal/README.md)
 proves the underlying guarantees, including the [budgets of six and nine](formal/SameVerdict/Example.lean).
 The [round analysis](docs/rounds.md) explains how the rate changes
 with the margin. See the [development guide](AGENTS.md) for focused checks.
+
+The [external study protocol](docs/study.md) describes how to compare
+fixed and adaptive schedules at equal label cost on OpenML classification
+tasks and WMT translation ratings.
 
 ## Earlier studies
 

@@ -109,12 +109,25 @@ noncomputable def of (f : Word α m → V)
     · exact fun le known y eq => known y (prefix_eq le eq)
     · exact fun _ eq => congrArg f (Word.eq_of_take eq)
 
+/-- The verdict determines its first decisive prefix uniquely. -/
+theorem ext {D E : Decision α V m} (same : ∀ x, D.verdict x = E.verdict x) : D = E := by
+  have stops : D.stop = E.stop := by
+    funext x
+    have eq (t : Nat) : D.stop x ≤ t ↔ E.stop x ≤ t := by
+      simp only [D.stop_le_iff, E.stop_le_iff, same]
+    exact Nat.le_antisymm ((eq _).mpr (Nat.le_refl _)) ((eq _).mp (Nat.le_refl _))
+  cases D
+  cases E
+  rw [Decision.mk.injEq]
+  exact ⟨funext same, stops⟩
+
 theorem stop_le (x : Word α m) : D.stop x ≤ m :=
   D.stop_le_iff.mpr fun _ eq => congrArg D.verdict (Word.eq_of_take eq)
 
 /-- A prefix is open exactly when a compatible completion changes the verdict. -/
 theorem lt_stop_iff :
-    t < D.stop x ↔ ∃ y : Word α m, x.val.take t = y.val.take t ∧ D.verdict x ≠ D.verdict y := by
+    t < D.stop x ↔
+      ∃ y : Word α m, x.val.take t = y.val.take t ∧ D.verdict x ≠ D.verdict y := by
   rw [← Nat.not_le, D.stop_le_iff, Classical.not_forall]
   simp only [Classical.not_imp, ne_eq]
 
@@ -201,6 +214,14 @@ theorem open_earliest (pending : t < D.stop x) : t < D.earliest x t := by
   exact Nat.lt_of_not_ge fun done =>
     Nat.not_le.mpr pending (D.stop_of_perm done (List.Perm.of_eq eq.symm))
 
+/-- Once the outcome is forced, every completion has the same serial stop. -/
+theorem earliest_of_done (done : D.stop x ≤ t) : D.earliest x t = D.stop x := by
+  obtain ⟨y, eq, hit⟩ := D.earliest_attained x t
+  have le : D.earliest x t ≤ D.stop x := D.earliest_le rfl
+  rw [← hit] at le ⊢
+  exact Nat.le_antisymm le (D.stop_of_perm (Nat.le_refl (D.stop y))
+    (List.Perm.of_eq (prefix_eq (Nat.le_trans le done) eq.symm)))
+
 /-- On open histories, adding observations cannot increase the number
 of additional answers needed for the earliest possible decision. -/
 theorem earliest_of_sublist (pending : t < D.stop x)
@@ -226,14 +247,10 @@ theorem staircase (x : Word α m) (le : t ≤ j) :
     D.earliest x t ≤ D.earliest x j ∧ D.earliest x j ≤ D.earliest x t + (j - t) := by
   obtain ⟨z, same, hit⟩ := D.earliest_attained x j
   refine ⟨hit ▸ D.earliest_le (prefix_eq le same), ?_⟩
-  by_cases past : D.earliest x t ≤ t
-  · obtain ⟨y, eq, attain⟩ := D.earliest_attained x t
-    have := D.stop_of_perm (Nat.le_refl (D.stop y))
-      (List.Perm.of_eq (prefix_eq (by omega : D.stop y ≤ t) eq.symm))
-    have actual : D.earliest x j ≤ D.stop x := D.earliest_le rfl
-    omega
-  · have actual : D.earliest x t ≤ D.stop x := D.earliest_le rfl
-    exact D.earliest_of_sublist (by omega) (List.take_sublist_take_left le)
+  by_cases past : D.stop x ≤ t
+  · rw [D.earliest_of_done past]
+    exact Nat.le_trans (D.earliest_le rfl) (Nat.le_add_right _ _)
+  · exact D.earliest_of_sublist (Nat.lt_of_not_ge past) (List.take_sublist_take_left le)
 
 /-- A word that stays open to the end while each proper prefix admits
 the earliest stop compatible with the global minimum `d`. -/

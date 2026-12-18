@@ -54,6 +54,50 @@ and round index, a common unread suffix produces identical future orders.
 Permuting answers within one committed block also preserves **all** order
 endpoints. See [`ByCounts.merge` and `Words.dispatch_sum`](../formal/SameVerdict/Counting/Blocks.lean).
 
+### A shortcut for serial and fixed schedules
+
+For a given population it takes just two [ordinary approval sums](design.md#one-sum-for-size-and-power)
+per prefix length to get the entire serial stopping law. At length $t$
+put $u=m-t$. On row $h$ use cutoffs $c_{h+u}$ and $c_{h+u}-u$.
+The first fills the unread slots with losses, the second with wins.
+Let $f_t$ and $g_t$ be their approval probabilities on the first $t$
+draws. Values above $h$ reject the row and nonpositive values approve it.
+
+The serial reviewer is still working exactly when these completions
+disagree. Thus by [`Cutoff.pending_iff`](../formal/SameVerdict/Sign/Capacity.lean),
+
+$$
+p_t=\Pr(T>t)=g_t-f_t,\qquad \mathbb E[T]=\sum_{t=0}^{m-1} p_t.
+$$
+
+For fixed checkpoints $0=s_0<s_1<\cdots<s_j=m$, order $i+1$
+is issued exactly when $T>s_i$. Consequently
+
+$$
+\mathbb E[R_{\rm fixed}]=\sum_{i<j}p_{s_i},\qquad
+\mathbb E[L_{\rm fixed}]=\sum_{i<j}(s_{i+1}-s_i)p_{s_i}.
+$$
+
+Here $L$ counts purchased units. For a constant test both costs are
+zero. At round $r$ the fixed late probability is $p_{s_r}$ and the
+timely approval probability is $f_{s_r}$, extending the checkpoints
+by $m$ after exhaustion. The [capacity ceiling](design.md#can-a-larger-allowance-overcome-limited-capacity)
+is $f_{\min(m,B_r)}$.
+
+The [external study](study.md) computes both baselines from these sums.
+For vote cutoffs let $u_i$ be the [fastest endpoints](theory.md#what-if-we-already-have-a-log-of-serial-stops).
+With both sequences held at $m$ after exhaustion, summing the sharp
+tail bounds gives
+
+$$
+\sum_{i\ge0}p_{u_i}\ \le\ \mathbb E[R_{\rm greedy}]
+\ \le\ \sum_{i\ge0}p_{s_i}.
+$$
+
+Both extremes are possible given **only** the serial stopping law.
+Uniform ordered sampling adds information. We count paths under that
+law to get the actual adaptive mean and round distribution.
+
 ### Reading the results
 
 For a 512–511 majority the exact mean number of votes purchased at zero
@@ -280,38 +324,8 @@ If a run misses its deadline, continue until the verdict is forced.
 Treating a timeout as retention defines a different decision with
 different power.
 
-## External study proposal
+## External replay
 
-The results above come entirely from counting. Two settings could test
-how the schedules perform on real predictions and paired scores.
-
-- [OpenML-CC18](https://docs.openml.org/benchmark/) gives a range of
-  classification tasks. Compare two frozen classifiers on a common
-  split using whole-batch 0–1 loss.
-- [WMT22 MQM](https://github.com/google-research/mt-metrics-eval/blob/main/mt_metrics_eval/meta_info.py)
-  supplies paired translation scores. Freeze system pairs, score direction
-  and joint availability before reveal. Buy both scores per segment.
-  Compare the numbers of segment wins and losses, allowing ties.
-  The verdict makes no claim about mean translation quality.
-
-**Before reveal.** Register the revision, data provenance and licenses,
-split, training recipe, predictions, eligibility, direction of improvement,
-sampling frame and order law, margin, target gain, power, calibration,
-cutoff table, prices and schedules. State the unit of
-purchase, repetitions, uncertainty summaries and how tasks will be
-weighted. Keep signed protocols and [archived studies](../README.md#earlier-studies)
-separate from exploratory analyses.
-
-**After reveal.** Replay each receipt against trusted inputs and source
-values. Compare schedules on identical draws. Any discrepancy with a
-known full-panel verdict invalidates the run. Report paired differences
-in rounds and cost, tail quantiles and cases with no savings. Separate
-the registered random order from any stress test using source order,
-blocks or a ranking computed before labeling. Where a census is
-available, report whole-batch outcomes and both directions of decision
-error. Disclose exclusions, unavailable labels, unaffordable
-censuses and any selection using paid labels. Treat repeated orders as
-replicates within a task. Historical replay measures hypothetical costs.
-
-This plan draws on [Registered Reports](https://www.cos.io/initiatives/registered-reports)
-and the [NeurIPS checklist](https://neurips.cc/public/guides/PaperChecklist).
+The [study protocol](study.md) covers the OpenML and WMT tracks,
+their shared design and independent review. The numerical examples
+on this page use no external outcomes.

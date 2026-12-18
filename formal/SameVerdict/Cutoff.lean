@@ -32,13 +32,22 @@ Only the adjacent comparisons on the given table have to be supplied. -/
     by_cases lt : h < m
     · simp only [Nat.min_eq_left (Nat.le_of_lt lt), Nat.min_eq_left (show h + 1 ≤ m from lt)]
       exact step ⟨h, lt⟩
-    · simp only [Nat.min_eq_right (show m ≤ h by omega), Nat.min_eq_right (by omega : m ≤ h + 1)]
+    · simp only [Nat.min_eq_right (show m ≤ h by omega),
+        Nat.min_eq_right (by omega : m ≤ h + 1)]
       omega
 
 /-- At least q wins, with all other responses counting as misses. -/
 @[expose] def threshold (q : Nat) : Cutoff where
   atCount h := min q (h + 1)
   slope _ := by omega
+
+/-- Fix `a` wins and `b` losses. A cutoff above the new row size rejects that row. -/
+@[expose] def given (a b : Nat) : Cutoff where
+  atCount h := c.atCount (h + (a + b)) - a
+  slope h := by
+    rw [Nat.add_right_comm h 1 (a + b)]
+    have := c.slope (h + (a + b))
+    omega
 
 theorem bounds (h : i ≤ j) :
     c.atCount i ≤ c.atCount j ∧ c.atCount j + i ≤ c.atCount i + j := by
@@ -107,7 +116,8 @@ theorem canForce_iff : c.CanForce a b n k ↔ c.distance a b n ≤ k := by
 requirement that replacing a loss by a tie or a tie by a win preserves approval. -/
 theorem slope_iff_order (q : Nat → Nat) (normalized : ∀ h, q h ≤ h + 1) :
     (∀ h, q h ≤ q (h + 1) ∧ q (h + 1) ≤ q h + 1) ↔
-      ∀ h w, w ≤ h → (q (h + 1) ≤ w → q h ≤ w) ∧ (q h ≤ w → q (h + 1) ≤ w + 1) := by
+      ∀ h w, w ≤ h →
+        (q (h + 1) ≤ w → q h ≤ w) ∧ (q h ≤ w → q (h + 1) ≤ w + 1) := by
   constructor
   · intro slope h w _
     have := slope h

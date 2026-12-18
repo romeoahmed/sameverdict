@@ -38,6 +38,20 @@ def approval(rule: Rule, population: Histogram) -> Fraction:
     return Fraction(_count(rule, population), comb(sum(population), rule.size))
 
 
+def prefix_bounds(
+    rule: Rule, population: Histogram, seen: int
+) -> tuple[Fraction, Fraction]:
+    """Probabilities of forced and still possible approval after a uniform prefix."""
+    if not 0 <= seen <= rule.size:
+        raise ValueError("Prefix length must fit the panel.")
+    unread = rule.size - seen
+    cutoffs = rule.cutoffs[unread:]
+    # Both completions have h + unread non-ties. A cutoff above h rejects the row.
+    losses = Rule(tuple(min(h + 1, q) for h, q in enumerate(cutoffs)))
+    wins = Rule(tuple(max(0, q - unread) for q in cutoffs))
+    return approval(losses, population), approval(wins, population)
+
+
 def boundary(n: int, gain: int) -> Iterator[Histogram]:
     """Every population with this net gain. Try fewest ties first."""
     for l in range((n - gain) // 2, -1, -1):
@@ -170,38 +184,48 @@ def timely_power(
 
 
 def _binary_deadline(
-    n: int, gain: int, target: Fraction, deadline: int, m: int, q: int
+    n: int,
+    gain: int,
+    target: Fraction,
+    deadline: int,
+    m: int,
+    q: int,
+    capacity: int | None,
 ) -> None:
     """Price timely approval when ordinary power forces the no-tie cutoff."""
     assert binary_ceiling(n, m, gain, q + 1) < target <= binary_ceiling(n, m, gain, q)
     rule = Rule.threshold(m, q)
     wins = (n + gain + 1) // 2
     population = (wins, 0, n - wins)
-    hard = Schedule((1,) * m).extra_for(rule.minimum, rounds=deadline)
+    hard = Schedule((1,) * m, capacity=capacity).extra_for(
+        rule.minimum, rounds=deadline
+    )
 
     @cache
     def power_at(extra: int) -> Fraction:
-        panels = profiles(rule, extra=extra, population=population)
+        panels = profiles(rule, extra=extra, capacity=capacity, population=population)
         return ordered_probability(m, population, timely_counts(rule, panels, deadline))
 
     # On every order, increasing the allowance can only advance the deadline.
     e = bisect_left(range(hard + 1), target, key=power_at)
     assert 0 < e <= hard and power_at(e - 1) < target <= power_at(e)
-    print(f"{m:4} {q:4} {e:6} {power_at(e - 1):15.6%} {power_at(e):15.6%} {hard:6}")
+    print(
+        f"{m:4} {q:4} {capacity or '-':>6} {e:6} {power_at(e - 1):15.6%} {power_at(e):15.6%} {hard:6}"
+    )
 
 
 def report() -> None:
     n, alpha = DISAGREEMENTS, ALPHA
     gain, target, deadline = 64, Fraction(4, 5), 6
     print(f"\nUniform panels · N = {n}, net gain >= {gain}, target power {target:.0%}")
-    binary_panels: list[tuple[int, list[tuple[int, int]]]] = []
+    binary_panels: dict[int, list[tuple[int, int]]] = {}
     for k in (0, 16):
         first = design(n, gain, target, margin=k, alpha=alpha)
         sizes = ((m, no_tie_cutoff(n, m, k, alpha)) for m in range(n + 1))
         feasible = ((m, q) for m, q in sizes if binary_ceiling(n, m, gain, q) >= target)
         choices = list(islice(feasible, 2))
         binary_first = choices[0][0]
-        binary_panels.append((k, choices))
+        binary_panels[k] = choices
         # A matching construction certifies the first attainable size.
         lower = next(
             m
@@ -249,17 +273,36 @@ def report() -> None:
                 assert size > alpha and cap == power_bound(n, m, gain, k, alpha)
                 print(f"{m:4} {q:4} {binary:12.4%} {size:19.4%} {cap:19.4%}")
 
+        minima = (binary_first, lower, first.size)
+        capacities = tuple((m + deadline - 1) // deadline for m in minima)
+        print(
+            f"Minimum capacity over {deadline} rounds with free allowance"
+            f" (binary, overall, conditional): {capacities}"
+        )
+
     print(f"The no-loss population has {gain} wins and {n - gain} ties.")
     print(f"Extra is the least allowance guaranteeing a verdict in {deadline} rounds.")
 
     print(
         f"\nNo-tie alternatives · first two feasible sizes · approve by round {deadline}"
     )
-    for k, choices in binary_panels:
+    for k, choices in binary_panels.items():
         print(f"Margin {k}")
-        print("   m    q      e      power(e-1)        power(e)   hard")
+        print("   m    q    cap      e      power(e-1)        power(e)   hard")
         for m, q in choices:
-            _binary_deadline(n, gain, target, deadline, m, q)
+            _binary_deadline(n, gain, target, deadline, m, q, None)
+            if k == 0:
+                _binary_deadline(n, gain, target, deadline, m, q, 64)
+
+    m, q = binary_panels[0][0]  # First feasible panel at zero margin.
+    cap = (m - 1) // deadline
+    wins = (n + gain + 1) // 2
+    ceiling, _ = prefix_bounds(
+        Rule.threshold(m, q), (wins, 0, n - wins), cap * deadline
+    )
+    print(
+        f"At m = {m}, q = {q} and capacity {cap}, even a free allowance gives {ceiling:.6%}."
+    )
 
     extra = 2
     rule = Rule.sign_test(n, PANEL_SIZE, alpha)

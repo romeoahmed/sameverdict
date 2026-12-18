@@ -288,6 +288,96 @@ A three-round guarantee costs 12 extra labels. At 11 the worst input
 reaches only 37, 49 and 61. At 12 it reaches 38, 51 and 64. A six-round
 guarantee costs six extra labels.
 
+### What if we already have a log of serial stops?
+
+In four-of-seven majority, both `++--++-` and `+++--+-` approve on
+vote six. With no extra labels and unlimited capacity the first split
+is 2–2 or 3–1. Greedy can buy two more votes together only after the
+2–2 split. The same tally, verdict and serial stop can take **two or
+three rounds**.
+
+Suppose the log gives $H(t)=\Pr(T\le t)$. For a nonconstant vote
+cutoff, we can give **sharp bounds at every deadline**. Keep the fixed
+checkpoints $t_i$ above. Define a second sequence starting at $u_0=0$,
+
+$$
+B(t)=\min\left(t+d,\left\lfloor\frac{m+1+t}{2}\right\rfloor\right),
+\qquad u_{i+1}=\min\{u_i+k_i,F_e(B(u_i))\}.
+$$
+
+Then
+
+$$
+\boxed{H(t_r)\ \le\ \Pr(R_{\rm greedy}\le r)\ \le\ H(u_r).}
+$$
+
+For example, suppose every logged run of the 64-label test needed the
+last answer. With unit prices, unlimited capacity and zero allowance,
+$u_i$ visits $26,45,55,60,62,63,64$. The same serial log is compatible
+with every run taking **seven rounds** or every run taking **39**.
+
+#### The slow end works for every symmetric decision
+
+Greedy covers all words with $T\le t_r$. For any $s\in[d,m]$, change
+answer $s$ of the [pivotal word](#one-word-makes-every-checkpoint-tight)
+to the restoring letter. Greedy still follows the fixed checkpoints
+through the request crossing $s$, which now settles the verdict.
+Thus one word with $T=s$ finishes by round $r$ exactly when $s\le t_r$,
+for **all** prices, capacities and allowances. See
+[`Decision.hard_at_stop` and `Decision.covers_iff`](../formal/SameVerdict/Frontier.lean).
+
+#### Which paths can a vote cutoff follow?
+
+Fix $T=s$ and write $b_t=b(x,t)$ through $s$. For a [vote cutoff](sign-test.md#how-two-gaps-determine-the-next-order)
+the following conditions characterize all possible integer paths for $d\le s\le m$.
+
+$$
+b_0=d,\quad b_s=s,\qquad
+t<b_t,\quad b_{t+1}-b_t\in\{0,1\},\quad 2b_t\le m+1+t
+\quad(0\le t<s).
+$$
+
+The endpoints and unit increments follow from symmetry and the
+definition of $T$. For the last inequality, the remaining quotas sum to
+$m+1-t$ while the prefix is open. Their minimum is $b_t-t$, at most
+half the sum.
+
+Conversely start with the two quotas $c_m$ and $m+1-c_m$. Each win
+reduces the first by one, each loss the second. If $b_{t+1}=b_t$,
+reduce a smaller quota. If $b_{t+1}=b_t+1$, reduce the larger quota.
+In the latter case equality of the quotas would violate the next
+ceiling. Thus their minimum always equals $b_t-t$, first reaching
+zero at $s$. Fill the remaining slots arbitrarily with wins or losses.
+**Every possible path has a tie-free realization.** The paths depend only
+on $m,d$, even though path probabilities depend on the population
+and the cutoff table. See [`path_of_panel` and `panel_of_path`](../formal/SameVerdict/Rounds/Paths.lean).
+
+#### The fast end preserves the verdict too
+
+The unit increments and the ceiling give $b_t\le\min(s,B(t))$. This
+upper path satisfies all the conditions. By monotonicity, greedy cannot
+reach beyond $u_r$. On the upper path it follows $u_i$ until the first
+request crossing $s$. Clipping $B(t)$ to $s$ cannot change that crossing.
+When $B(t)\ge s$ the price cap already covers $s$, so only capacity
+can prevent reaching it.
+
+We can even choose the original verdict. Let $q$ be its initial quota
+and $q'=m+1-q$ the other one. Each observation reduces exactly one quota
+by one, so $s\ge q$. If $q>q'$, first consume $q-q'$ units of $q$.
+During this stretch the smaller gap stays at $d=q'$ and $b_t=t+d$.
+Now the desired quota is a minimum. In the construction above, whenever
+the quotas tie and the minimum must drop, consume the desired quota.
+It stays a minimum and hits zero at $s$. See
+[`Cutoff.quota_le_stop` and `Cutoff.fast_at_stop`](../formal/SameVerdict/Rounds/Paths.lean).
+
+Place the mass of each stop on its slow witness or its fast witness.
+Each choice attains one bound for **all deadlines at once**. The fast
+construction also works separately within each verdict. Thus a log
+with verdicts gives a [sharp upper bound on timely approvals](design.md#a-fixed-test).
+These conclusions use only the stated log information and require
+policies to be legal on all words. The witness laws need not preserve
+a given tally or a uniform shuffle.
+
 ### Check the remaining deadline during a run
 
 Fix an open prefix of length $t$. The verdict on the unread suffix is
@@ -297,8 +387,23 @@ same sunk cost from both bills leaves the original allowance unchanged.
 [`Decision.minimum_after`](../formal/SameVerdict/Decision.lean) supplies
 the new minimum. Keep the original rule and use the remaining capacities.
 
+For a vote cutoff, a prefix with $a$ wins and $\ell$ losses leaves another
+cutoff on the suffix. If the suffix contains $h$ non-ties, it needs
+
+$$
+c^{a,\ell}_h=[c_{h+a+\ell}-a]_+
+$$
+
+wins. This follows by adding back the observed counts. Shifting the row,
+subtracting $a$ and clipping at zero preserve the unit slope. Thus the
+same path bounds apply from any open prefix, with the new minimum equal
+to the smaller current gap. See [`Cutoff.given_decision` and
+`Cutoff.given_minimum`](../formal/SameVerdict/Panel.lean).
+By symmetry we can also fix the **suffix** and test the prefix. Fixing
+only losses or only wins gives the [two sums for the serial law](protocol.md#a-shortcut-for-serial-and-fixed-schedules).
+
 For unit prices and unlimited capacity, substitute $m-t$ for the panel
-size and $b-t$ for the minimum. The two occurrences of $t$ cancel.
+size and $b(x,t)-t$ for the minimum. The two occurrences of $t$ cancel.
 [`Decision.remaining_iff`](../formal/SameVerdict/Frontier.lean) gives the
 exact test for $r$ more rounds.
 

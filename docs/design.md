@@ -250,6 +250,12 @@ With ties allowed on both sides, the second tail is still an upper
 bound on minimum power. This rules out every $m<228$ at $k=0$.
 The enlargement at 228 attains it.
 
+Why does conditional control cost four more labels? Below 232, only
+228 and 230 survive the no-tie check. On the same population
+$(287,2,223)$ the default conditional tests have power **79.0430%**
+and **79.6606%** respectively. Every other conditionally valid table
+has weakly larger cutoffs on every row. Neither size can reach 80%.
+
 At $k=16$, the no-tie check rules out every $m<303$ except 299 and 301.
 Test the cell $(q-1,m-q)$ with a single tie using the null $(263,2,247)$
 and alternative $(287,2,223)$.
@@ -350,6 +356,126 @@ below 80%. For example, raising 124 to 125 at $m=228$ leaves only
 For a fixed rule, each order has a [minimum allowance](theory.md#the-price-of-a-deadline)
 to finish by $r$, so checking adjacent allowances proves minimality.
 We do not assume that changing the cutoff preserves this ordering.
+
+## Can a larger allowance overcome limited capacity?
+
+**Six rounds at 37 units each cannot reach the 80% target. At 38 they
+can.** This threshold holds at zero margin with overall size control,
+even if the designer can change the panel size and the test. It also
+allows ties. The spending allowance must be free to increase.
+
+### A fixed test
+
+Couple all panel sizes by taking prefixes of the same shuffled population.
+Let $B_r$ be the sum of the first $r$ capacities, $t=\min(m,B_r)$ and
+$u=m-t$. After seeing $a$ wins and $b$ losses in $t$ observations, the
+test must approve under **every** completion exactly when
+
+$$
+a\ge c_{a+b+u}.
+$$
+
+Filling the $u$ unread slots with losses is the least favorable
+completion. Thus the event $F_t$ of forced approval is itself an
+ordinary test on $t$ observations, with [shifted cutoff](theory.md#check-the-remaining-deadline-during-a-run)
+$c^{0,u}_{h}=c_{h+u}$.
+A cutoff above $h$ rejects that row. This test inherits the slope
+condition. It is a way to count the event, never a change to the
+verdict of an unfinished run.
+
+Write $A$ for terminal approval. Let $s_r$ and $u_r$ be the
+[fixed and fastest endpoints](theory.md#what-if-we-already-have-a-log-of-serial-stops)
+at round $r$. For any allowance, on the same order,
+
+$$
+\underbrace{F_{s_r}}_{\text{fixed on time}}
+\subseteq \underbrace{A\cap\{R_{\rm greedy}\le r\}}_{\text{adaptive on time}}
+\subseteq F_{u_r}\subseteq F_t\subseteq A.
+$$
+
+Greedy meets every deadline the fixed schedule meets. Conversely,
+finishing by round $r$ requires $T\le u_r\le t$. Thus a log of serial
+stops **with verdicts** can bound timely approval before we replay
+any adaptive batches. The [fast witness](theory.md#the-fast-end-preserves-the-verdict-too)
+preserves both fields for every entry, so $\Pr(F_{u_r})$ is the exact
+upper bound given only that joint log. A uniform ordering imposes
+additional constraints.
+
+If $s_r=t$, both schedules attain $F_t$. An allowance covering the
+difference between the full panel and the minimum serial bill suffices.
+See [`Cutoff.byRound_bounds` and `Cutoff.byRound_eq`](../formal/SameVerdict/Sign/Capacity.lean).
+
+Write $J$ for the probability of adaptive approval by round $r$.
+Feedback rescues exactly $J-\Pr(F_{s_r})$ of all draws. The remaining
+gap to ordinary approval splits into two nonnegative parts.
+
+$$
+\Pr(A)-J =
+\underbrace{\Pr(A)-\Pr(F_t)}_{\text{lost to capacity}}
++\underbrace{\Pr(F_t)-J}_{\text{recoverable with more allowance}}.
+$$
+
+For the 228-slot binary threshold of 124, capacity 37 leaves 222 slots.
+At the boundary of 288 wins and 224 losses, even unlimited spending
+can approve by round six with probability at most **59.7780%**.
+This number applies to that fixed test.
+
+### Choosing the test as well
+
+Let $m_*$ be the smallest ordinary panel meeting both the false
+approval and power requirements in the chosen family. Then
+
+$$
+\boxed{\text{Some design attains the timely power target}
+\quad\Longleftrightarrow\quad B_r\ge m_* .}
+$$
+
+**Necessity.** Shorten any proposed test to $t$ as above. Its ordinary
+approval event $F_t$ contains every timely approval and is contained
+in $A$. Hence it has at least the required power and at most the
+allowed overall size. This gives an ordinary feasible panel of size
+$t\le B_r$. The argument never assumes that power increases with panel
+size.
+
+**Sufficiency.** Use the first feasible panel. At allowance
+$P(m_*)-P(d)$ above the serial bill, take every available slot until
+the decision is forced. All verdicts arrive on time. This allowance
+is sufficient and can often be reduced.
+
+The proof works for any test family closed under shortening and any
+common law on ordered populations under each hypothesis.
+[`Cutoff.capacity_iff`](../formal/SameVerdict/Sign/Capacity.lean)
+allows separate monotone constraints on approval events. For **conditional
+size**, the conditioning row changes, so we need a second argument.
+On row $h$ of the shorter panel compare $h$ draws with $h+u$ draws
+in the same effective population of size $h+N-t$.
+[Critical-count monotonicity](#choosing-a-panel-also-prices-its-deadlines)
+makes the shorter critical count at most $c_{h+u}$. See
+[`Level.shorten_valid`](../formal/SameVerdict/Sign/Capacity.lean).
+The shortened table remains conditionally valid. It can be stricter
+than the default table. Choosing the smallest valid cutoffs on the
+shorter panel can only increase power.
+
+For $r>0$ rounds of equal capacity the minimum per round is $\lceil m_*/r\rceil$.
+For the opening example the corresponding six-round requirements are
+
+| Margin | Overall, binary alternatives | Overall, ties allowed | Conditional, ties allowed |
+| -----: | ---------------------------: | --------------------: | ------------------------: |
+|      0 |                  38 from 228 |           38 from 228 |               39 from 232 |
+|     16 |                  50 from 299 |           51 from 303 |               51 from 303 |
+
+When the allowance is fixed, the timing of capacity can matter. For
+binary alternatives, zero margin and capacity 64, the [same exact
+calculation](../benchmarks/power.py) as above gives
+
+| Panel | Least extra for 80% by round six | Timely power with one less | Timely power at that allowance | Extra to guarantee a verdict |
+| ----: | -------------------------------: | -------------------------: | -----------------------------: | ---------------------------: |
+|   228 |                                7 |                   79.9360% |                       80.1945% |                           24 |
+|   230 |                                6 |                   79.4306% |                       80.4899% |                           25 |
+
+The larger panel reduces the allowance for timely approval while
+**increasing** the allowance for a guaranteed verdict. These comparisons
+use each test's own serial bill.
 
 ## Scope
 
