@@ -11,6 +11,7 @@ requires = ["uv_build>=0.14.0,<0.15"]
 build-backend = "uv_build"
 
 [dependency-groups]
+cc18 = ["numpy", "scikit-learn", "scipy"]
 dev = ["pytest>=9", "ruff", "ty"]
 
 [tool.pytest]

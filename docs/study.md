@@ -20,15 +20,15 @@ Use [uv](https://docs.astral.sh/uv/) and a clean Git checkout. Check
 that `git rev-parse HEAD` matches the shared revision and `git status --short`
 is empty. Review source terms before downloading. From the repository
 root, run **only your row**. No Lean setup or other track is required.
-[uv adds the training dependencies](https://docs.astral.sh/uv/concepts/projects/run/)
-only to the two OpenML commands.
+Only the OpenML tracks need the [`cc18` dependency group](../pyproject.toml).
+[`uv.lock`](../uv.lock) pins the training libraries and their dependencies.
 
-| Track                     | Command                                                                                                        |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Binary classification     | `uv run --locked --with-requirements benchmarks/study/cc18.txt python -W error -m benchmarks.study binary`     |
-| Multiclass classification | `uv run --locked --with-requirements benchmarks/study/cc18.txt python -W error -m benchmarks.study multiclass` |
-| Translation in 2022       | `uv run --locked python -W error -m benchmarks.study wmt22`                                                    |
-| Translation in 2023       | `uv run --locked python -W error -m benchmarks.study wmt23`                                                    |
+| Track                     | Command                                                                       |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| Binary classification     | `uv run --locked --group cc18 python -W error -m benchmarks.study binary`     |
+| Multiclass classification | `uv run --locked --group cc18 python -W error -m benchmarks.study multiclass` |
+| Translation in 2022       | `uv run --locked python -W error -m benchmarks.study wmt22`                   |
+| Translation in 2023       | `uv run --locked python -W error -m benchmarks.study wmt23`                   |
 
 - Downloads are cached under `data/`. Each WMT run reads the same
   [MTME archive](https://data.statmt.org/wmt26/mt-metrics-eval-v2.tgz)

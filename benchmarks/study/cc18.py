@@ -10,9 +10,9 @@ from sameverdict import Disagreement
 
 
 def classification(folder: Path, task: int, dataset: int) -> tuple[dict, list[Case]]:
-    import numpy as np  # ty: ignore[import-not-found]
-    from scipy.io.arff import loadarff  # ty: ignore[import-not-found]
-    from sklearn import ensemble, linear_model, pipeline, preprocessing  # ty: ignore[import-not-found]
+    import numpy as np
+    from scipy.io.arff import loadarff
+    from sklearn import ensemble, linear_model, pipeline, preprocessing
 
     api = "https://www.openml.org/api/v1/json"
     spec = json.loads(download(folder / "task.json", f"{api}/task/{task}").read_bytes())

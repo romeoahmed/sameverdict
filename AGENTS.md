@@ -30,8 +30,8 @@ independent count or an exhaustive example at a boundary.
 ```sh
 uv run --locked ruff check .
 uv run --locked ruff format --check .
-uv run --locked ty check
 uv run --locked pytest
+uv run --locked --group cc18 ty check
 ```
 
 Use the [focused benchmark commands](docs/protocol.md#reproduce-the-mathematical-benchmark)
