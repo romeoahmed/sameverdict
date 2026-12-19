@@ -1,0 +1,21 @@
+\begin{tikzpicture}[chart,x=6.75mm,y=7.7mm]
+  \node at (4,1.92) {First request};
+  \node at (11.5,1.92) {Later requests};
+  \foreach \y/\score/\rounds/\batches in {
+    1/4--4/4/{8/12,12/14,14/15},
+  0/7--1/8/{8/9,9/10,10/11,11/12,12/13,13/14,14/15}}{
+    \node[left] at (-.1,\y) {\score};
+    \node[right,heading] at (15.15,\y) {\rounds\ rounds};
+    \draw[slate!70,fill=slate!10,rounded corners=2pt]
+    (.07,\y-.38) rectangle (7.93,\y+.38);
+    \foreach \a/\b in \batches
+    \draw[slate!70,rounded corners=2pt] (\a+.07,\y-.38) rectangle (\b-.07,\y+.38);
+  }
+  \foreach \i in {1,...,15}{
+    \ifodd\i \fill[ink] (\i-.5,1) circle[radius=3.55pt];
+    \else \draw[copper,line width=1pt] (\i-.5,1) circle[radius=3.05pt];\fi
+    \ifnum\i<8 \fill[ink] (\i-.5,0) circle[radius=3.55pt];
+    \else\ifnum\i=15 \fill[ink] (\i-.5,0) circle[radius=3.55pt];
+    \else \draw[copper,line width=1pt] (\i-.5,0) circle[radius=3.05pt];\fi\fi
+  }
+\end{tikzpicture}

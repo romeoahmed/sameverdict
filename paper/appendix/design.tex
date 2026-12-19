@@ -1,0 +1,136 @@
+\section{Certificates for the panel sizes}
+\label{app:design}
+
+We verify \zcref{tab:design} and compute timely power by comparing
+integer counts. Only the displayed percentages are rounded.
+
+\subsection{A no-tie limit and a single decisive cell}
+
+Let $u=\lfloor(N+k)/2\rfloor$ and $v=\lceil(N+g)/2\rceil$. At
+$(u,0,N-u)$, overall size control requires a no-tie cutoff of at least
+\[
+  q=\min\{a:T_{u,N-u}(m,a)\le\alpha\binom Nm\}.
+\]
+At $(v,0,N-v)$ power is therefore at most $T_{v,N-v}(m,q)/\binom Nm$.
+Requiring $q$ wins attains this ceiling on minimum power for binary
+alternatives. Each has at least $v$ wins, while every null population,
+even with ties, has at most $u$.
+
+With ties, consider a sample with $a$ wins and $b$ losses. Monotonicity
+extends approval to all samples with at least $a$ wins and at most $b$
+losses, and retention in the opposite direction. The smallest approval
+region if we approve here and the largest if we retain have cutoffs
+\[
+  C_h^+=\min(h+1,\max(a,h-b)),\qquad
+  C_h^-=\min(a+1,\max(0,h+1-b)).
+\]
+If $C^+$ violates the size requirement, $C^-$ bounds the power of
+every valid rule from above at each alternative. A feasible rule
+attaining that bound at its worst alternative maximizes minimum power.
+
+Take $(a,b)=(q-1,m-q)$, a sample with one tie. With two population
+ties, only rows $m,m-1,m-2$ occur. On these rows $C^+$ and $C^-$
+require leads of $2q-m-1$ and $2q-m$, respectively (\zcref{tab:cells}).
+
+\begin{table}[!htb]
+  \centering
+  \caption{Candidate sizes with a binary power ceiling of at least
+    80\%, up to the first feasible conditional design for each margin.
+    The null is $(255,2,255)$ at $k=0$ and $(263,2,247)$ at $k=16$.
+  The two-tie alternative is $(287,2,223)$.}
+  \label{tab:cells}
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrrr@{}}
+    \toprule
+    $k$ & $m$ & $q$ & Binary ceiling & Null approval under $C^+$ & Power under $C^-$\\
+    \midrule
+    0 & 228 & 124 & 80.2755\% & 4.971962\% & 79.0430\%\\
+    0 & 230 & 125 & 80.8714\% & 4.986846\% & 79.6606\%\\
+    0 & 232 & 126 & 81.4566\% & \textcolor{copper}{5.000626\%} & 80.2680\%\\
+    \addlinespace
+    16 & 299 & 164 & 80.1502\% & 5.137489\% & 78.9242\%\\
+    16 & 301 & 165 & 80.8074\% & 5.171883\% & 79.6079\%\\
+    16 & 303 & 166 & 81.4545\% & 5.205368\% & 80.2818\%\\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+At zero margin a lead of 19 at $m=228$ controls overall size and
+attains the binary ceiling. Now condition on one sampled tie.
+Approving at the decisive cell would give false approval probabilities
+of at least 5.4331\% at 228 and 5.4480\% at 230. Retaining there leaves
+both panels below the power target. At 232 even overall control
+forces retention at that cell. A lead of 20 attains the resulting
+power ceiling.
+
+At margin 16, the two-tie populations rule out both 299 and 301
+under overall control. A lead of 29 at 303 attains the ceiling.
+We verify each proposed lead on both gain boundaries using
+\zcref{eq:power} and check conditional validity row by row
+using \zcref{eq:sign}.
+
+\paragraph{Pricing the first feasible panel.}
+Suppose a feasible test of minimum size $m$ attains the lowest valid
+no-tie cutoff $c_m>m/2$. Any feasible test on $m'\ge m$ units has
+$c'_{m'}\ge c_m$. Under conditional control this follows by shortening
+as in \zcref{thm:timely}. Under overall control the minimum $q$ is
+nondecreasing by nested draws from the same binary null population.
+
+Under conditional control, a null census with $\lfloor m/2\rfloor$
+wins forces $c_m>m/2$. Under overall control, $\alpha<1/2$ suffices.
+Pair each win with a loss in a binary null population
+with $\lfloor N/2\rfloor$ wins. Swapping every pair preserves uniform
+sampling. A sample and its image contain at least $m-1$ wins between
+them, so at least half the samples have $\lfloor m/2\rfloor$ or more wins.
+
+Hence $d'\le m'+1-c'_{m'}\le d+m'-m$. With a common calendar and
+nondecreasing prices, the larger panel leads by at most $m'-m$ positions
+in \zcref{eq:fixed}. Induct from zero, shifting each affordable block
+back by $m'-m$ positions without increasing its cost. Thus the smaller
+panel minimizes the allowance for every hard deadline.
+
+\subsection{Approving by a deadline}
+
+For a threshold of $a$ wins on binary alternatives, let $f_a(i)$ be
+the fraction of orders with $i$ wins that approve by the deadline.
+It is zero for $i<a$, then nondecreasing by the tally comparison
+in \zcref{app:majority}. For nondecreasing prices and fixed capacities,
+the smallest timely power among binary alternatives is therefore
+\[
+  \frac{1}{\binom Nm}\sum_{i=0}^m
+  \binom vi\binom{N-v}{m-i} f_a(i).
+\]
+Couple samples on the same IDs as the number of population wins
+increases. The sampled win count can only increase. On binary paths
+only the no-tie cutoff is used, so one threshold satisfying the size
+floor and all the desired timely-power inequalities is necessary
+and sufficient under overall control. At $k=0$, $N=512$, $g=64$
+and $m=228$, raising the cutoff from 124 to 125 drops eventual power
+below 75\%. At 124 and unlimited capacity the six-round timely
+powers are 79.9240\% and 80.2150\% at allowances four and five.
+Thus five extra labels suffice for this target, compared with 20
+for a hard guarantee on both verdicts.
+
+With ties, an improvement can delay approval. Take unit prices,
+unlimited capacity and zero allowance. Use the monotone cutoffs
+$(c_0,\ldots,c_7)=(0,0,1,2,2,2,2,2)$. Shuffle six ties and one loss. The rule
+approves in at most four rounds in every order. Change the loss to a
+win. All orders still approve, but a win in either of the first two
+positions leaves an approval gap of one, forcing singletons. The
+round counts by win position are $5,5,4,4,3,3,3$. The probability
+of approval by round four falls to $5/7$.
+
+Let $D_r(a,z,b)$ count the words with $a$ wins, $z$ ties and $b$
+losses that approve by round $r$. The exact probability is
+\begin{equation}
+  \Pr(A,R\le r)=
+  \frac{\sum_{a+z+b=m}D_r(a,z,b)(W)_a(Z)_z(L)_b}{(N)_m}.
+  \label{eq:joint}
+\end{equation}
+Assign distinct IDs within each sign. Let $\gamma$ be the smallest
+on-time fraction over approving panel histograms. Grouping by
+histogram gives $\Pr(A,R\le r)\ge\gamma\Pr(A)$.
+For the conditional 64-label example with $e=2$ and $r=6$,
+$\gamma\approx96.0656\%$. At gains 66 and above, ordinary power is
+at least 23.9645\%, so timely power exceeds 23\%. Counting gains
+64 and 65 directly gives the minimum 22.7235\% at $(281,14,217)$.
+The ordinary minimum occurs at $(282,12,218)$.

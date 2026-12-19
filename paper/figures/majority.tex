@@ -1,0 +1,21 @@
+\begin{tikzpicture}[chart]
+  \pgfplotsset{majority/.style={
+      paper,width=49mm,height=41mm,log basis x=2,log basis y=2,
+      xmin=13,xmax=1023,ymin=3,ymax=800,
+      xtick={15,63,255,1023},xticklabels={15,63,255,{1,023}},
+      ytick={4,16,64,256,512},yticklabels={4,16,64,256,512},
+  xlabel={Votes}}}
+  \begin{loglogaxis}[majority,title={Worst order},ylabel={Rounds}]
+    \addplot[slate,mark=*,line width=1pt,mark size=1.8pt]
+    table[x=votes,y=worst]{figures/majority.csv} node[right=1pt,value] {512};
+    \node[slate] at (axis cs:51,138) {Both schedules};
+  \end{loglogaxis}
+  \begin{loglogaxis}[majority,xshift=70mm,title={Mean under a uniform shuffle}]
+    \addplot[fixed,mark=square*,mark size=1.65pt]
+    table[x=votes,y=fixed]{figures/majority.csv} node[right=1pt,value] {511.00};
+    \addplot[adaptive,mark=*,mark size=1.85pt]
+    table[x=votes,y=adaptive]{figures/majority.csv} node[right=1pt,value] {11.60};
+    \node[copper] at (axis cs:58,130) {Fixed};
+    \node[ink] at (axis cs:150,5.6) {Adaptive};
+  \end{loglogaxis}
+\end{tikzpicture}

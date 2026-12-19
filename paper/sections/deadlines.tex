@@ -1,0 +1,103 @@
+\section{Planning for a deadline}
+\label{sec:deadline}
+
+A team can relax the spending cap or reserve more capacity. The two
+choices have different effects. Capacity cannot make an unsafe request
+safe. A generous allowance cannot produce slots that the calendar
+does not have.
+
+\subsection{How much extra spending is necessary?}
+
+For any rule from \zcref{sec:batching}, let $e_r(x)$ be the least
+allowance under which a legal prefix policy can finish on $x$ by
+round $r$ while respecting its cap on every input. Set $e_r(x)=\infty$
+if the available slots cannot cover $T(x)$.
+To cross a position $u$ from an open prefix of length $t<u<T(x)$,
+the request must reach at least $u+1$. The least allowance for
+this crossing in round $i$ is
+\[
+  c_i(x,t,u)=
+  \begin{cases}
+    \infty & t+k_i\le u,\\
+    \pos{P(u+1)-P(b_x(t))} & t+k_i>u.
+  \end{cases}
+\]
+A sequence of positions can certify that no policy meets the deadline.
+
+\begin{proposition}[note=Price of a deadline,label=prop:price]
+  For $r\ge1$, with an empty maximum equal to zero,
+  \begin{equation}
+    e_r(x)=\max_{0=s_0<s_1<\cdots<s_r<T(x)}
+    \ \min_{1\le i\le r} c_i(x,s_{i-1},s_i).
+    \label{eq:chain}
+  \end{equation}
+\end{proposition}
+\begin{proof}
+  If every crossing in one chain costs more than $e$, a reviewer at
+  or before $s_{i-1}$ can reach at most $s_i$ in round $i$ by
+  monotonicity. It misses the deadline. Conversely, if greedy misses,
+  its own endpoints form such a chain. This characterizes failure
+  for every $e$, proving the formula.
+\end{proof}
+
+The same greedy policy succeeds on all $x$ with $e_r(x)\le e$.
+Thus the price for a specified success probability is the corresponding
+quantile of $e_r(X)$. For several populations, take the largest of
+their quantiles. A hard deadline takes the maximum over all inputs.
+
+\subsection{Which slots matter?}
+
+Return to a nonconstant symmetric rule and unit prices.
+Cross out the first $d-1$ slots in calendar order. Let $L_i$ count
+the surviving slots in round $i$. Then
+\begin{equation}
+  \text{every input finishes by }r
+  \quad\Longleftrightarrow\quad
+  \sum_{i=1}^r\min(E,L_i)\ge M,\qquad M=m+1-d.
+  \label{eq:slots}
+\end{equation}
+Indeed \zcref{eq:fixed} uses all available slots until $d-1$ and
+advances by at most $E$ per round thereafter, including the remainder
+of the crossing round. Induction gives exactly the sum on the left
+of the inequality, clipped at $M$, as progress beyond $d-1$.
+With $m=6$ and $d=3$, capacities $(4,2)$ leave $(2,2)$, so $e=1$
+works. Reversing them leaves $(0,4)$ and requires $e=3$.
+\zcref{app:paths} gives the general price and the effect of
+reordering a calendar.
+
+\paragraph{Preserving just one deadline.}
+Suppose a service promises to finish by $H$ whenever its unlimited
+version would. Early finishes may slip within that window.
+For the two-quota rules of \zcref{eq:gaps}, with zero allowance,
+the componentwise minimum capacities for $1\le H\le M$ are
+\begin{align}
+  K_1(H)&=d,\nonumber\\
+  K_i(H)&=\min\left\{d,\left\lfloor\frac Mi\right\rfloor,
+  1+\left\lfloor\frac{M-H}{i-1}\right\rfloor\right\}
+  \quad(2\le i\le H).
+  \label{eq:reserve}
+\end{align}
+For several deadlines use the next protected deadline at or after
+each round. To preserve every finish through $H$, use $K_i(i)$.
+For each round $i\le H$, \zcref{app:paths} constructs an order that
+requires all $K_i(H)$ slots in that round, even with unlimited
+capacity in every other round. The same paths let us bound the cost
+of a review from its log.
+
+\begin{figure}[tb]
+  \centering
+  \input{figures/capacity}
+  \caption{Protecting fewer deadlines frees capacity. With $m=64$,
+    $d=26$ and zero allowance, preserving every deadline through
+    round 30 requires 128 slots. Preserving only the deadline at round
+    30 requires 78. Different orders need the slots in different rounds.
+  No review buys more than 64 votes.}
+  \label{fig:capacity}
+\end{figure}
+
+For example, the sign test studied below needs 39 wins for approval
+or 26 losses for retention in a panel of 64 without ties.
+\zcref{fig:capacity} shows the difference between reserving enough
+slots for a service promise and reserving the peak request in every
+round. Since $M=39$, no amount of capacity guarantees 30 rounds
+on \emph{all} inputs at zero allowance.

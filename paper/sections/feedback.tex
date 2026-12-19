@@ -1,0 +1,131 @@
+\section{Why feedback cannot improve the worst case}
+\label{sec:feedback}
+
+In a fixed schedule, the only reply that triggers a new request is
+“continue.” When the first eight votes leave the decision open,
+the reviewer has to allow for a seven-to-one split even if the vote
+is actually tied. Can this pessimism be justified at \emph{every}
+checkpoint of a single election?
+
+\subsection{One order that forces the slowest schedule}
+
+Consider a nonconstant symmetric rule. All words of length $m$ over
+the answer alphabet are feasible, and the verdict depends only on
+the multiset of answers. A \emph{certificate} is a multiset of at
+most $m$ answers that forces a verdict whenever it occurs. Let $d$
+be the size of a smallest certificate. For an open prefix with
+multiset $H$,
+\begin{equation}
+  b_x(t)=\min_{C\text{ a certificate}} |H\vee C|,
+  \qquad (H\vee C)(a)=\max\{H(a),C(a)\}.
+  \label{eq:union}
+\end{equation}
+A deciding extension must contain $H$ and a certificate. Conversely,
+we can append just the missing copies of a minimizing certificate.
+They fit because a full completion is itself a candidate. In particular
+$b_x(0)=d$. One more answer changes each union size by zero or one.
+Thus $b_x$ is a staircase with steps of height at most one, and
+$b_x(t)-t$ never increases before the decision.
+
+\begin{lemma}[note=One completion for all checkpoints,label=lem:pivot]
+  From any open prefix of length $t$ with $b=b_x(t)$, there is a
+  completion $z$ such that
+  \[
+    T(z)=m,\qquad b_z(j)=\max\{b,j+1\}\quad(t\le j<m).
+  \]
+  For one fixed answer $a$ and verdict $v\ne D(z)$, replacing position
+  $s$ of $z$ by $a$ gives verdict $v$ and stop $s$ for every $b\le s\le m$.
+\end{lemma}
+\begin{proof}
+  Choose a continuation deciding at $b$ with verdict $v$. Retain its
+  first $b-1$ answers and call the next one $a$. The retained prefix
+  is open, so complete it to a word $z$ with a different verdict.
+  Writing $a$ at any position $s\ge b$ restores the deciding
+  multiset by position $s$. Every shorter prefix still agrees with $z$,
+  so the decision first becomes final at $s$.
+
+  Taking $s=m$ shows that $z$ itself needs all $m$ answers. At $j<m$
+  the original prefix and the fact that the decision is still open give
+  the two lower bounds on $b_z(j)$. Editing position $\max\{b,j+1\}$
+  attains their maximum.
+\end{proof}
+
+For instance, in a three-of-five vote start with $(+,+,-,-,-)$. Replacing
+any of the three minus signs by a plus makes the replacement itself
+the winning vote. Without the replacement, the reviewer stays one
+plus short until the last answer.
+
+\begin{theorem}[note=Fixed checkpoints,label=thm:fixed]
+  For every price list, capacity calendar and allowance, the best fixed
+  checkpoints start at $f_0=0$ and advance by
+  \begin{equation}
+    f_i=\min\{f_{i-1}+k_i,F_e(\max\{d,f_{i-1}+1\})\}
+    \quad(f_{i-1}<m).
+    \label{eq:fixed}
+  \end{equation}
+  Hold $f_i$ at $m$ once reached. These checkpoints finish as early as
+  any legal fixed schedule on each input and minimize worst-case rounds
+  even among adaptive prefix policies. One input attains this worst
+  case for all prices, capacities and allowances.
+\end{theorem}
+\begin{proof}
+  A continuation signal at $t$ implies $T\ge\max\{d,t+1\}$.
+  The word $z$ of \zcref{lem:pivot} from the empty prefix realizes the
+  smallest possible $b$ at every such $t$. Every fixed schedule must
+  obey \zcref{eq:jump} on $z$ until $m$, so the induction in
+  \zcref{thm:greedy} bounds all its checkpoints by \zcref{eq:fixed}.
+  These checkpoints are safe everywhere. Even with full feedback,
+  greedy follows this very sequence on $z$ and needs the last answer.
+\end{proof}
+
+For unit prices and unlimited capacity write $E=e+1$ and $M=m+1-d$.
+The first request reaches $d+e$ and subsequent requests advance by
+$E$, clipped at $m$. Writing $R$ for the greedy round count gives
+\begin{equation}
+  R_{\fixed}(x)=\left\lceil\frac{T(x)-d+1}{E}\right\rceil,
+  \qquad \max_x R(x)=\max_x R_{\fixed}(x)=\left\lceil\frac{M}{E}\right\rceil.
+  \label{eq:worst}
+\end{equation}
+At an open prefix, apply the same theorem to the unread suffix.
+Its length is $m-t$ and its smallest certificate has size $b_x(t)-t$.
+Hence $r$ further rounds suffice on every continuation exactly when
+$m+1-b_x(t)\le rE$. An evaluator can check this during a run.
+
+\subsection{Would choosing the voters help?}
+\label{sec:ids}
+
+Give each unit a distinct identifier (ID), its position in the public
+order. Now let the reviewer choose any previously unqueried IDs in
+each round. Keep the cap
+$P(T(x))+e$ in the original public order and charge the actual IDs
+purchased. Could a reviewer use this freedom to save money on some
+inputs while respecting the cap on all of them?
+
+\begin{theorem}[note=Freedom to choose IDs,label=thm:ids]
+  For a nonconstant symmetric rule with positive prices, the minimum
+  allowance for a first batch $B$ within capacity is
+  \[
+    \sum_{j\in B\setminus[d]}p_j,\qquad [s]=\{1,\ldots,s\}.
+  \]
+  At zero allowance every exact policy respecting the cap buys
+  precisely $[T(x)]$ on every input. With zero allowance and unlimited
+  capacity, prefix greedy also finishes no later on each input.
+
+  For nondecreasing prices, any allowance and any capacities, suppose
+  answers are placed uniformly given their counts. Prefix greedy
+  maximizes the probability of finishing by every deadline among all
+  reviewers who can choose IDs. This holds separately for each
+  multiset of answers.
+\end{theorem}
+
+The proof in \zcref{app:order} uses the single replacement in
+\zcref{lem:pivot} to force purchases, then pairs each public order
+with the stream in which a reviewer sees its replies. The distinction
+between individual inputs and distributions is necessary. On the five votes
+$(+,+,-,+,-)$ with capacity two, public greedy buys $(1,2)$, then $(3)$,
+then $(4)$. Interchanging IDs 2 and 3 within the first three positions
+makes the opening split. The reviewer can buy $(1,3)$ and $(2,4)$
+in two rounds. The serial set is the same either way.
+
+One order can defeat feedback at every step. How likely is such a
+slow review when the order is random?

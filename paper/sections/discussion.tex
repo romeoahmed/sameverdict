@@ -1,0 +1,94 @@
+\section{Related work}
+
+\paragraph{Stopping a fixed review.}
+Curtailed sampling plans stop once the remaining observations cannot
+affect the decision~\cite{shah1972}. Corlay and Enttsel give this
+principle for arbitrary fixed-budget decisions in adaptive
+sensing~\cite[Proposition 2]{corlay2026}. In multi-agent voting,
+Liu et al.\ order agents by estimated reliability and query an initial
+quorum in parallel, then one agent at a time~\cite[Section 3.3]{liu2026}.
+For an odd binary majority in that order, these are the optimal fixed
+checkpoints at zero allowance. We also use the vote split at each
+checkpoint to choose how many votes to request next.
+
+\paragraph{Buying information.}
+Stochastic Boolean function evaluation minimizes expected inspection
+cost for functions such as voting rules~\cite{hellerstein2024,nielsen2025}.
+Sequential batch testing can charge for groups of tests
+jointly~\cite{tan2025}. Parallel query models can compare rounds
+with the best verification strategy for a realization~\cite{erlebach2021}.
+Our cap uses the serial bill on each input. This constrains even
+a reviewer free to choose IDs (\zcref{thm:ids}).
+
+\paragraph{Evaluation under uncertainty.}
+In sequential model evaluation~\cite{arviv2026} and risk-limiting
+audits~\cite{broadrick2023}, an error guarantee can guide the design
+of the stopping rule. We fix the full-panel rule and preserve all
+its decisions, including its errors. Berger and Sidik
+compare conditional and unconditional procedures for matched
+pairs~\cite{berger2003}. Here the target is a fixed finite batch,
+and the randomness for size control comes from selecting a subset.
+\zcref{thm:timely} gives the minimum capacity needed to reach a
+specified power by a deadline.
+
+\clearpage
+\section{Discussion and conclusion}
+
+\paragraph{What would we reserve for six rounds?}
+Return to the 512 disagreements in \zcref{sec:test}. We require
+overall size control at 5\% with zero margin. To achieve 80\% power
+by round six whenever the challenger saves at least 64 errors, we
+need at least 228 slots, even with unrestricted spending. Can the
+228-label test in \zcref{tab:design} guarantee a verdict by then
+with those same slots and an allowance of 20 extra labels?
+
+\begin{figure}[ht]
+  \centering
+  \input{figures/calendar}
+  \caption{Two ways to schedule 228 slots with the same allowance.
+    Each block is one round, with its capacity above. On the worst
+    order of \zcref{lem:pivot}, the even schedule leaves 17 slots
+  unused in each of the last three rounds. The early schedule uses all 228.}
+  \label{fig:calendar}
+\end{figure}
+
+The answer depends on when the slots are available. The test needs
+a lead of 19. Without ties it takes 124 wins to approve or 105 losses
+to retain, so $d=105$. Cross out the first 104 slots as in
+\zcref{eq:slots}. With 38 slots per round, this leaves ten slots
+in round three and 38 in each later round. On the worst order we
+can use at most $E=21$ of the remaining slots per round, reaching
+only $104+10+3\cdot21=177$ labels. Using all 38 in a late round
+requires 37 extra labels. Moving capacity to the first round lets
+the team keep the allowance at 20 and still meet the deadline
+(\zcref{fig:calendar}).
+
+\paragraph{Selection and order serve different purposes.}
+Exactness and the spending cap require neither random sampling nor
+random order. The sign test needs a uniform subset for its stated
+guarantee. The shuffle calculation additionally needs uniform order
+within that subset. Sorting a random panel by difficulty can leave the
+decision and power unchanged while invalidating the deadline estimate.
+When order cannot be controlled, use the hard deadline. For later
+replay, keep the serial stop and verdict to bound the savings.
+Under uniform order, adding the tie count recovers the conditional law.
+
+\paragraph{Rounds, cost and statistical scope.}
+The replay holds each answer fixed when batch sizes change. It cannot
+measure stragglers, changing annotator behavior or the time required
+to recruit a large batch. Each WMT unit uses two published scores,
+which may themselves be averages over raters. The classification
+results cover a single fold of selected tasks. Segment choice can
+affect translation evaluation~\cite{lo2023}. Singh et al.~\cite{singh2025}
+document uneven model exposure in Arena. Our 128-battle threshold
+favors frequently sampled pairs. We estimate
+neither a ranking of the systems nor performance on future data.
+The 5\% guarantee is per fixed null comparison. It gives no
+simultaneous guarantee across the 158 comparisons.
+
+\paragraph{When would we use feedback?}
+If the team can afford the full panel and has enough slots, buying it
+all at once takes a single round. If each review must stay within its
+serial bill, the choice changes after every reply. The earliest point
+at which the verdict could become final tells us exactly how many
+labels we can already request together.

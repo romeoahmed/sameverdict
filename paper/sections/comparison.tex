@@ -1,0 +1,226 @@
+\section{Choosing a panel for a model comparison}
+\label{sec:test}
+
+For paired classifiers, the power to detect a given improvement
+depends on the number of test examples~\cite[Figure~3]{card2020}.
+Suppose two classifiers disagree on 512 rows. We want at most a 5\%
+chance of approval if the challenger does no better and at least 80\%
+power if it makes at least 64 fewer errors. With unlimited capacity
+and two extra labels allowed, greedy batching completes the 64-label
+test below within six rounds on over 99\% of uniform ordered draws
+from any population. Yet its minimum power is only 22.92\%.
+
+\subsection{A test for a fixed batch}
+
+Fix both models' predictions and the true labels on $B$ rows with one
+correct class per row. Under zero--one loss, agreements cancel. Of the $N$
+disagreements, let $W$ count rows on which only the challenger is
+correct, $L$ those on which only the incumbent is correct, and $Z$
+those on which both are wrong. The drop in error rate is $(W-L)/B$.
+The denominator includes agreements. Choose integers $0\le k<g\le N$
+for the null margin and target gain, both in errors saved.
+For $0<\alpha,\beta<1$, require
+\[
+  \sup_{W-L\le k}\Pr(\text{approve})\le\alpha,\qquad
+  \inf_{W-L\ge g}\Pr(\text{approve})\ge 1-\beta .
+\]
+The bounds control size and specify minimum power. To test for a drop
+exceeding half a percentage point on 10,000 rows, set $k=50$.
+Retention may reflect insufficient evidence.
+
+Draw $m$ disagreements uniformly without replacement. Given their
+count $h$, the sampled non-ties form a uniform subset of the $W+L$
+population non-ties. With $U=N-m$ unsampled rows, $h\le W+L\le h+U$.
+
+Let $T_{w,\ell}(h,a)=\sum_{i=a}^h\binom wi\binom{\ell}{h-i}$ count
+$h$-subsets with at least $a$ wins. Out-of-range binomial coefficients
+are zero. For the conditional level-$\alpha$ test, set
+\begin{equation}
+  p_h(a)=\max_{\substack{w-\ell\le k\\h\le w+\ell\le h+U}}
+  \frac{T_{w,\ell}(h,a)}{\binom{w+\ell}h},
+  \qquad c_h=\min\{0\le a\le h+1:p_h(a)\le\alpha\}.
+  \label{eq:sign}
+\end{equation}
+Approve with at least $c_h$ wins. Under the null, the true population
+lies in the feasible set for every attainable $h$. Its approval
+probability is at most $\alpha$ both conditionally and after averaging
+over $h$. Early stopping preserves the verdict of this fixed test.
+
+In a uniform permutation of a null urn, delete a designated win.
+If the first $h+1$ draws contained at least $a+1$ wins, the first $h$
+now contain at least $a$. Conversely, inserting a loss at a uniform
+position keeps all wins from the first $h$ draws within the first $h+1$.
+Both operations preserve uniformity, the null and the bound $U$.
+Thus $p_{h+1}(a+1)\le p_h(a)\le p_{h+1}(a)$, so
+$c_h\le c_{h+1}\le c_h+1$ and \zcref{eq:gaps} applies. For $N=512$,
+$m=64$ and $k=0$ at level 5\%, the no-tie cutoff is 39. After
+10 wins and 16 losses, the gaps are 29 and 10. With zero allowance
+and enough capacity the next request buys ten labels.
+
+\zcref{app:statistics} locates the maximizing population, proves
+\zcref{eq:regular} for every margin, and gives the resulting rate
+$\log_{2/(1+\lambda)}(m/E)+O(1)$ for the minimax mean when
+$\lambda=k/(m+1)$ stays bounded away from one at fixed level.
+
+\subsection{How many labels make the comparison informative?}
+
+For any monotone cutoff table $c$, the approval probability is
+\begin{equation}
+  P_c(W,Z,L)=\frac{\sum_{h=0}^m\binom Z{m-h}\,T_{W,L}(h,c_h)}
+  {\binom Nm}.
+  \label{eq:power}
+\end{equation}
+Choose ties first, then wins and losses. By monotonicity, approval
+persists if a loss becomes a tie or a tie becomes a win. Thus we check
+size at $W-L=k$ and power at $W-L=g$. Only the tie count remains
+free on each boundary (\zcref{fig:power}).
+
+\begin{figure}[!hb]
+  \centering
+  \input{figures/power}
+  \caption{The same gain can give very different power. Fix 64 errors
+    saved in 512 disagreements and use the conditional 5\% test at zero
+    margin. With 64 labels, power ranges from 22.92\% at 12 ties to
+  92.86\% at 448. With 232 labels, the minimum occurs at two ties.}
+  \label{fig:power}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Smallest panels guaranteeing 80\% power for gains of at
+    least 64 errors among 512 disagreements, allowing ties. Each test
+    controls false approval at 5\% and requires a fixed lead of sampled
+    wins over losses. Extra labels give the minimum allowance
+  to guarantee either verdict within six rounds at unlimited capacity.}
+  \label{tab:design}
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rlrrrr@{}}
+    \toprule
+    Null margin & Size control & Panel & Lead & Min. power & Extra labels\\
+    \midrule
+    0 & Overall & \textbf{228} & 19 & 80.2755\% & 20\\
+    0 & Conditional & \textbf{232} & 20 & 80.2680\% & 20\\
+    16 & Either & \textbf{303} & 29 & 80.2818\% & 27\\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+The panel sizes in \zcref{tab:design} are minimal among deterministic
+monotone count tests (\zcref{app:design}). At $m=232$, the test in
+\zcref{fig:power} matches the minimum power of the fixed lead rule.
+With 15 non-ties it needs 12 wins, whereas a lead of 20 is impossible.
+
+Overall control saves four labels at zero margin. It permits a higher
+false approval rate at rare values of $h$ provided the average stays
+within 5\% for every null population.
+
+At $m=232$, a lead of 19 would give a false approval probability of
+$5.000626\%$ at $(255,2,255)$. Rounding to two decimals hides the
+violation. Even a larger panel can lose power. From $m=232$ to 233
+the conditional no-tie cutoff rises from 126 to 127 and minimum power
+falls to 79.28\%.
+
+\subsection{When can a decision arrive in time?}
+
+At a given alternative, \emph{timely power} is the probability of
+approval by round $r$. Write $A$ for approval and $A_j=A\cap\{T\le j\}$
+for approval forced by the first $j$ answers. The $B_r=\sum_{i=1}^r k_i$
+available slots cover at most $t=\min(m,B_r)$ answers.
+
+Use the same prices, allowance and capacities for the fixed checkpoint
+$f_r$ in \zcref{eq:fixed} and the fastest endpoint $u_r$ in
+\zcref{eq:fast}. Let $g_r^+$ be the largest $j\le m$ for which greedy
+batching finishes every draw in $A_j$ by round $r$. By \zcref{app:paths},
+\begin{equation}
+  A_{f_r}\subseteq A_{g_r^+}\subseteq A\cap\{R\le r\}
+  \subseteq A_{u_r}\subseteq A_t\subseteq A .
+  \label{eq:chainpower}
+\end{equation}
+Here $R$ counts greedy rounds. No prefix policy can approve outside
+$A_t$ by round $r$. With enough allowance, using every available slot
+while the decision is open attains this bound.
+
+\begin{theorem}[note=Capacity for timely power,label=thm:timely]
+  Fix either overall or conditional size control. Among monotone
+  count tests, let $m_\star$ be the minimum panel size needed to
+  meet the size and power targets. Draw panels as prefixes of a
+  uniform random permutation of the population. With unrestricted
+  spending, some test and prefix policy meet the same size target
+  and achieve the required timely power by round $r$ if and only if
+  $B_r\ge m_\star$.
+\end{theorem}
+\begin{proof}
+  Given a timely design on $m$ units, fill its last $m-t$ positions
+  with losses. By monotonicity the resulting test on $t$ units approves
+  precisely on $A_t$. By \zcref{eq:chainpower} it inherits overall
+  size control and meets the power target.
+
+  Conditional validity also survives. The new cutoff in row $h$ is
+  $\min\{h+1,c_{h+m-t}\}$. Both rows allow at most $h+N-t$ population
+  non-ties. Drawing fewer non-ties can only lower the chance of
+  reaching the old cutoff. A null urn too small for the old draw
+  cannot contain that many wins. Otherwise padding it with losses
+  would give a null census that approves with certainty. Thus
+  $m_\star\le t\le B_r$.
+
+  Conversely, take a feasible test on $m_\star$ units and allow
+  $P(m_\star)-P(d)$ extra. Every request up to capacity is affordable,
+  so every order finishes by $r$.
+\end{proof}
+
+At zero margin with ties, 80\% timely power in six equal rounds
+requires 38 slots per round under overall control and 39 under
+conditional control. With the test and allowance fixed, the timing
+of the slots also matters.
+
+\paragraph{A deadline that depends on order.}
+Return to the conditional 64-label test at margin zero. For $e=0$,
+39 rounds cover every input. Uniformly shuffling a given tally
+reduces the 99\% deadline to 14 rounds in the worst tally.
+Sampling a uniform ordered panel from each population reduces it to
+12, since no population concentrates enough mass on the slow tallies.
+\zcref{tab:deadline} shows the effect of increasing $e$.
+
+\begin{table}[tb]
+  \centering
+  \caption{Greedy batching with 64 labels and unlimited capacity.
+    Each miss rate is maximized separately over all 131,841 population
+  tallies of size 512 under uniform ordered sampling.}
+  \label{tab:deadline}
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrr@{}}
+    \toprule
+    & \multicolumn{2}{c}{Rounds required} & \multicolumn{2}{c}{Worst miss probability}\\
+    \cmidrule(lr){2-3}\cmidrule(l){4-5}
+    Extra labels & Every order & 99\% deadline $r$ & After $r-1$ & After $r$\\
+    \midrule
+    0 & 39 & 12 & 1.7616\% & 0.8628\%\\
+    1 & 20 & 8 & 2.5750\% & 0.5649\%\\
+    2 & 13 & 6 & 18.7604\% & 0.9816\%\\
+    3 & 10 & 6 & 1.1703\% & 0.0281\%\\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+Two extra labels suffice for 99\% coverage in six rounds. A third
+keeps the same deadline but raises the tolerable ordering bias by a
+factor of about 53. To see why, keep the subset law fixed and let the
+ordered law move by at most $\varepsilon$ in total variation from
+the uniform law $P$. For the miss event $M_r$, let $M_r^\star$ contain
+every draw whose subset admits at least one late ordering. The
+largest possible miss probability is
+\[
+  \min\{P(M_r)+\varepsilon,\ P(M_r^\star)\}.
+\]
+Both bounds follow from the constraints. To attain the smaller one,
+move mass from on-time orders in $M_r^\star$ to late orders of the
+same subsets until the budget or the available mass runs out.
+At the populations maximizing the six-round miss probabilities,
+$P(M_r^\star)$ exceeds 96\% in both cases. Thus the sharp tolerances
+are the gaps to 1\%, about $0.01837$ and $0.97188$ percentage points
+for $e=2$ and $3$, respectively. This is a sensitivity bound for
+arbitrary reorderings, including ones that depend on the answers.
+
+With $e=2$ the minimum probability of \emph{approval} by round six
+among gains of at least 64 is 22.72\%. The minimum eventual power
+is 22.92\%. These minima occur at different populations. We count
+the joint event directly in \zcref{app:design}. A review that misses
+the deadline continues until its verdict is forced.

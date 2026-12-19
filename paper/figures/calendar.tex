@@ -1,0 +1,27 @@
+\begin{tikzpicture}[chart,x=.423mm,y=1mm]
+  \node[tick] at (114,32) {Slots per round};
+  \node[tick] at (251,32) {Bought};
+  \node[tick] at (287,32) {Shortfall};
+  \foreach \y/\name/\total/\gap in {20/Even/177/51,5/Early/228/0}{
+    \node[left] at (-3,\y) {\name};
+    \node[heading] at (251,\y) {\total};
+    \node[heading] at (287,\y) {\gap};
+    \fill[slate!28] (0,\y-3.5) rectangle (104,\y+3.5);
+    \fill[ink] (104,\y-3.5) rectangle (228,\y+3.5);
+  }
+  \foreach \x in {135,173,211}{
+    \fill[copper!22] (\x,16.5) rectangle (\x+17,23.5);
+    \node[value,copper] at (\x+8.5,20) {17};
+  }
+  \foreach \y/\start/\width in {
+    20/0/38,20/38/38,20/76/38,20/114/38,20/152/38,20/190/38,
+  5/0/125,5/125/21,5/146/21,5/167/21,5/188/20,5/208/20}{
+    \draw[white,line width=1pt] (\start,\y-3.5)--(\start,\y+3.5);
+    \node at (\start+\width/2,\y+6.6) {\width};
+  }
+  \foreach \x/\shade/\key in {
+  0/slate!28/{First 104 slots},84/ink/{Used after 104},172/copper!22/{Unused slots}}{
+    \fill[\shade] (\x,-7) rectangle (\x+9,-3);
+    \node[right] at (\x+10,-5) {\key};
+  }
+\end{tikzpicture}

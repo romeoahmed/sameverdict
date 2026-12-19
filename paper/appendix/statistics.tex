@@ -1,0 +1,183 @@
+\section{Calibration and the credit for a tie}
+\label{app:statistics}
+
+This appendix justifies using \zcref{thm:rate} for the conditional
+test. A tie can act like either sign in a single request. We must
+bound its cumulative effect over \emph{every interval} of tie counts.
+Throughout, $U=N-m$ and the level $0<\alpha<1$ are fixed.
+
+\subsection{The maximizing null population}
+
+The threshold $h+1$ always passes the size check. For $a\le h$,
+if $2a\le h+k$, a null census of $a$ wins and $h-a$ losses gives
+tail one. Otherwise discard urns with fewer than $a$ wins and delete
+losses until $w=r+k$, where $r$ is the remaining number of losses.
+This cannot reduce the tail and leaves at least $2a-k>h$ items.
+Write $n=2r+k$. The range is
+$a-k\le r\le R=\lfloor(h+U-k)/2\rfloor$. An empty range gives
+tail zero. In a nonempty range put $s=h+1+2k-2a$. A maximizer is
+\begin{equation}
+  r_\star=
+  \begin{cases}
+    R & s\le0,\\
+    \min\{R,\lfloor k(a-k)/s\rfloor\} & s>0.
+  \end{cases}
+  \label{eq:peak}
+\end{equation}
+
+To prove this, let $X$ count wins in a uniform $h$-subset of
+$(w,r)$ and $Y$ in $(w+1,r)$. To insert a new item, swap its
+membership in the subset with that of a uniformly chosen item of
+the enlarged urn, allowing the new item itself. The resulting
+subset is uniform by counting preimages. Insert a win and then a
+loss. The first step can change a decision only at $a-1$ wins. The
+second can do so only at $a$. With $p(r)=\Pr(X\ge a)$,
+\begin{align*}
+  p(r+1)-p(r)
+  &=\frac{h-a+1}{n+1}\Pr(X=a-1)-\frac a{n+2}\Pr(Y=a)\\
+  &=\frac{a\Pr(Y=a)}{(w+1)(n+1-h)(n+2)}
+  \bigl[k(a-k)-(r+1)s\bigr].
+\end{align*}
+The second line cancels the two hypergeometric masses. When $s>0$,
+$s\le k$, so the change of sign gives \zcref{eq:peak}. When $s\le0$
+the differences are nonnegative.
+
+At zero margin the largest balanced urn suffices. At $h=8$, $U=18$,
+$k=4$, $a=7$, the largest boundary urn $(15,11)$ gives $108/2185$
+while $(8,4)$ gives $1/15$. At level 5\%, checking only the largest
+urn would approve seven wins in error.
+
+\paragraph{Changing the margin.}
+Write the cutoff as $c_h(k)$. The deletion and insertion comparisons
+in \zcref{sec:test} each lower the urn's gain by one. Keeping track of
+the change gives $c_h(k+2)\le c_{h+1}(k+1)\le c_h(k)+1$.
+Since enlarging the null can only increase the required count,
+$0\le c_h(k+b)-c_h(k)\le\lceil b/2\rceil$.
+
+\subsection{A uniform bound on intervals}
+
+Let $C=\lfloor\sqrt{4+1/(2\alpha)}\rfloor+1$.
+For all $h\ge k$ and $b\ge0$ within the table we prove
+\begin{equation}
+  \left|c_{h+b}(k)-c_h(k)-b/2\right|\le(6C+1)\sqrt b .
+  \label{eq:credit}
+\end{equation}
+
+\paragraph{Global width.}
+For a balanced urn at $k=0$, the signed sum $2X-h$ has second
+moment at most $h$, since distinct draws of the signs have
+nonpositive covariance. Symmetry bounds the positive-part second
+moment by $h/2$. At $a=c_h(0)-1$ the size check fails. If $2a>h$
+the maximizing urn is balanced, so
+$\alpha(2a-h)^2\le h/2$. In either case
+\[
+  2c_h(0)-h\le 2+\sqrt{h/(2\alpha)}\le C\sqrt{h+1}.
+\]
+Deleting $k$ designated wins while reducing draw size and threshold
+by $k$ shows $c_h(k)\le c_{h-k}(0)+k$. An urn with fewer than $k$
+wins cannot reach that candidate. The null census gives the other
+direction. Suppress $k$ in the notation and put $t=h-k+1$ to get
+\begin{equation}
+  1\le D=2c_h-h-k\le C\sqrt t.
+  \label{eq:width}
+\end{equation}
+
+\paragraph{Shifting by two rows.}
+For a boundary urn $(w,r)=(r+k,r)$ let
+$M(h,a)=\binom wa\binom r{h-a}$ and use $T=T_{w,r}(h,a)$,
+$Z=\binom nh$, $M=M(h,a)$, $P=M(h+1,a)$. Primes add one win,
+one loss, two draws and one required win. For $X=(h+2)(h+1)$,
+$Y=(n+2)(n+1)$ and $D=2a-h-k>0$,
+\begin{align}
+  XT'&=YT+\Gamma P,\qquad XZ'=YZ,\label{eq:shift}\\
+  \Gamma&=(n+2)a-(h+1)(r+1)
+  =(r+1)(D-1)+k(r+1+a).\nonumber
+\end{align}
+Indeed inserting the loss first gives the intermediate tail
+$V=T_{w,r+1}(h+1,a)$. Counting subsets with one marked draw gives
+$(h+1)V=(n+1)T+aP$ and $(h+2)T'=(n+2)V-(r+1)P$.
+Eliminating $V$ gives \zcref{eq:shift}.
+Since $\Gamma\ge0$, the normalized tail does not decrease.
+Apply this with $a=c_{h+2}-1$ to a maximizing boundary urn for
+row $h$. The null census at $h+2$ ensures $D>0$.
+If $a>h$ or no such urn can supply $a$ wins, the old threshold
+already passes. Thus $c_{h+2}\ge c_h+1$.
+
+\paragraph{A short interval.}
+Start at $a=c_h$, with $t,D$ as in \zcref{eq:width}. We show
+\begin{equation}
+  j\le c_{h+2j}-c_h\le j+1\quad\text{if }10jD\le t .
+  \label{eq:short}
+\end{equation}
+The lower bound follows by iteration. For the upper bound choose
+the maximizing boundary urn at the \emph{final} threshold $a+j+1$.
+If the tail is zero we are done. Otherwise let its loss count be
+$R$. Remove $j$ pairs to start at $r=R-j$, $w=r+k$. This urn fits
+the initial row since $w\ge a+1$ and $h<2a-k\le2r+k\le h+U$.
+
+Along the $j$ shifts, both $D$ and $L=w-a\ge1$ are constant.
+The peak formula \zcref{eq:peak} implies $k(w-a)\le r(D-1)$
+at a maximizing threshold, by rearranging
+$r(k+1-D)\le k(a-k)$. At the final threshold the excess is $D+2$
+and there are $L-1$ unused wins. Thus $k(L-1)\le R(D+1)$.
+Since $10j\le t\le2(r+1)$, this gives
+$kL\le3(r+1)D+k$, also at every later shift.
+
+We compare the correction in \zcref{eq:shift} with the new boundary
+mass $M'$. At any shift, using current $h,a,r,t$,
+\[
+  YM\le(h+2)^2 M',\qquad
+  (w+1)(r+1)P=(a+1)(L+D)M'.
+\]
+The second is cancellation. For the first, if $M>0$, use
+$(w+1)(r+1)M=(a+1)(h-a+1)M'$ and
+$k/(n+2)\le(2a-h)/(h+2)$. Squaring this last inequality and
+subtracting from one compares the products. Now $L+D=r+a-h\le r+1$
+and $\Gamma\le(w+1)(D+2k)$. Hence
+\begin{align*}
+  t(D+2k)(L+D)
+  &\le 7tD(r+1)+2tk+2tkD\\
+  &\le 8D(t+k)(r+1),
+\end{align*}
+using the bound on $kL$, $D\ge1$ and $t\le2(r+1)$. Since
+$t+k=h+1$ and $a+1\le h+2$, we have
+\[
+  t\Gamma P\le8DXM',\qquad tYM\le X(t+2)M'.
+\]
+
+Index the shifts by $i$ and put $t_i=t_0+2i$. Beginning with
+$T_0\le\alpha Z_0$, induction gives
+\[
+  t_0^2(T_i-\alpha Z_i)\le 8iD\,t_i M_i .
+\]
+Indeed multiply the old estimate by $Y$ and apply \zcref{eq:shift}.
+The two preceding inequalities bound the inherited contribution by
+$8iDXt_{i+1}M_{i+1}$ and the new one by $8DXt_{i+1}M_{i+1}$.
+Cancel $X$. At $i=j$, $10jD\le t_0$ gives
+$8jD(t_0+2j)\le t_0^2$. Increasing the final threshold by one
+removes $M_j$, enough to pass in its maximizing urn. This proves
+\zcref{eq:short}.
+
+\paragraph{Covering any interval.}
+Set $S=\lfloor\sqrt j\rfloor+1$. We claim
+$0\le c_{h+2j}-c_h-j\le4CS$. For $t<25S^2$, the width at the
+endpoint is at most $C\sqrt{t+2j}\le6CS$. Subtract the initial
+width and divide by two. Otherwise use blocks of at most
+$B=\lfloor\sqrt j/(4C)\rfloor+1$ shifts. Because $4CB\ge S$
+and $j<S^2$, at most $4CS$ blocks suffice. For $B=1$ interlacing
+allows at most one extra win per block. For $B>1$ we have
+$10CB\le5S\le\sqrt t$, so \zcref{eq:width,eq:short} give the same
+conclusion at each block start. Take $j=\lfloor b/2\rfloor$.
+An odd remaining step costs at most one and $2S\le3\sqrt b$ for
+$b\ge1$, proving \zcref{eq:credit}.
+
+\paragraph{The rate at a practical margin.}
+At $h=m$ put $n=m+1$ and $\lambda=k/n$. The width bound gives
+$k\le 2c_m-n\le k+C\sqrt{n-k}$. If $n-k\ge4C^2$ then
+$\rho=(n-c_m)/n\ge(1-\lambda)/4$. Thus $q=1-\rho$ differs from
+$(1+\lambda)/2$ by at most $C/(2\sqrt n)$. When $\lambda$ stays
+bounded away from one, the derivative of $1/(-\log q)$ is bounded
+on the resulting range of $q$. Replacing $q$ by $(1+\lambda)/2$
+in the center of \zcref{eq:mean} changes it by
+$O(\log m/\sqrt m)$. Together with \zcref{eq:credit} this gives
+the claimed rate uniformly in $U$.

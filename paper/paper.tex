@@ -1,0 +1,158 @@
+\DocumentMetadata{lang=en-US}
+\documentclass[a4paper,11pt]{article}
+
+\usepackage[american]{babel}
+\usepackage[width=148mm,top=25mm,bottom=29mm]{geometry}
+\usepackage{amsmath}
+\usepackage{fontspec}
+\usepackage{lum-newcomputermodern}
+\setmainfont{NewCM10-Book.otf}
+\setmonofont{NewCMMono10-Book.otf}
+\usepackage{microtype}
+\usepackage{keytheorems}
+\usepackage{booktabs}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\input{figures/style}
+
+\usepackage{csquotes}
+\usepackage[style=numeric-comp,sorting=none,giveninits=true,maxbibnames=5,minbibnames=3]{biblatex}
+\addbibresource{references.bib}
+\renewcommand*{\bibfont}{\small}
+\AtBeginBibliography{\urlstyle{rm}\raggedright}
+\DeclareFieldFormat{doi}{%
+  \mbox{\mkbibacro{DOI}\addcolon\space\href{https://doi.org/#1}{\nolinkurl{#1}}}%
+}
+\setlength{\bibitemsep}{.2\baselineskip}
+\usepackage{hyperref}
+\usepackage{zref-clever}
+\hypersetup{
+  colorlinks,allcolors=ink,
+  pdftitle={SameVerdict: Fewer Rounds with the Same Labels},
+  pdfauthor={Yuxuan Wang, Chunyan Chen, Yingzhuo Zi, Chen'en Yang, Yingcong Ye}
+}
+\zcsetup{cap}
+\input{notation}
+
+\pagestyle{headings}
+\newcommand{\runninghead}[1]{\markright{\normalfont\small\color{slate}SameVerdict\quad\textit{#1}}}
+\renewcommand{\sectionmark}[1]{}
+\widowpenalty=10000
+\clubpenalty=10000
+
+\begin{document}
+\thispagestyle{empty}
+\enlargethispage{\baselineskip}
+\runninghead{Fewer Rounds with the Same Labels}
+
+\begin{center}
+  {\huge\bfseries SameVerdict\par}
+  \smallskip
+  {\Large Fewer Rounds with the Same Labels\par}
+  \bigskip
+  Yuxuan Wang \quad Chunyan Chen \quad Yingzhuo Zi \quad Chen'en Yang \quad Yingcong Ye\par
+  \smallskip
+  Great Bay University\par
+  \medskip
+  {\small\url{https://github.com/romeoahmed/sameverdict}\par}
+\end{center}
+
+\begin{abstract}
+  \noindent
+  A serial model comparison can stop as soon as the remaining labels
+  cannot change the verdict. Which labels can we request in parallel
+  without buying any that the serial review would skip?
+  For a fixed order, requesting all labels through the earliest
+  possible stop minimizes the number of rounds on every input.
+  If every answer sequence is possible and only counts matter,
+  adaptive batching and optimal fixed checkpoints have the same
+  worst-case round count.
+  Yet for a one-vote majority among $m$ votes in uniformly random
+  order, adaptive batching reduces the mean from $m/2+O(1)$ rounds
+  to $\log_2 m+O(1)$. We determine how many extra labels a deadline
+  requires and derive sharp bounds on round savings from serial stops
+  and verdicts alone. For each of 95 Arena model pairs, we average
+  over all ordered samples of 64 archived votes. The mean falls from
+  26.86 rounds with fixed checkpoints to 5.74 with adaptive batching.
+  Both buy exactly the same votes on every draw. Retaining the
+  incumbent accounts for 15.08 of the 21.12 rounds saved.
+\end{abstract}
+
+\input{sections/introduction}
+\input{sections/batching}
+\input{sections/feedback}
+\input{sections/shuffle}
+\input{sections/deadlines}
+\input{sections/logs}
+\input{sections/comparison}
+\input{sections/experiments}
+\input{sections/discussion}
+
+\clearpage
+\section*{Author contributions}
+\addcontentsline{toc}{section}{Author contributions}
+\runninghead{Author contributions}
+Roles follow the \href{https://credit.niso.org/}{CRediT taxonomy}.
+
+\begin{flushleft}
+  \small
+  \setlength{\parskip}{.3\baselineskip}
+  \textbf{Yuxuan Wang} --- Conceptualization, Methodology, Formal analysis,
+  Software, Investigation, Validation, Visualization, Project administration,
+  Writing -- original draft, Writing~--~review~\&~editing.
+
+  \textbf{Chunyan Chen} --- Investigation (OpenML-CC18 binary classification),
+  Data curation and Validation (preliminary audit records).
+
+  \textbf{Yingzhuo Zi} --- Software (prototype for comparing capped and
+  unrestricted exchanges), Data curation and Investigation (WMT23).
+
+  \textbf{Chen'en Yang} --- Software (prototype for comparing policy selection
+  and retraining), Investigation (WMT22).
+
+  \textbf{Yingcong Ye} --- Investigation (OpenML-CC18 multiclass classification),
+  Software and Validation (independent reconstruction of error counts and
+  labeling costs in the preliminary study).
+\end{flushleft}
+
+\section*{Use of generative AI}
+\addcontentsline{toc}{section}{Use of generative AI}
+We used OpenAI Codex to help review the literature, develop mathematical
+arguments, formalize selected proofs in Lean 4, design experiments,
+write code, and analyze the results. We also used it to draft and
+revise the manuscript and prepare the figures. We take full
+responsibility for the accuracy and integrity of this work.
+
+\section*{\refname}
+\addcontentsline{toc}{section}{\refname}
+\runninghead{\refname}
+\printbibliography[heading=none]
+
+\clearpage
+\appendix
+\renewcommand{\sectionmark}[1]{\runninghead{Appendix \thesection\quad #1}}
+\section*{Appendix}
+\addcontentsline{toc}{section}{Appendix}
+\runninghead{Appendix}
+\newcommand{\appendixentry}[1]{%
+  \par\noindent\hyperref[app:#1]{\ref*{app:#1}\quad\nameref*{app:#1}\dotfill\pageref*{app:#1}}\par%
+}
+\appendixentry{order}
+\appendixentry{rates}
+\appendixentry{majority}
+\appendixentry{paths}
+\appendixentry{statistics}
+\appendixentry{design}
+\appendixentry{evidence}
+
+\input{appendix/ordering}
+\input{appendix/rates}
+\input{appendix/majority}
+\input{appendix/paths}
+\input{appendix/statistics}
+\clearpage
+\input{appendix/design}
+\clearpage
+\input{appendix/evidence}
+
+\end{document}

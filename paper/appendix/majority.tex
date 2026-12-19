@@ -1,0 +1,216 @@
+\section{The finite majority bound}
+\label{app:majority}
+
+This appendix proves \zcref{thm:majority}. We first reduce all
+binary tallies to the two adjacent to the decision boundary. Then
+we control the remaining work after a deterministic number of
+rounds. A finite set of integer inequalities supplies the constants.
+
+\subsection{Which tally is hardest?}
+
+\paragraph{Insertion.}
+Under a symmetric rule, suppose the first $t$ letters of $x$ occur
+in order in an open prefix of $y$ of length $t+h$. We claim that
+$G_i(y)\le G_i(x)+h$ whenever $G_i(x)\le t$, where $G_i$ denotes
+the greedy endpoint. Indeed, the first $s+h$ letters of $y$ contain
+the first $s$ letters of $x$ for $s\le t$. A deciding extension from
+$s$ can be appended at $s+h$. If it does not fit, the full panel
+already decides. Thus $b_y(s+h)\le b_x(s)+h$. The endpoint
+comparison follows by induction from zero using monotonicity.
+It holds for any fixed capacities and nondecreasing prices, since
+shifting an affordable block left cannot increase its cost. In particular,
+if $t=G_r(x)<T(x)$ then $y$ also misses round $r$.
+
+\paragraph{Averaging.}
+For a binary threshold mark the sign that wins and write $a$ for
+its quota. Score a partial word by one if it has a completion missing
+round $r$, zero otherwise. Appending a letter cannot raise its score.
+Once the word contains $a$ marks, inserting an unmarked letter
+anywhere cannot lower the score, provided the result fits. Indeed a
+witness to a miss has stopped reading before the $a$th mark. Its
+observed prefix still embeds in an open prefix before that mark after
+insertion, since the other quota is unreachable.
+
+Write $B(p,b)$ for the mean score of uniform words with $p\ge a$
+marks and $b$ unmarked letters. Uniform insertion gives a uniform
+longer word by counting its $b+1$ possible deletions. Hence
+$B(p,b)\le B(p,b+1)$. Also $B(p+1,b)\le B(p,b)$. To see the second
+inequality, delete the last letter, which cannot decrease the score.
+If it was marked the remaining mean is $B(p,b)$. Otherwise it is
+$B(p+1,b-1)\le B(p,b-1)\le B(p,b)$ by induction on $b$.
+At $b=0$ the last letter is always marked.
+
+At full length the score is the actual miss indicator. The two
+inequalities show that on either side of the cutoff, the worst tail
+occurs with exactly the required number of marks. For odd majority
+the two cases coincide by exchanging signs. Summing the tails gives
+the mean comparison. The lower bound on the mean in
+\zcref{thm:majority} now follows from \zcref{thm:rate}.
+
+\paragraph{Scope of the reduction.}
+With more than two signs one can still bound every tail by the
+largest tail on a uniform shuffle of an open multiset of size $m-1$
+followed by a final answer. Condition on the last open length and its
+multiset, as in \zcref{app:rates}. Extend it to an open multiset of
+size $m-1$ using \zcref{lem:pivot}. A uniform permutation of the
+extension induces a uniform relative order on the old items, so
+insertion preserves every miss. For the cutoffs in \zcref{eq:gaps}
+both gaps at $m-1$ must equal one, leaving at most one multiset per
+tie count. This upper bound need not be attained on a shuffled full
+tally.
+
+\subsection{Reaching a short suffix}
+
+Return to the one-vote majority and the suffix map $U_e$ of
+\zcref{eq:suffix}. For a suffix of length
+$u$ let $f_e(u)=\min\{i:X(U_e^i(u))=0\}$. Iteration after completion
+cannot restore a mark. Thus $R=f_e(m)$. Both $U_e$ and $f_e$ increase
+weakly with length and decrease weakly with allowance. While a mark
+remains, each step removes at least $E$ positions or finishes. Hence
+\[
+  f_e(u)\le\lceil u/E\rceil,\qquad
+  f_e(u+sE)\le f_e(u)+s .
+\]
+
+Fix $1\le j\le L$, $x=m/2^j\le1024E$, and set
+\begin{align*}
+  B_j&=
+  \begin{cases}
+    0 & j=1,\\
+    3 & j=2,3,\\
+    29/5 & j\ge4,
+  \end{cases}\\
+  H&=\pos{\min\{\lfloor m/2\rfloor,
+  \lfloor(\sqrt x+B_j)^2\rfloor\}-e}.
+\end{align*}
+For $V_j=U_e^j(m)$ and every integer $t\ge0$ we claim
+\begin{equation}
+  \Pr(V_j>H+35tE)\le 2^{-t}/2000.
+  \label{eq:envelope}
+\end{equation}
+
+At zero allowance the first step leaves exactly $(m-1)/2$.
+At any fixed $u$ both $u-X(u)$ and $X(u)-1$ have mean at most
+$u/2$. By \zcref{eq:sample},
+$U_0(u)\le u/2+\sqrt{\lambda u/2}$ except with probability at most
+$2\exp(-\lambda)$. If the previous square root of the unread length
+is bounded by a deterministic $c$, test this at
+$u=\min(m,\lfloor c^2\rfloor)$. Monotonicity and squaring bound
+the next square root by $c/\sqrt2+\sqrt\lambda/2$.
+
+Use $\lambda=9+t+j-i$ in rounds $i=2,\ldots,j$. The sum of failure
+probabilities is at most $\kappa\exp(-9-t)<2^{-t}/2000$.
+The resulting square root is at most $\sqrt x+A_j(t)$, where
+\[
+  A_1(t)=0,\qquad A_i(t)=A_{i-1}(t+1)/\sqrt2+\sqrt{9+t}/2.
+\]
+For $i=2,3$ direct substitution gives $A_i(t)^2\le9+3t$. For
+larger $i$, bounding the cross term by a weighted square gives
+\[
+  A_i(t)^2\le\tfrac7{10}A_{i-1}(t+1)^2+\tfrac78(9+t)
+  \le(29/5)^2+3t
+\]
+by induction. Thus $A_j(t)^2\le B_j^2+3t$ and
+$A_j(t)\le B_j+t/2$. The length increase over
+$(\sqrt x+B_j)^2$ is at most $(3+\sqrt x)t\le35Et$.
+Finally $U_e^j(m)\le\pos{U_0^j(m)-e}$ for $j\ge1$, and the
+first step bounds every later length. This proves \zcref{eq:envelope}.
+
+On $V_j\le H+35tE$ we have $R\le j+f_e(H)+35t$.
+For the tail use $t=0$. For the mean, charge 35 rounds for each
+crossed layer in \zcref{eq:envelope} and sum. For $r\ge0$,
+\begin{align}
+  \Pr(R>j+r)&\le 1/2000+\Pr(f_e(H)>r),\label{eq:transfer}\\
+  \E R&\le j+r+\E\pos{f_e(H)-r}+35/1000.\nonumber
+\end{align}
+Both suffix terms use the unconditional law of the last $H$ positions.
+
+\subsection{Finite counts and the integer correction}
+
+Let $p(n)=2^{-n}\binom n{\lfloor n/2\rfloor}$ and
+$w(n)=4\lceil n/2\rceil+1$. The likelihood ratio of any specified
+suffix with $y$ marks to independent fair bits is bounded by
+\[
+  2^H\frac{\binom{m-H}{(m+1)/2-y}}{\binom m{(m+1)/2}}
+  \le \frac{p(m-H)}{p(m)}
+  \le \sqrt{\frac{w(m)}{w(m-H)}} .
+\]
+The first inequality takes the largest binomial coefficient.
+For the second, $w(n)p(n)^2$ is nondecreasing. Odd to even gives
+equality, and the even-to-odd step reduces to
+$(4k+5)(2k+1)^2-(4k+1)(2k+2)^2=1$. This bounds the expectation of
+every nonnegative suffix score by the same multiple of its fair-bit
+expectation.
+
+For a score $\phi$ write $C_\phi(u,y)$ for the sum of $\phi(f_e(u))$
+over binary words of length $u$ with $y$ marks. If $y=0$ the value is
+$\phi(0)$. Otherwise put $d'=\min\{u,\min(y,u+1-y)+e\}$ and
+$\phi_1(n)=\phi(n+1)$. Removing the first $d'$ letters gives
+\begin{equation}
+  C_\phi(u,y)=\sum_{z=0}^{u-d'}\binom{d'}{y-z}C_{\phi_1}(u-d',z).
+  \label{eq:count}
+\end{equation}
+The mean under fair bits is $2^{-u}\sum_y C_\phi(u,y)$.
+
+\begin{table}[tb]
+  \centering
+  \caption{The 27 pairs of finite checks for \zcref{eq:majority}.
+    Each row bounds suffix length by $V$ and the squared likelihood
+    ratio by $Q$. In the last two rows $k$ is the least integer with
+  $2^kE>64$.}
+  \label{tab:certificate}
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrccr@{}}
+    \toprule
+    Case & $b=L-j$ & $V$ & Allowance tested & $Q$ & Pairs\\
+    \midrule
+    $E=1$, $j=1$ & $3,\ldots,10$ & $2^b$ & $0$ & $2$ & 8\\
+    $E=1$, $j=2,3$ & $10$ & $1{,}225$ & $0$ & $3/2$ & 1\\
+    $E=1$, $j\ge4$ & $10$ & $1{,}428$ & $0$ & $9/8$ & 1\\
+    \addlinespace
+    $2\le E<64$, $b=k$ & $1,\ldots,6$ & $292$ &
+    $\lfloor64/2^b\rfloor$ & $2$ & 6\\
+    $2\le E<64$, $b<k$ & $b\ge3$, $2^b E\le64$ & $2^b E$ & $E-1$ & $2$ & 11\\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+Take $b=L-j$ and let $a=1$ for $E=1$ and $a=2$ otherwise.
+For fair bits of length $V$ at the allowance in \zcref{tab:certificate},
+let $P$ be the probability that $f$ exceeds $b+7$, and $D$ its mean
+positive excess over $b+a$. We use \zcref{eq:count} and clear
+denominators to verify
+\[
+  QP^2\le(93/10000)^2,\qquad QD^2\le(49/20-a)^2 .
+\]
+The Lean proof bounds the binomial convolutions directly. Encoding
+counts by tally as digits in base
+$B>1+u2^u$ lets a multiplication by $(1+B)^{d'}$ perform the
+convolution without carries. On a range of tallies we may replace
+the remaining length by its largest value for an upper bound or its
+smallest for a lower bound, by monotonicity on the same word.
+
+To check coverage of the table, first note that $Q=2$ suffices for
+$H\le m/2$. If $L=0$, one round suffices. If $j=1$ then
+$H\le2^bE$, so for $b\le2$ at most $2^b\le b+2$ suffix rounds
+are needed.
+\begin{itemize}
+  \item For $E=1$ use $j=\max(1,L-10)$. When $j>1$, $b=10$ and
+    $512<x\le1024$. Substitution gives the stated lengths.
+    Using $H\le6x/5+6B_j^2$ and $2n+1\le w(n)\le2n+3$, we get
+    $3H+2\le m$ for $j=2,3$ and $9H+8\le m$ for $j\ge4$.
+    These give the two smaller ratios.
+  \item For $2\le E<64$ take $j=\max(1,L-k)$. At $b=k$,
+    $x\le128$ gives $H\le292$ and $e\ge\lfloor64/2^b\rfloor$.
+    At $b<k$ we have $j=1$.
+  \item For $E\ge64$ take $j=L$. Since $x\le E$ and
+    $(\sqrt E+5.8)^2<3E$, we have $H\le2E$ after subtracting $e$.
+    Two suffix rounds suffice.
+\end{itemize}
+First bound the likelihood ratio at the actual $H$, then increase
+the fair suffix length to $V$ and lower the allowance as indicated.
+By \zcref{eq:transfer} the miss probability is at most
+$0.0093+0.0005<0.01$, and the mean at most
+$L+2.45+0.035<L+2.5$. Finally \zcref{eq:count} at $u=1{,}023$,
+$y=512$, $e=0$, with $\phi(n)=\ind\{n>16\}$, gives
+$10{,}000\, C_\phi(u,y)>109\binom uy$. This certifies that six
+extra rounds cannot replace seven.

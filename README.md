@@ -21,7 +21,7 @@ sampling without replacement and unlimited capacity. Even with only the test rul
 [serial stops and verdicts](docs/experiments.md#what-can-be-guaranteed-from-the-log-alone),
 we could bound the mean saving between **2.30 and 23.43 rounds**.
 
-[Try it](#try-it) · [Compare classifiers](#compare-classifiers) · [Offline report](docs/experiments.md#explore-the-results) · [Mathematics](docs/scheduling.md) · [Lean proofs](formal/README.md)
+[Try it](#try-it) · [Compare classifiers](#compare-classifiers) · [Offline report](docs/experiments.md#explore-the-results) · [Paper](paper/paper.tex) · [Mathematics](docs/scheduling.md) · [Lean proofs](formal/README.md)
 
 ## Try it
 
@@ -127,6 +127,15 @@ review continues to the same verdict. Sorting the sample can change
 that deadline probability even when it preserves the test.
 
 ## Explore the evidence
+
+Build the [paper](paper/paper.tex) with TeX Live 2026 from the repository root.
+The figure data are included. No study downloads are needed.
+
+```sh
+latexmk -cd -lualatex -outdir=build paper/paper.tex
+```
+
+Open `paper/build/paper.pdf` to read the result.
 
 | Question                                        | Where to look                                                                                                    |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |

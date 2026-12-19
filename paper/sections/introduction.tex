@@ -1,0 +1,85 @@
+\section{Introduction}
+
+Fifteen voters will compare a new model with the one we use today.
+Eight votes win. We pay for each vote we request. Asking everyone
+at once settles the question in one round, but if the first eight
+voters agree, we have paid for seven votes we did not need. Asking
+one person at a time avoids that expense. It can also take fifteen
+rounds.
+
+We can always ask eight people to start. Suppose the first eight votes
+split seven to one. A single vote could now settle the contest. But if
+the score is four to four, neither side can win without at least four
+more votes. Why wait for four separate replies when we already know
+we need all four?
+
+\begin{figure}[ht]
+  \centering
+  \input{figures/votes}
+  \caption{Both orders give the same 8--7 verdict and require all 15
+    votes. Each box is one adaptive request. The best fixed schedule
+    takes eight rounds in either order. Filled circles favor replacement
+  and open circles favor retention.}
+  \label{fig:votes}
+\end{figure}
+
+Changing only the order of the votes doubles the number of rounds
+in \zcref{fig:votes}. With 1,023 voters the gap is much larger.
+Alternating votes take just ten rounds. A run of 511 votes for one
+side, followed by 511 for the other and a final vote for the first
+side, takes 512. Both counts are optimal if we must respect the order
+and never pay more than a serial review would cost.
+
+\paragraph{What is the cost of waiting?}
+An evaluation team might release a batch of annotation tasks, wait
+for the answers and use them to decide how many tasks to release
+next. Each request and its replies count as one round. The team pays
+for the entire batch when it makes the request. We count rounds,
+whose duration may depend on batch size.
+
+In an earlier study, a sequential test and a fixed-sample test
+sometimes disagreed on whether to adopt a new policy, even when
+offered the same examples in the same order.\footnote{See the
+  \href{https://github.com/romeoahmed/sameverdict/blob/2c7717eef97fbe4ec6de479aa07b97c0ce3c0339/docs/prospective.md\#L82-L98}{archived comparison of sequential and fixed-sample audits}
+(KnowWhen v0.3.0, \S3).}
+To isolate the effect of batching, we hold the decision rule fixed.
+
+Under classical curtailed inspection~\cite{shah1972,corlay2026}, a
+serial reviewer stops as soon as all completions agree. We require
+the full-panel verdict and the serial bill on \emph{every} input.
+Averages can hide large costs. Buying all 1,023 votes costs about
+one extra vote on average for a uniformly shuffled 512--511 split,
+but 511 extra on a unanimous vote.
+
+\paragraph{How much is feedback worth?}
+A fixed schedule checks for a verdict at positions chosen in advance.
+An adaptive schedule can also use the replies to choose its next
+checkpoint. Our rule asks \emph{How soon could the decision become
+final?} Buying through that position minimizes rounds on each input
+in the given order. Suppose every answer sequence is feasible, only
+counts matter and prices are positive. Even a reviewer free to choose
+whom to ask must buy exactly the serial set to stay within the serial
+bill on every input.
+
+For every nonconstant symmetric rule, a single input forces our
+adaptive schedule to follow the optimal fixed checkpoints all the
+way to the last vote. Yet for a one-vote majority in uniformly
+random order, the fixed mean grows as half the panel size and the
+adaptive mean as its base-two logarithm. At 1,023 votes the means
+are 511.00 and 11.60 rounds. We give a sharp integer correction to
+the logarithmic 99\% deadline and extend the rate calculation to
+asymmetric decisions with ties.
+
+\paragraph{What can an evaluation team use?}
+A log may say who won and how many labels the reviewer bought.
+The two rows in \zcref{fig:votes} show what it leaves out. We derive
+the range of round counts consistent with such a record. For the
+paired tests we study, adding the number of ties recovers the
+conditional distribution under exchangeable order.
+
+For a new comparison, we connect the capacity needed by a deadline
+to the power of the test. In one design a verdict arrives within six
+rounds on over 99\% of draws, yet a challenger saving 64 errors in
+512 disagreements can still have less than a one-in-four chance of
+approval. We then measure the effect of feedback on 158 comparisons
+in classification, translation and human preferences.

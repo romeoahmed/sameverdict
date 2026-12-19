@@ -1,0 +1,139 @@
+\section{Counting, data and verification}
+\label{app:evidence}
+
+\subsection{Counting ordered samples without drawing them}
+
+At length $t$, store wins, ties, the number of requests and the paid
+endpoint $j$. Losses follow by subtraction. A decisive state records
+the first stop, verdict, round count and paid endpoint. At an open
+state with $t=j$, issue the next request and update $j$. Then advance
+by $k=\min(g_+,g_-,j-t)$. No intervening answer can decide the rule
+or trigger another request. An increment of $a$ wins and $z$ ties
+has multiplicity $\binom ka\binom{k-a}z$. Add the resulting counts
+at equal states. Each word follows exactly one path, and every
+continuation of merged states has the same effect. This permits
+locating a serial stop inside a paid request without letting the
+dispatcher react to partial replies.
+
+For a stopped prefix of length $s$ with totals $(a,z,b)$, the number
+of ordered ID samples it represents is
+\[
+  (W)_a(Z)_z(L)_b (N-s)_{m-s}.
+\]
+The first three factors assign IDs to the answers and the last
+fills the panel arbitrarily. Divide by $(N)_m$. For a fixed panel
+tally use the multinomial count of its remaining letters instead.
+For \zcref{eq:replay} all these weights cancel.
+
+To obtain all population risks in \zcref{tab:deadline}, initialize
+$C_m(w,z,b)$ with late word counts by tally. For $n=w+z+b>m$ append
+a last symbol to a shorter word without changing the review of its
+first $m$ letters,
+\[
+  C_n(w,z,b)=C_{n-1}(w-1,z,b)+C_{n-1}(w,z-1,b)+C_{n-1}(w,z,b-1).
+\]
+Use zero for negative indices and divide $C_N$ by
+$\binom Nw\binom{N-w}z$. At $e=2$ and 3 the worst six-round
+populations are $(286,32,194)$ and $(290,29,193)$ respectively.
+
+\subsection{Source selection}
+
+The OpenML task IDs are 43, 3917, 9952, 9957, 10093 and 146820
+for binary classification, 6, 28, 2074, 9960, 9985 and 14969 for
+multiclass, and 219, 3904, 7592, 9977, 14952, 14965 and 167120
+for the larger binary tasks. We use scikit-learn 1.10.0~\cite{pedregosa2011}.
+We impute numeric features by the training median and one-hot encode
+nominal features, ignoring unseen categories. Logistic regression
+uses standardized features and a limit of 2,000 iterations. All
+preprocessing is fitted on the training split. The forest uses 100
+trees. Histogram gradient boosting uses 100 iterations without early
+stopping. Both tree methods use seed zero.
+
+The WMT directions are English to German and Chinese to English in
+both years, English to Russian in 2022 and Hebrew to English in 2023.
+We use the segment scores from MT Metrics Eval v2. Besides human
+references, we exclude \texttt{M2M100\_1.2B-B4} for English to German
+in 2022 and \texttt{synthetic\_ref} for English to German and Chinese
+to English in 2023. We sort the remaining names before pairing. A
+final unpaired system contributes no comparisons.
+
+We use the training file of Arena Human Preference 55K at
+\href{https://huggingface.co/datasets/lmarena-ai/arena-human-preference-55k/tree/18c298340948c0e7f7727399fd459cca6ce0ca6f}{revision \texttt{18c2983}}.
+After fixing model sides by name, we count a win if the challenger
+was preferred, a loss if the incumbent was preferred and a tie if
+neither was preferred. In all three studies, counts and weighted
+probabilities remain integers or fractions until export. We round
+each displayed mean independently.
+
+\clearpage
+\subsection{What the formalization covers}
+
+\newcommand{\sourcefile}[2]{%
+  \href{https://github.com/romeoahmed/sameverdict/blob/d35e99951a7a709b137a8df592807788bba3578c/#1}{#2}%
+}
+\newcommand{\lean}[3]{\sourcefile{formal/SameVerdict/#1.lean\#L#2}{\texttt{#3}}}
+
+\zcref{tab:lean} links the results to proofs in Lean~\cite{moura2021}
+and Mathlib~\cite{mathlib2020}, both at version 4.37.1. Round $i$ uses
+\texttt{S.width}$(i-1)$ and the cap is $P(T(x))+e$. Competitors may
+idle, while greedy advances at every open prefix.
+
+\begin{table}[htb]
+  \centering
+  \caption{\sourcefile{formal/README.md}{Proof index} for \texttt{SameVerdict} at revision \texttt{d35e999}.}
+  \label{tab:lean}
+  \small
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+    \toprule
+    Result & Claim & Lean declaration\\
+    \midrule
+    \zcref{lem:endpoint} & Safe endpoints & \lean{Deadline}{87}{Audit.le\_step\_iff}\\
+    \zcref{thm:greedy} & Optimality by deadline & \lean{Deadline}{250}{Audit.deadline\_iff}\\
+    & Executed batches & \lean{Dispatch}{45}{Cutoff.trace\_eq\_greedy}\\
+    \addlinespace
+    \zcref{lem:pivot} & Single replacements & \lean{Decision}{264}{Decision.pivotal\_path}\\
+    & All checkpoints & \lean{Decision}{298}{Decision.tight\_completion}\\
+    \zcref{thm:fixed} & Fixed checkpoints & \lean{Frontier}{182}{Decision.fixed\_iff}\\
+    & Worst case & \lean{Frontier}{293}{Decision.deadline\_iff}\\
+    \zcref{thm:ids} & First batch & \lean{Commitment}{104}{Decision.first\_bill\_iff}\\
+    & Identical purchases & \lean{Rigidity}{203}{Order.zero\_ids}\\
+    & Coverage by round & \lean{Rigidity}{266}{Order.covers\_ids}\\
+    & Success under a shuffle & \lean{Order}{233}{Order.success\_count}\\
+    \addlinespace
+    \zcref{thm:majority} & Worst tally & \lean{Rounds/Majority}{44}{Cutoff.majority\_score\_iff}\\
+    & Mean and tail & \lean{Rounds/Majority}{195}{Cutoff.majority\_bounds}\\
+    & Sharp correction & \lean{Rounds/Majority}{253}{Cutoff.majority\_offset\_iff}\\
+    \zcref{tab:certificate} & Finite certificate & \lean{Rounds/Table}{84}{Words.majorityTable}\\
+    \zcref{thm:rate} & Choice of IDs & \lean{Rounds/Optimality}{59}{Order.minimax}\\
+    \eqref{eq:mean} & Worst mean & \lean{Rounds/Mean}{289}{Cutoff.worstMean\_bounds}\\
+    \eqref{eq:price} & Required allowance & \lean{Rounds/Budget}{269}{Cutoff.budget\_estimate}\\
+    \addlinespace
+    \zcref{prop:price} & Deadline price & \lean{Price}{51}{Audit.required\_le\_iff}\\
+    \eqref{eq:slots} & Available slots & \lean{Rounds/Calendar}{484}{Decision.calendar\_price\_iff}\\
+    \eqref{eq:reserve} & Protected deadline & \lean{Rounds/Calendar}{289}{Cutoff.by\_deadline\_iff}\\
+    \zcref{thm:log} & Attainable rounds & \lean{Rounds/Quotas}{204}{Cutoff.unit\_rounds\_at\_stop\_iff}\\
+    \eqref{eq:replay} & Replay counts & \lean{Counting/Replay}{186}{Cutoff.replay\_count}\\
+    \eqref{eq:tv} & Optimal allocation & \lean{Counting/Allocation}{158}{Allocation.optimal}\\
+    \addlinespace
+    \eqref{eq:sign} & Conditional size & \lean{Sign/Test}{206}{Level.margin\_iff}\\
+    \eqref{eq:power} & Approval count & \lean{Sign/Sampling}{100}{Cutoff.approvals\_eq}\\
+    \zcref{tab:design} & Minimum size criterion & \lean{Sign/Panels}{93}{Cutoff.panel\_minimum}\\
+    \eqref{eq:chainpower} & Timely approval & \lean{Sign/Capacity}{71}{Cutoff.byRound\_bounds}\\
+    \zcref{thm:timely} & Required capacity & \lean{Sign/Capacity}{166}{Cutoff.capacity\_iff}\\
+    & Conditional validity & \lean{Sign/Capacity}{190}{Level.shorten\_valid}\\
+    \bottomrule
+  \end{tabular*}
+\end{table}
+
+We derive the rates in \zcref{thm:rate} and its sign test specialization
+from finite bounds, including \lean{Rounds/Sign}{179}{Level.sign\_minimax}.
+For \zcref{eq:replay} we normalize the counts and mix over tallies.
+Lean uses rational levels. In \zcref{app:design}, pairing gives
+$c_m>m/2$ for \lean{Sign/Unconditional}{208}{Cutoff.optimal\_deadlines}.
+
+Lean checks the 512--511 obstruction. Python checks the
+\sourcefile{benchmarks/tails.py}{million-vote bounds} and the
+\sourcefile{benchmarks/power.py}{512-disagreement design}. The
+\sourcefile{src/sameverdict/schedule.py}{scheduler} uses constant
+capacity. The proofs allow varying capacities. Python and the
+empirical results lie outside the formalization.

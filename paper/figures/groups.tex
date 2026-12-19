@@ -1,0 +1,36 @@
+\begin{tikzpicture}[chart,x=1mm,y=-8.15mm]
+  \pgfplotstableread[col sep=comma]{figures/groups.csv}\groupsdata
+  \node[heading] at (53,-1.63) {Mean rounds};
+  \node[heading] at (115,-1.63) {Saving at least 10 rounds};
+  \fill[ink!5] (-.5,5.54) rectangle (147,6.46);
+  \foreach \v in {0,10,20,30}{
+    \draw[guide] (31+1.45*\v,-.45) -- (31+1.45*\v,6.45);
+    \node[tick] at (31+1.45*\v,6.93) {\v};
+  }
+  \foreach \v in {0,25,50,75,100}{
+    \draw[guide] (85+.44*\v,-.45) -- (85+.44*\v,6.45);
+    \node[tick] at (85+.44*\v,6.93) {\v\%};
+  }
+  \fill[ink] (31,-.86) circle[radius=2.35pt] node[right=2pt]{Adaptive};
+  \fill[copper] (58,-.86) +(-.76,-.093) rectangle +(.76,.093);
+  \node[copper,right] at (59,-.86) {Fixed};
+  \draw[slate,line width=.85pt,|-|] (85,-.86)--(90,-.86);
+  \node[right] at (90,-.86) {Bounds from records};
+  \fill[ink] (128,-.86) circle[radius=2pt] node[right=2pt]{Replay};
+  \pgfplotstableforeachcolumnelement{group}\of\groupsdata\as\group{
+    \let\j\pgfplotstablerow
+    \node[left] at (29.6,\j) {\group};
+    \pgfplotstablegetelem{\j}{adaptive}\of\groupsdata \let\early\pgfplotsretval
+    \pgfplotstablegetelem{\j}{fixed}\of\groupsdata \let\late\pgfplotsretval
+    \pgfplotstablegetelem{\j}{lower}\of\groupsdata \let\lowerbound\pgfplotsretval
+    \pgfplotstablegetelem{\j}{upper}\of\groupsdata \let\upperbound\pgfplotsretval
+    \pgfplotstablegetelem{\j}{replay}\of\groupsdata \let\estimate\pgfplotsretval
+    \draw[slate!55,line width=.85pt] (31+1.45*\early,\j)--(31+1.45*\late,\j);
+    \fill[ink] (31+1.45*\early,\j) circle[radius=2.35pt];
+    \fill[copper] (31+1.45*\late,\j) +(-.76,-.093) rectangle +(.76,.093);
+    \draw[slate,line width=.85pt,|-|] (85+.44*\lowerbound,\j)--(85+.44*\upperbound,\j);
+    \fill[ink] (85+.44*\estimate,\j) circle[radius=2pt];
+    \node[anchor=east,ink,font=\footnotesize] at (147,\j)
+    {\pgfmathprintnumber[fixed,precision=2,fixed zerofill]{\estimate}\%};
+  }
+\end{tikzpicture}

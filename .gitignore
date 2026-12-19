@@ -22,3 +22,6 @@ Thumbs.db
 
 # Lean
 /formal/.lake/
+
+# Paper
+/paper/build/

@@ -1,0 +1,32 @@
+\definecolor{ink}{HTML}{105E67}
+\definecolor{copper}{HTML}{A24420}
+\definecolor{slate}{HTML}{49586C}
+
+\tikzset{
+  chart/.style={font=\small},
+  guide/.style={draw=slate!22,line width=.35pt},
+  tick/.style={font=\footnotesize,text=slate},
+  heading/.style={font=\small\bfseries},
+  value/.style={font=\footnotesize\bfseries},
+  fixed/.style={color=copper,dashed,line width=1pt},
+  adaptive/.style={color=ink,line width=1.1pt}
+}
+\pgfplotsset{
+  paper/.style={
+    scale only axis,axis lines*=left,axis line style={slate!60},
+    tick align=outside,major tick length=2pt,tick style={slate!65},
+    tick label style={tick},label style={font=\small},title style={heading},
+    ymajorgrids,grid style={guide},minor tick num=0,
+    table/col sep=comma,clip=false
+  }
+}
+
+\NewSocketPlug{caption/label}{bold}{\textbf{#1.}\enspace}
+\AssignSocketPlug{caption/label}{bold}
+\AddToHook{cmd/@makecaption/before}{\small}
+\AddToHook{env/table/begin}{%
+  \small
+  \setlength{\belowcaptionskip}{\abovecaptionskip}%
+  \setlength{\abovecaptionskip}{0pt}%
+  \renewcommand{\arraystretch}{1.14}%
+}

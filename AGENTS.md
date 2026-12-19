@@ -51,3 +51,11 @@ uv run --locked --group report flask --app report run
 On macOS, use `open runs/report.html` to view an existing offline copy.
 After presentation changes, [export a fresh copy](docs/experiments.md#explore-the-results)
 and compare its charts with the [study results](docs/experiments.md).
+
+## Update the paper
+
+Format the sources with `tex-fmt -r paper` from the repository root.
+[Build the paper](README.md#explore-the-evidence) with LuaLaTeX and Biber.
+To refresh figure data from `runs/benchmark.csv` and `runs/results.json`,
+run `uv run --locked python -m paper.data` from the repository root.
+Check the tables and quoted values against the same exports.

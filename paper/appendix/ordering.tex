@@ -1,0 +1,116 @@
+\section{Buying by identity}
+\label{app:order}
+
+We prove \zcref{thm:ids} and give its population version. Fix any
+independent random seed of a reviewer whose decisions and cap are
+valid for every input. Write $z$ for the public assignment and $y$
+for the answers in query order. Use a fixed ordering within each
+committed batch. After stopping, append the unused IDs in public order.
+
+\paragraph{Which replies suffice?}
+A set of replies is decisive precisely when it contains a certificate.
+Indeed the unobserved IDs can be filled in any way, and a permutation
+does not change the verdict. Thus a reviewer buying $Q$ units must
+have $Q\ge T(y)$. We may simulate the reviewer on any stream $y$ by
+placing its answers at the requested IDs to obtain $z=\phi(y)$.
+Reading the answers back in query order inverts this map, since
+the next request depends only on earlier replies. Hence $\phi$ is
+a bijection within each multiset.
+
+\subsection{Forcing a prefix}
+
+Suppose $t$ replies have left the decision open and all units bought
+so far lie in $[s]$, where $s\ge b_y(t)$. We claim that on some
+compatible assignment the public reviewer stops by $s$ and the
+other reviewer must buy every ID in $[s]$.
+
+Apply \zcref{lem:pivot} to the query history. It gives two words
+differing only at $s$, with different verdicts. One decides at $s$.
+Serve requests inside $[s]$ from the first $s$ letters of that word
+in order of arrival. Serve each outside ID with the letter at its
+public position. This preserves the history. Until the last inside
+ID is requested, the two words produce identical replies under this
+construction. Exactness forces that last purchase. The public prefix
+is now a permutation of the deciding certificate, proving the claim.
+
+Apply the claim before the first batch with $s=d$. The final set
+must sometimes contain $B\cup[d]$ with public stop $d$. Conversely,
+buy $B$ and fill missing IDs in public order until decisive. At a
+public stop $s$ the final set lies in $B\cup[s]$, so the bill is at
+most $P(s)+\sum_{j\in B\setminus[s]}p_j$. The second term is largest
+at $s=d$. More generally,
+for an inclusion-monotone cost $C$ and nondecreasing cap $G(s)$, the
+same two arguments give the exact test
+$C(B\cup[s])\le G(s)$ for every $d\le s\le m$.
+
+\paragraph{Zero allowance.}
+Consider a first request reaching outside $[b_y(t)]$ while open.
+All earlier purchases lie inside, by monotonicity. Force that prefix
+as above. The reviewer has committed to an extra ID as well as the
+whole prefix on an input whose serial set lies inside it. Positive
+prices exclude this. Thus each batch lies in $[b_y(t)]$.
+
+Let $s=T(z)$ and $u=T(y)$. While purchases lie in $[s]$, reorder its
+public certificate to start with the observed answers. This witnesses
+$b_y(t)\le s$, so all purchases up to the first decisive batch stay
+in $[s]$. They also lie in $[u]$, since $y$ witnesses $b_y(t)\le u$.
+At least $u$ distinct purchases are necessary. Thus the set equals
+$[u]\subseteq[s]$, which itself forces a public decision, giving
+$s\le u$. Hence $u=s$, and the cap excludes any further purchases.
+
+With unlimited capacity, the greedy public prefix contains every
+ID bought by the other reviewer after each round. To see the
+induction step, take a fastest deciding extension of the current
+greedy prefix. Its certificate contains the other reviewer's replies.
+Their earliest possible stop is therefore no later. Their next
+request lies in the next greedy prefix. This proves the pointwise
+comparison.
+
+\subsection{Uniform placement and arbitrary allowance}
+
+Assume now that $p_1\le\cdots\le p_m$. After $t$ replies in query
+order put $b=b_y(t)$. Some purchased IDs may lie outside $[b]$.
+Keep those answers in place and copy each into a vacant position
+inside $[b]$. Fill the remaining $b-t$ vacancies with the rest of a
+fastest certificate. This public assignment preserves every reply
+so far and decides by $b$. A request bringing the purchase count to
+$j$ must therefore satisfy
+\[
+  P(j)\le\text{cost of the }j\text{ IDs}\le P(b)+e .
+\]
+The first inequality uses the order of prices. Including capacity
+gives the bound $J_i(y,t)$ in query order. The induction of
+\zcref{thm:greedy} gives $R(y)\le R_A(\phi(y))$ for reviewer $A$.
+Since $\phi$ preserves verdict and is a bijection, averaging proves
+\zcref{thm:ids}. For any nonempty finite family $\mathcal H$ of
+histograms and any loss $\ell(v,r)$ nondecreasing in $r$,
+\[
+  \min_A\max_{H\in\mathcal H}\E_H\ell(D,R_A)
+  =\max_{H\in\mathcal H}\E_H\ell(D,R).
+\]
+Here $\E_H$ uses uniform placements. Charging one for a late decision
+or a verdict outside a desired set covers timely approval.
+
+Even without a cap, $P(T(y))$ lower-bounds the actual bill. Its law
+under uniform placement is the serial bill law. Zero-allowance greedy
+therefore minimizes every price quantile and the mean. Under an
+exchangeable law with positive mass on every word of a finite alphabet,
+equality in the mean forces equality on every stream. The endpoint
+bound in query order then holds with $e=0$, so greedy also minimizes
+mean rounds among mean-price minimizers.
+
+\paragraph{Sampling from a population.}
+Draw a uniform ordered panel of distinct IDs from a population with
+fixed totals. Prices refer to panel positions. The reviewer may know
+which IDs were drawn. For any assignment of answers to population IDs,
+greedy has the same expected loss over draws. For an arbitrary reviewer,
+its worst expected loss over assignments is at least its average over
+uniform assignments. Conditional on the drawn IDs and panel counts,
+that average obeys the uniform-placement comparison above. This proves
+minimax optimality over assignments even with access to the drawn IDs.
+
+The price order matters. For an OR with prices $(1,3,1,1)$, capacity
+two and $e=2$, public greedy takes three rounds on all zeros. Buying
+$(1,3)$, then $(2,4)$ if necessary, always takes at most two.
+The second batch implies a public stop of at least two, so its total
+bill of six is legal.

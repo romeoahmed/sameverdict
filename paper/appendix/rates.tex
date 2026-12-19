@@ -1,0 +1,164 @@
+\section{A bound in both directions for shuffled cutoffs}
+\label{app:rates}
+
+We prove \zcref{thm:rate}. Write $G_i$ for the endpoint after $i$
+requests, held fixed once the review finishes. Set
+\[
+  a=\sqrt q,\quad h=e/\rho,\quad \bar h=E/\rho,\quad
+  C_i(w)=a^i\sqrt{m+w},\quad \kappa=\frac{2}{1-\exp(-1)}.
+\]
+For $z\ge0$ define
+\begin{align*}
+  \xi(z)&=\sqrt{z/2},&
+  \omega(z)&=\sqrt{\frac{z+a/(1-a)}{2}},&
+  Z(z)&=\xi(z)^2/\rho^2,\\
+  \Delta_+(z)&=\frac{2A+\omega(z)}{2a(1-a)},&
+  \Delta_-(z)&=\frac{\omega(z)}{a(1-a)}.
+\end{align*}
+We give sufficient conditions for two tail bounds. For $0\le w\le h$
+and integers $r,j\ge0$,
+\begin{align}
+  [C_r(w)+\Delta_+(z)]^2<w+jE
+  &\ \Longrightarrow\ \Pr_H(R>r+j)\le\kappa\exp(-z),
+  \label{eq:upper}\\
+  C_r(\bar h)>\sqrt{\bar h+Z(z)}+\Delta_-(z+1)
+  &\ \Longrightarrow\ \Pr_{H_\star}(R\le r)\le\kappa\exp(-z).
+  \label{eq:lower}
+\end{align}
+The first is uniform over regular tallies. The second needs only
+the specified binary tally.
+
+\subsection{Sampling at deterministic lengths}
+
+For a uniform permutation of $n>0$ scores in $[0,1]$ with partial
+sums $S(t)$, Hoeffding's reduction~\cite[Theorem~4]{hoeffding1963}
+gives the following bound for fixed $u=n-t$~\cite[Proposition~1.2]{bardenet2015}.
+\begin{equation}
+  \left|S(t)-\frac tn S(n)\right|\le \xi(z)\sqrt u
+  \quad\text{except with probability at most }2\exp(-z).
+  \label{eq:sample}
+\end{equation}
+For $u>0$, apply the one-sided bound to the last $u$ scores and
+their complements. At $u=0$ the deviation is zero. We use $n=m$
+and $n=T-1$. Given $T$ and the multiset of the first $n$ answers,
+every permutation of these answers still leaves the decision open at
+$n$ and decided at $n+1$. An earlier decision would persist. Thus
+their order is uniform. We may choose one deterministic $u$ for each
+$n$ and average the bound without paying a factor of $m$. The case
+$n=0$ needs no estimate.
+
+We will propagate a bound from step $i$ at parameter $z+1$ to step
+$i+1$ at $z$. If each step can introduce a new failure with probability
+at most $2\exp(-z)$ and the initial bound always holds, induction gives
+failure probability at most $\kappa\exp(-z)$ at each fixed step.
+Indeed $\kappa\exp(-1)+2=\kappa$. To propagate the errors, set
+$J_c(z)=(c+\omega(z))/(1-a)$. Concavity of the square root and
+$a\omega(z+1)^2+(1-a)\xi(z)^2=\omega(z)^2$ give
+\begin{equation}
+  aJ_c(z+1)+c+\xi(z)\le J_c(z).
+  \label{eq:absorb}
+\end{equation}
+
+\subsection{The last open position gives an upper bound}
+
+Give wins, losses and ties scores $1,0,\theta$, respectively.
+With $v$ wins and $j'$ ties by $t$, the true credit toward approval
+is $W(t)=v+c_m-c_{m-j'}$. Put $n=T-1$, $u=n-t$ and $g=W-S$.
+Since the decision is open at $n$, \zcref{eq:regular} applies up to
+that position. Thus
+\[
+  |g(t)-(t/n)g(n)|\le |g(t)-g(n)|+(u/n)|g(n)|
+  \le A\sqrt u+(u/n)A\sqrt n\le2A\sqrt u .
+\]
+The gaps are $c_m-W(t)$ and $m+1-c_m-t+W(t)$. Both start at least
+at $d$ and remain positive at $n$. Interpolating between these
+endpoints and applying \zcref{eq:sample} yields
+\[
+  \min(g_+,g_-)\ge (u/n)d-(2A+\xi(z))\sqrt u
+  \ge \rho u-(2A+\xi(z))\sqrt u.
+\]
+
+On paths still open after round $i$ write $s_i=n-G_i$. We claim
+$\sqrt{s_i+w}\le U_i(z)=C_i(w)+\Delta_+(z)$ outside the stated tail.
+It holds at zero. Suppose the next round also leaves the path open
+and the previous bound holds at $z+1$. Then
+\[
+  u=\min\{n,\lfloor U_i(z+1)^2-w\rfloor\}\ge s_i>0 .
+\]
+This is a deterministic distance given $n$. Since $n-u\le G_i$,
+monotonicity of the endpoint lets us use the gap bound at $n-u$.
+It gives $s_{i+1}\le qu+(2A+\xi(z))\sqrt u-e$. Now
+$qu-e+w\le q(u+w)$. Completing the square and using
+\zcref{eq:absorb} with $c=2A$ gives
+\[
+  \sqrt{s_{i+1}+w}\le a\sqrt{u+w}+\frac{2A+\xi(z)}{2a}\le U_{i+1}(z).
+\]
+Only a failure of \zcref{eq:sample} can break this step.
+Since $R>r+j$ requires $s_r\ge jE$, this proves \zcref{eq:upper}.
+
+\subsection{The last required sign gives a lower bound}
+
+On $H_\star$ mark the $d$ copies of the sign with smaller quota.
+Write $X(u)$ for their count in the final $u$ positions. Every mark
+is necessary. By \zcref{eq:sample} and $0\le ud/m-\rho u\le1$,
+\[
+  \rho u-\xi(z)\sqrt u\le X(u)\le\rho u+1+\xi(z)\sqrt u .
+\]
+For $v_i=m-G_i$ we claim $\sqrt{v_i+\bar h}\ge
+L_i(z)=C_i(\bar h)-\Delta_-(z)$ except on the stated tail. This holds
+at zero. If $L_i(z+1)\le\sqrt{\bar h}$, \zcref{eq:absorb} gives the
+next bound directly. Otherwise on the preceding good event put
+$u=\lceil L_i(z+1)^2-\bar h\rceil\le v_i$. The map
+$t\mapsto\min(m,t+X(m-t)+e)$ bounds the next endpoint even on
+finished paths. It is nondecreasing because one position removes
+at most one mark. Apply this bound at $m-u\ge G_i$. Therefore
+\[
+  q(u+\bar h)\le v_{i+1}+\bar h+\xi(z)\sqrt u
+\]
+because $\rho\bar h=e+1$. Put $x=a\sqrt{u+\bar h}$ and
+$y=\sqrt{v_{i+1}+\bar h}$. When $x>y$, divide
+$x(x-y)\le x^2-y^2\le \xi(z)\sqrt u$ by $x$. In either case
+$y\ge x-\xi(z)/a\ge L_{i+1}(z)$ by \zcref{eq:absorb}.
+
+If the premise of \zcref{eq:lower} holds, the same argument gives a
+deterministic unread suffix of length
+$u=\lceil L_r(z+1)^2-\bar h\rceil>Z(z)$ on the preceding good event.
+One more application of \zcref{eq:sample} gives $X(u)>0$.
+A required mark remains, proving \zcref{eq:lower}.
+
+\subsection{Taking means and inverting the bounds}
+
+Put $r_0=\log(m/E)/(-\log q)$. At $r=\lceil r_0\rceil$,
+$C_r(0)^2\le E$. Since $1/\sqrt2\le a\le\sqrt{1-\delta}$, the
+squared errors are at most a constant times $1+z$ with the constant
+depending only on $\delta,A$. Taking $w=0$ in \zcref{eq:upper}
+bounds the upper deviation from $r_0$ by $O_{\delta,A}(1+z)$
+outside probability $\kappa\exp(-z)$. In \zcref{eq:lower} the squared
+threshold is at most $C E(1+z)$ for a constant $C>1$ depending on
+$\delta$. Every integer $r<r_0-\log(C(1+z))/\delta$ satisfies
+$q^r m>CE(1+z)$. Apply \zcref{eq:lower} at the largest such
+nonnegative integer, if any. Integrating the two tails gives
+\zcref{eq:mean} by \zcref{thm:ids}.
+
+For the price take $w=h$, $j=0$ and choose $z$ with
+$\kappa\exp(-z)<\min(\eta,1-\eta)$. At $t=a^r$ define
+$f(x)=x-t\sqrt{m+x^2}$. The reverse triangle inequality gives
+\[
+  f(x)-f(y)\ge(1-t)(x-y)\quad(x\ge y),\qquad
+  f(\sqrt{\pi_r/\rho})=0 .
+\]
+Thus $\sqrt h$ a sufficiently large constant above the root ensures
+\zcref{eq:upper}, since $1-t\ge1-\sqrt{1-\delta}$.
+Likewise $\sqrt{\bar h}$ sufficiently far below it ensures
+\zcref{eq:lower}, using $\sqrt{\bar h+Z}\le\sqrt{\bar h}+\sqrt Z$.
+Rounding the allowance and shifting it by one change its square root
+by at most a constant. Hence
+$|\sqrt{e_r^\star}-\sqrt{\pi_r}|=O_{\delta,A,\eta}(1)$.
+Squaring gives \zcref{eq:price}.
+
+For the million-vote example use $\rho=1/2$, $A=0$, $r=7$.
+At $e=3{,}308$, \zcref{eq:lower} with $z=1.17$ bounds success on
+$H_\star$ strictly below 99\%. At $e=4{,}386$, \zcref{eq:upper}
+with $z=5.76$, $w=h$ and $j=0$ bounds failure below 1\% at every
+tally. The checks use rational upper bounds on the errors and lower
+Taylor sums for positive exponentials.

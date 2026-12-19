@@ -1,0 +1,258 @@
+\section{Which paths can a review follow?}
+\label{app:paths}
+
+We give the path construction behind \zcref{eq:reserve,eq:log}.
+First fix a serial stop $s$. For any price list, allowance and
+capacities, a larger path $b_x$ means earlier or equal completion,
+by the induction of \zcref{thm:greedy}. In fact, this comparison
+is exact. With unit prices, no allowance and singleton requests
+except for one unlimited request after $t<s$ answers, the count is
+$t+1+s-b_x(t)$. Knowing completion times on these schedules recovers
+the whole path.
+
+Even when stops differ, $R_x\le R_y$ for every common schedule
+precisely if $T_x\le T_y$ and $b_x(t)\ge\min\{T_x,b_y(t)\}$ for
+$t<T_x$. Sufficiency follows by the same induction, clipping at
+$T_x$. Singleton requests test the stop inequality. To detect a
+path violation put $k=b_x(t)<\min\{T_x,b_y(t)\}$. Set all prices
+to one except $p_{k+1}=m+1$, and allow $e=m$. Buy $t$ units first
+if $t>0$, then allow unlimited capacity. Only $y$ can cross the
+surcharge in the next round, and it reaches the end.
+
+\subsection{Extremes given a verdict}
+
+Keep the notation $q,p,n,s$ of \zcref{sec:logs}. A path $b_t$
+through a stop $s$ with the specified verdict is feasible precisely
+when $b_0=d$, $b_s=s$ and
+\begin{align}
+  &t<b_t,\qquad b_{t+1}-b_t\in\{0,1\},\qquad 2b_t\le n+t
+  &&(0\le t<s),\label{eq:path}\\
+  &q\le p\quad\text{or}\quad 2b_j=n+j\text{ for some }j<s.\nonumber
+\end{align}
+Indeed the two remaining quotas in increasing order are $b_t-t$
+and $n-b_t$. Each answer spends one unit of one quota. An initially
+larger quota must meet the smaller one to win. Conversely spend from
+the smaller quota when $b$ is flat and from the larger when $b$
+rises. At equality the ceiling forces a flat step. From a meeting
+onward choose the deciding side as the smaller side, or do so from
+the start when $q\le p$. Wins and losses alone realize the path.
+
+Clipping $B_+$ in \zcref{eq:fast} at $s$ meets these conditions.
+For $q>p$ equality occurs at $j=q-p$. To find the other extreme,
+write
+\[
+  I_s=
+  \begin{cases}
+    \{q\} & q\le p,\\
+    \{q,q+1,\ldots,s\} & q>p,
+  \end{cases}
+  \qquad w_a=\min(d,n-a).
+\]
+Define the family
+\begin{equation}
+  A_{a,w}(t)=\max\{d,t+1,\min(a,t+w)\}\qquad(t<m).
+  \label{eq:pivot}
+\end{equation}
+For $a\in I_s$, $A_{a,w_a}$ clipped at $s$ is feasible. It is the
+least path reaching height $a$ by $a-w_a$. Earlier it must be at
+least $t+w_a$ to climb fast enough. Later it must stay at least $a$.
+The ceiling holds since $a+w_a\le n$. For $q>p$, any compatible
+path meets at some height $a$, where $j=2a-n$ and $w_a=n-a$.
+Thus it dominates one of these paths. For $q\le p$ the only candidate
+is $\max(d,t+1)$.
+
+At zero allowance with unit prices and unlimited capacity, iterating
+\zcref{eq:pivot} gives the round count in \zcref{sec:logs}.
+For $q\le p$ this is $s-d+1=p-h+1$, which dominates
+$\lceil q/h\rceil$ because $q\le p\le h(p-h+1)$.
+This proves both endpoints of \zcref{eq:log}.
+
+\paragraph{Arbitrary schedules.}
+Run each candidate to horizon $m$ by \zcref{eq:jump}, using its
+path in place of $b_x$. Let $x_r(a)$ be the endpoint for
+$A_{a,w_a}$ and $u_r$ the endpoint for $B_+$, holding at $m$
+after exhaustion. Clipping the path at $s$ clips the endpoints at
+$s$ for the purpose of timing. A base beyond $s$ can already pay
+for $s$, and a smaller base is unchanged. A slow candidate applies
+only to stops $s\ge a$. Its first possible miss is therefore
+$\max(a,x_r(a)+1)$. Put
+\begin{equation}
+  g_r^v=\min_{a\in I_m}\max\{a-1,x_r(a)\},\qquad
+  H_v(t)=\Pr(V=v,T\le t).
+  \label{eq:guarantee}
+\end{equation}
+Writing $V$ for the verdict, the sharp bounds are
+\[
+  H_v(g_r^v)\le\Pr(V=v,R\le r)\le H_v(u_r).
+\]
+A slowest compatible word can depend on the schedule. For $m=9$,
+$q=7$ and $s=8$ the two choices of $a$ take five and four rounds
+at capacity two and no allowance. With unlimited capacity and one
+extra unit they take two and three. There is no common slowest word
+here, since any word must dominate at least one of the two candidates.
+
+\subsection{Why the round counts have no gaps}
+
+Fix the multiset through the first decision at $s$ for any symmetric
+rule and fix the suffix. With the deciding letter held last, all
+permutations of the first $s-1$ positions preserve the stop. To
+change the deciding letter, move another eligible letter next to it
+and swap the pair. These moves connect all admissible orders.
+
+One adjacent swap changes the multiset of at most one prefix, say
+at $k$. The two paths $b,f$ can therefore differ only at $k$.
+Write $x_i,y_i$ for the respective endpoints clipped at $s$.
+Either of the following conditions keeps the counts within one round.
+\begin{itemize}
+  \item With nondecreasing prices, $F_e(j+1)\le F_e(j)+1$ by
+    shifting the affordable block one place earlier. If $y_i\le x_i+1$
+    then $f(y_i)\le b(x_i)+1$, since the paths agree at $x_i$ or
+    $x_i+1$ and have unit steps. The capacity and price bounds preserve
+    $y_{i+1}\le x_{i+1}+1$.
+  \item With nondecreasing capacities, induct on $y_i\le x_{i+1}$.
+    If $x_{i+1}=k$ the two runs have agreed up to that endpoint.
+    Otherwise $f(y_i)\le f(x_{i+1})=b(x_{i+1})$ while open. The later
+    request has at least as many slots, giving $y_{i+1}\le x_{i+2}$.
+\end{itemize}
+Interchange the two paths to obtain the reverse comparisons. Moving
+between any two orders cannot skip a round count. For a cutoff, the
+extreme paths above use no ties and have the same stopped counts
+for a given verdict. This completes \zcref{thm:log}.
+
+If both conditions fail, gaps are possible. For two wins in four
+votes take prices $(1,1,2,1)$, $e=1$ and capacities $(1,3,1,1)$.
+Approval at four takes four rounds after a first win and two after
+a first loss. Three rounds cannot occur.
+
+\paragraph{Detecting a saving early.}
+At unit prices, zero allowance and unlimited capacity, put
+$S=R_{\fixed}-R$. Every follow-up batch of width $w$ saves $w-1$
+rounds. The widths never increase, so a singleton ends all further
+savings. Before the batch first certifying $S>k$, the preceding
+follow-up batches therefore each used $w\ge2$ answers and saved a
+total of at most $k$. Since $w\le2(w-1)$, at most $2k$ such answers
+are needed. The next width is known before its replies arrive.
+Consequently the first $\min(m,d+2k)$ answers determine $S>k$.
+
+\subsection{Capacity and the cost of a calendar}
+\label{app:capacity}
+
+For \zcref{eq:slots} sort the surviving widths as
+$L_{(1)}\le\cdots\le L_{(r)}$ and put $A_j=\sum_{i\le j}L_{(i)}$.
+The sum of capped widths is $\min_{0\le j\le r}\{A_j+(r-j)E\}$,
+by splitting after the last width at most $E$. If $A_r<M$ the
+deadline is impossible. Otherwise the least allowance is
+\[
+  \max_{0\le j<r}\left\lceil\frac{M-A_j}{r-j}\right\rceil-1 .
+\]
+At zero allowance, finishing every input by round $H$ simply
+requires total capacity at least $d$ in the first
+$\max\{0,H-(m-d)\}$ rounds.
+
+For nondecreasing prices it is always safe to move larger capacities
+earlier. Set $G(t)=F_e(b_x(t))$, $f_k(t)=\min(t+k,G(t))$.
+The steps of $G$ have height at most one. For $a\le c$,
+$f_c(f_a(t))$ is bounded by $t+a+c$, $G(f_c(t))$ and $G(t)+a$.
+The minimum of these three quantities is $f_a(f_c(t))$. If the
+smaller first request already decides, the larger does too. Otherwise
+monotonicity carries the comparison forward. Repeated adjacent
+exchanges prove the claim.
+
+\paragraph{Preserving a selected deadline.}
+For \zcref{eq:reserve} let an unlimited review buy $w>0$ in round
+$i\ge2$. All earlier widths are at least $w$ and the first is $d$.
+Both quotas are at least $w$ at the start of this round. Hence
+$n\ge d+(i-2)w+2w$, giving $w\le\min(d,\lfloor M/i\rfloor)$.
+
+Suppose the first clipped request occurs at $i\le H$. Then $i\ge2$
+and its intended width is at least $k_i+1$. The peak bound just
+proved forces $k_i\ge1+\lfloor(M-H)/(i-1)\rfloor$. The capped
+review has now read at least
+\[
+  d+(i-2)(k_i+1)+k_i\ge m-(H-i)
+\]
+units. Singletons suffice for the remaining rounds.
+
+For necessity fix $i\le H$, put $w=K_i(H)$, $u=d+(i-1)w$ and
+$s=u+H-i$. The bounds on $w$ give $u+w\le n$ and $s\le m$.
+Use \zcref{eq:pivot} with $a=u$ and this $w$, clipped at $s$,
+choosing the smaller initial quota to decide. It satisfies
+\zcref{eq:path}. The unlimited widths are $d$, then $i-1$ copies
+of $w$, then $H-i$ singletons. If $k_i<w$, the capped policy
+reaches at most $u-1$ in round $i$. The path is bounded by
+$\max(u,t+1)$, so the policy misses $H$ even with unlimited
+capacity in every other round. This includes $i=1$. Since $K_i(H)$
+is nonincreasing in $H\ge i$, the earliest remaining protected
+deadline gives the simultaneous requirement.
+
+\subsection{Compatibility of a proposed distribution}
+\label{app:allocation}
+
+Let record $i$ have mass $p_i$ and a nonempty finite set $X_i$ of
+possible outcomes. A compatible law $P$ allocates each $p_i$ among
+the columns in $X_i$. For target law $Q$ and set of outcomes $B$
+write $C(B)=\sum_{i:X_i\subseteq B}p_i$. By Artstein's selection
+theorem~\cite{artstein1983}, $Q$ is compatible exactly when $Q(B)\ge C(B)$
+for every $B$. The distance to compatibility equals the largest deficit,
+\begin{equation}
+  \min_P d_{\TV}(P,Q)=\max_B\{C(B)-Q(B)\}.
+  \label{eq:tv}
+\end{equation}
+Indeed for every real $c$, one allocation simultaneously attains
+\[
+  \min_P\sum_j\pos{P_j-Q_j-c}=\max_B\{C(B)-Q(B)-c|B|\}.
+\]
+The right side is a lower bound by summing over $B$. Choose an
+allocation minimizing $\sum_j(P_j-Q_j)^2$ on the compact feasible
+set. Each record sends mass only to choices with least residual
+$P_j-Q_j$, since a small transfer to a lower one would improve the
+objective. For $B=\{j:P_j-Q_j>c\}$ every contributing record must
+therefore have all choices in $B$. Thus $P(B)=C(B)$ and equality
+holds. At $c=0$ this is \zcref{eq:tv}.
+
+The common minimizer also follows from least majorization~\cite{schoot2025}.
+By the selection criterion, the residuals $P-Q$ form the base
+polyhedron of $B\mapsto 1-C(B^c)-Q(B)$, a submodular function
+since $1-C(B^c)$ counts the mass of sets meeting $B$.
+
+For intervals $X_i$, a set decomposes into runs of consecutive
+columns and each contained interval belongs to a single run.
+Testing intervals suffices for compatibility. To compute the
+distance, let $D_b$ be the maximum deficit before column $b$.
+Then $D_0=0$ and
+\[
+  D_{b+1}=\max\left\{D_b,\ \max_{0\le a\le b}
+  (D_a+C([a,b])-Q([a,b]))\right\}.
+\]
+A maximizing set either omits $b$ or has a final run ending there.
+Combining adjacent runs can only increase the deficit. The same
+calculation applies to savings by reversing each interval about the
+fixed round count of its record.
+
+\paragraph{When may a log omit a field?}
+For entries fixing a length $s$, group the qualifying prefixes by
+histogram. Their conditional outcome law is identical for every
+population of size $N\ge m$ on which the entry occurs if and only
+if the uniform laws agree across all nonempty groups. Sufficiency is
+mixing. For necessity, let $A_h$ count qualifying prefixes of
+histogram $h=(a,z,\ell)$ having one outcome and $B_h$ all qualifying
+prefixes there. A common probability $p$ gives
+\[
+  \sum_h (W)_a(Z)_z(L)_\ell (A_h-pB_h)=0
+\]
+for every population $(W,Z,L)$, where $(v)_j$ denotes a falling
+factorial. Evaluate at $(a,z,\ell+N-s)$. The coefficient of $h$
+is positive and all other contributing groups have fewer wins plus
+ties. Induction gives $A_h=pB_h$ in each group.
+Xiong et al.~\cite[Theorem~2.1]{xiong2002} condition on a sufficient
+statistic to remove the parameter from the stopping probability.
+Here we ask when replay remains independent of the population
+after pooling histograms.
+
+In the conditional sign test at $N=128$, $m=8$, $\alpha=0.05$ and
+zero margin, $(c_5,c_6,c_7,c_8)=(5,6,7,7)$. Five wins with three
+ties and six wins with two ties both first approve at eight in
+every order. With unit prices, no allowance and unlimited capacity,
+a saving occurs exactly when the first two votes are wins. The two
+probabilities are $10/28$ and $15/28$. Thus the verdict and stop
+alone need not determine the law.

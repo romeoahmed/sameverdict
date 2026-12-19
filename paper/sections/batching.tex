@@ -1,0 +1,121 @@
+\section{How many labels can we request at once?}
+\label{sec:batching}
+
+Fix an ordered panel of $m$ units. A unit can be one annotation or two
+scores that must be purchased together. An input $x$ lists the answers
+in panel order. The rule $D$ assigns a verdict to every feasible input.
+Write $y\sim_t x$ when the first $t$ answers agree. All minima over
+inputs below range over feasible completions. The serial stop is
+\begin{equation}
+  T(x)=\min\{t: D(y)=D(x)\text{ for all }y\sim_t x\}.
+  \label{eq:stop}
+\end{equation}
+Here $0\le t\le m$. A prefix with $t<T(x)$ is \emph{open}. It has two
+completions with different verdicts, so no exact reviewer can stop
+there. A constant decision requires no labels.
+
+\subsection{The largest safe batch}
+
+A policy chooses a nonempty block of the next unread units using only
+the replies it has received. It must return $D(x)$ for every $x$.
+For now, each unit costs one, batches have unlimited capacity, and we
+permit no extra purchases. Every legal policy must therefore stop
+at exactly $T(x)$. The policy does not know this position in advance.
+
+\begin{lemma}[note=Largest safe request,label=lem:endpoint]
+  For any prefix define
+  \begin{equation}
+    b_x(t)=\min_{y\sim_t x}T(y).
+    \label{eq:endpoint}
+  \end{equation}
+  If the prefix is open, a request through position $j$ is legal
+  exactly when $t<j\le b_x(t)$.
+\end{lemma}
+\begin{proof}
+  Every completion needs at least $b_x(t)$ answers. After buying up
+  to any $j\le b_x(t)$, the reviewer can stop if the verdict is forced
+  or continue one at a time. A longer request overspends on a completion
+  attaining the minimum.
+\end{proof}
+
+\paragraph{An example.}
+In a majority vote with an odd number of voters, suppose the two sides
+need $a$ and $b$ more votes to win. With $u$ votes left, $a+b=u+1$.
+The largest safe batch has size
+\[
+  \min(a,b)=\frac{u+1-|a-b|}{2}.
+\]
+With the score tied, we can buy $(u+1)/2$ votes at once.
+When either side needs just one vote, the next batch must be a
+singleton. \zcref{fig:paths} shows how this difference accumulates.
+
+\begin{figure}[htb]
+  \centering
+  \input{figures/paths}
+  \caption{How the first split determines the next request.
+    Dots give the earliest possible stop for each prefix in \zcref{fig:votes}.
+    Start at zero, go up to $b_x(t)$, then across to the diagonal.
+  Each horizontal step spans one batch. Both paths end at vote 15.}
+  \label{fig:paths}
+\end{figure}
+
+\subsection{Prices, capacity and an allowance}
+
+Fix positive integer prices $p_j$ and round capacities $k_i$ in advance.
+The first $t$ units cost $P(t)=\sum_{j=1}^t p_j$.
+An allowance $e\ge0$ is an integer bound on
+\emph{total} excess spending. A legal policy must satisfy
+\begin{equation}
+  P(T(x))\le \operatorname{bill}(x)\le P(T(x))+e
+  \qquad\text{for every }x.
+  \label{eq:bill}
+\end{equation}
+The lower bound follows from exactness in the prefix order. The upper
+bound also applies to inputs assigned probability zero in an analysis.
+
+Let $F_e(s)=\max\{j\le m:P(j)\le P(s)+e\}$. At an open prefix
+of length $t$, the next endpoint in round $i$ cannot exceed
+\begin{equation}
+  J_i(x,t)=\min\{t+k_i,F_e(b_x(t))\}.
+  \label{eq:jump}
+\end{equation}
+As in \zcref{lem:endpoint}, this endpoint is attainable. If a request
+passes the serial stop, the reviewer pays for the entire batch and
+finishes. If the verdict remains open, all answers purchased so far
+are still necessary, so the full allowance remains available.
+
+\begin{theorem}[note=Optimal batching,label=thm:greedy]
+  Greedy batching requests all units through $J_i(x,t)$ at each open
+  prefix and stops at the first decisive batch. On every input, it
+  finishes in at most as many rounds as any legal prefix policy.
+\end{theorem}
+\begin{proof}
+  Fix $x$. Longer prefixes only remove possible completions. Thus
+  $b_x(t)$ is nondecreasing in $t$, as is $J_i(x,t)$. Write $g_i$ and
+  $q_i$ for the endpoints after $i$ rounds under greedy and a competitor.
+  Both start at zero. While both are running,
+  \[
+    q_{i-1}\le g_{i-1}\quad\Longrightarrow\quad
+    q_i\le J_i(x,q_{i-1})\le J_i(x,g_{i-1})=g_i .
+  \]
+  By induction the competitor cannot reach $T(x)$ first.
+\end{proof}
+
+In particular, for any distribution on the inputs and every deadline
+$r$, greedy maximizes the probability of finishing by $r$. The same
+holds if we count only completions with a particular verdict, since the
+verdict is fixed on each input. For $e>0$ the last batch may overshoot
+$T$. Among policies with the same allowance, the fastest one can
+spend more than a slower alternative.
+
+\paragraph{Computing the next request.}
+The evaluator can signal a verdict when the decision is final
+and otherwise report the size of the next batch. More generally,
+a summary of the replies suffices to reproduce the greedy requests
+if and only if two reachable open histories with the same summary,
+length and round always give the same $J_i$. Include any remembered
+summaries in this comparison. Necessity follows because the next
+request must be identical. Sufficiency follows by induction.
+For an arbitrary rule the minimization in \zcref{eq:endpoint} may be
+expensive. For the voting rules below two running counts suffice once
+the cutoff table is known.
