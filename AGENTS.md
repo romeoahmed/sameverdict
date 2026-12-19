@@ -37,7 +37,7 @@ From `formal/`, build the affected module with `lake build`. Follow the
 Mathlib guides for [style](https://mathlib.org/contribute/style.html)
 and [documentation](https://mathlib.org/contribute/doc.html). Keep
 proofs free of placeholders and extra axioms. Update the [proof index](formal/README.md)
-for new public results. Leave sandboxed kernel replay to [Linux CI](.github/workflows/lean.yml).
+for new public results.
 
 ## Preview the report
 

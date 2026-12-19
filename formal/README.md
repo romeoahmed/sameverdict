@@ -121,5 +121,4 @@ lake shake --keep-public --keep-prefix
 ```
 
 For a focused build, pass the module name to `lake build`. See
-[lakefile.toml](lakefile.toml) for linter settings and the
-[Lean workflow](../.github/workflows/lean.yml) for sandboxed proof replay.
+[lakefile.toml](lakefile.toml) for linter settings.
