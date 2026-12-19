@@ -56,19 +56,50 @@ theorem path_of_panel (x : Panel m) :
       Nat.add_sub_of_le (by omega : t ≤ m)] at counts ⊢
     omega
 
-private theorem StopPath.bounds (p : StopPath m d s b) (le : t ≤ s) :
+theorem StopPath.compare (p : StopPath m d s b) {i j : Nat} (ij : i ≤ j) (le : j ≤ s) :
+    b i ≤ b j ∧ b j ≤ b i + (j - i) := by
+  induction ij with
+  | refl => omega
+  | @step j ij ih =>
+    have before : i ≤ j := ij
+    specialize ih (by omega)
+    have := p.step _ le
+    simp only [Nat.succ_eq_add_one] at *
+    omega
+
+theorem StopPath.bounds (p : StopPath m d s b) (le : t ≤ s) :
     d ≤ b t ∧ b t ≤ t + d ∧ t ≤ b t := by
-  induction t with
-  | zero => simp [p.start]
-  | succ t ih =>
-    have prev := ih (by omega)
-    have step := p.step _ le
-    by_cases done : t + 1 = s
-    · have finish := p.finish
-      rw [← done] at finish
-      omega
-    · have := p.pending (t + 1) (by omega)
-      omega
+  have start := p.compare (Nat.zero_le _) le
+  have stop := p.compare le (Nat.le_refl _)
+  rw [p.start] at start
+  rw [p.finish] at stop
+  omega
+
+/-- The smallest staircase with b(u − w) ≥ u. This single constraint
+produces both calendar witnesses and the slow paths for a serial log. -/
+def anchor (d s u w t : Nat) : Nat :=
+  min s (max d (max (t + 1) (min u (t + w))))
+
+theorem anchor_path {u w : Nat} (fit : s ≤ m) (live : d = 0 → s = 0)
+    (sw : w ≤ d) (lower : d ≤ u) (upper : u ≤ s) (init : 2 * d ≤ m + 1)
+    (bound : u + w ≤ m + 1) : StopPath m d s (anchor d s u w) := by
+  refine ⟨fit, ?_, ?_, fun t _ => ?_, fun t _ => ?_, fun t _ => ?_⟩ <;>
+    unfold anchor <;> omega
+
+theorem StopPath.anchor_le (p : StopPath m d s b) {u w : Nat} (le : u ≤ s)
+    (hit : u ≤ b (u - w)) (t : Nat) (ht : t ≤ s) : anchor d s u w t ≤ b t := by
+  have start := p.bounds ht
+  have finish := p.finish
+  by_cases done : t = s
+  · rw [done, finish]
+    exact Nat.min_le_left ..
+  have openAt := p.pending t (by omega)
+  unfold anchor
+  rcases Nat.le_total t (u - w) with before | after
+  · have := p.compare before (by omega)
+    omega
+  · have := p.compare after ht
+    omega
 
 /-- A staircase of win counts is a binary word. Pad the suffix with losses. -/
 private theorem binary_word (fit : s ≤ m) (w : Nat → Nat) (zero : w 0 = 0)
@@ -96,34 +127,61 @@ private theorem binary_word (fit : s ≤ m) (w : Nat → Nat) (zero : w 0 = 0)
     rw [← List.map_take, List.take_range, Nat.min_eq_left le]
     exact count t le
 
-/-- To finish on a prescribed side, spend as much of that quota as
-the path permits. This works if it starts on the smaller side or
-the path rises at full speed until the quotas meet. -/
-private theorem realize (p : StopPath m (c.minimum m) s b) (yes : Bool)
-    (rise : ∀ t ≤ s, (if yes then c.atCount m else m + 1 - c.atCount m) ≤ b t ∨
-      b t = t + c.minimum m ∧ t < s) :
-    ∃ x : Panel m, c.approve x.val = yes ∧ x.val.count tie = 0 ∧ c.stop x = s ∧
+/-- Initial quota on the side of the recorded verdict. -/
+def deciding (m : Nat) (v : Bool) : Nat :=
+  if v then c.atCount m else m + 1 - c.atCount m
+
+/-- A path can finish on a side starting with the larger quota exactly
+when the quotas meet. At a meeting the smaller side can change identity. -/
+def CanEnd (m s : Nat) (v : Bool) (b : Nat → Nat) : Prop :=
+  2 * c.deciding m v ≤ m + 1 ∨ ∃ t ≤ s, 2 * b t = m + 1 + t
+
+/-- Read the smaller quota off the path. Choose the deciding side as
+the smaller one after the meeting, and the other side before it. -/
+theorem realize (p : StopPath m (c.minimum m) s b) (v : Bool)
+    (side : c.CanEnd m s v b) :
+    ∃ x : Panel m, c.approve x.val = v ∧ x.val.count tie = 0 ∧ c.stop x = s ∧
       ∀ t ≤ s, (c.decision m).earliest x t = b t := by
-  -- A gap of b(t) - t limits how many times each side can occur by t.
-  let w (t : Nat) := if yes then t - (b t - c.atCount m) else b t - (m + 1 - c.atCount m)
-  have start : w 0 = 0 := by simp [w, p.start, minimum_eq]; omega
+  obtain ⟨u, le, turn⟩ : ∃ u ≤ s, (u = 0 ∧ 2 * c.deciding m v ≤ m + 1) ∨
+      2 * c.deciding m v > m + 1 ∧ 2 * b u = m + 1 + u := by
+    by_cases small : 2 * c.deciding m v ≤ m + 1
+    · exact ⟨0, Nat.zero_le _, .inl ⟨rfl, small⟩⟩
+    · obtain ⟨u, le, eq⟩ := side.resolve_left small
+      exact ⟨u, le, .inr ⟨Nat.lt_of_not_ge small, eq⟩⟩
+  let w (t : Nat) :=
+    if (if t < u then !v else v) then t - (b t - c.atCount m) else b t - (m + 1 - c.atCount m)
+  have init := p.start
+  rw [minimum_eq] at init
+  have zero : w 0 = 0 := by
+    cases v <;> simp [w, deciding] at turn ⊢ <;> omega
   have step (t : Nat) (lt : t < s) : w t ≤ w (t + 1) ∧ w (t + 1) ≤ w t + 1 := by
     have next := p.step t lt
-    unfold w
-    split <;> omega
-  obtain ⟨x, binary, final, counts⟩ := binary_word p.fit w start step
+    have bounds := p.bounds (Nat.le_of_lt lt)
+    rw [minimum_eq] at bounds
+    have touch : t + 1 = u → 2 * b (t + 1) = m + 1 + (t + 1) := by
+      rintro rfl
+      omega
+    cases v <;> simp [w] <;> split <;> split <;> omega
+  obtain ⟨x, binary, final, counts⟩ := binary_word p.fit w zero step
   have fit := p.fit
+  have enough (t : Nat) (ht : t ≤ s) (after : u ≤ t) : c.deciding m v ≤ b t := by
+    have limits := p.bounds le
+    rw [minimum_eq] at limits
+    have := p.compare after ht
+    cases v <;> simp [deciding] at turn ⊢ <;> omega
   have eq (t : Nat) (le : t ≤ s) : t + c.gap (x.val.take t) (m - t) = b t := by
     have no := Nat.le_trans ((List.take_sublist t x.val).count_le tie) (Nat.le_of_eq binary)
     have length : (x.val.take t).length = t := by simp [x.property, show t ≤ m by omega]
     have sum := Vote.counts (x.val.take t)
-    have limit := rise t le
     have bounds := p.bounds le
     have ceiling := p.ceiling t le
+    have after := enough t le
     rw [gap_eq]
     simp only [length, counts t le, Nat.eq_zero_of_le_zero no, Nat.add_zero,
-      Nat.add_sub_of_le (by omega : t ≤ m), Nat.sub_zero, minimum_eq, w] at sum limit bounds ⊢
-    cases yes <;> simp only [reduceCtorEq, ↓reduceIte] at * <;> omega
+      Nat.add_sub_of_le (by omega : t ≤ m), Nat.sub_zero, minimum_eq, w] at sum bounds ⊢
+    by_cases before : t < u <;> cases v <;>
+      simp only [deciding, before, reduceCtorEq, ↓reduceIte, Bool.not_true, Bool.not_false]
+        at turn after sum ⊢ <;> omega
   have hit : c.stop x = s := by
     apply Nat.le_antisymm
     · rw [stop_le_iff, known_iff]
@@ -139,8 +197,8 @@ private theorem realize (p : StopPath m (c.minimum m) s b) (yes : Bool)
   · have sum := Vote.counts x.val
     rw [approve, show x.val.count win + x.val.count loss = m by rw [x.property] at sum; omega,
       final]
-    have limit := rise s (Nat.le_refl s)
-    cases yes <;> simp [w, p.finish, minimum_eq] at limit ⊢ <;> omega
+    have := enough s (Nat.le_refl s) le
+    cases v <;> simp [w, deciding, p.finish, Nat.not_lt.mpr le, le] at this ⊢ <;> omega
   · by_cases done : t = s
     · rw [done, (c.decision m).earliest_of_done (Nat.le_of_eq hit), p.finish]
       exact hit
@@ -151,90 +209,10 @@ theorem panel_of_path (p : StopPath m (c.minimum m) s b) :
     ∃ x : Panel m, x.val.count tie = 0 ∧ c.stop x = s ∧
       ∀ t ≤ s, (c.decision m).earliest x t = b t := by
   let yes := decide (c.atCount m ≤ m + 1 - c.atCount m)
-  obtain ⟨x, _, h⟩ := c.realize p yes (by
-    intro t le
-    have := (p.bounds le).1
-    simp only [yes, decide_eq_true_eq, minimum_eq] at *
-    split <;> omega)
+  obtain ⟨x, _, h⟩ := c.realize p yes (.inl (by
+    simp only [yes, deciding, decide_eq_true_eq]
+    split <;> omega))
   exact ⟨x, h⟩
-
-end Cutoff
-
-/-- The latest possible value of the earliest stop at an open prefix of length `t`. -/
-def Schedule.fastBase (m d t : Nat) : Nat := min (t + d) ((m + 1 + t) / 2)
-
-/-- Endpoints obtained by keeping the smaller quota as large as possible.
-The first crossing of a serial stop gives its fastest possible deadline. -/
-def Schedule.fastest (S : Schedule) (m d e : Nat) : Nat → Nat
-  | 0 => 0
-  | i + 1 =>
-    let t := S.fastest m d e i
-    S.endpoint m e i t (Schedule.fastBase m d t)
-
-theorem Schedule.fastest_le_room (S : Schedule) (m d e r : Nat) :
-    S.fastest m d e r ≤ S.room r := by
-  induction r with
-  | zero => exact Nat.le_refl _
-  | succ r ih =>
-    rw [fastest, room]
-    exact Nat.le_trans (S.le_endpoint_iff.mp (Nat.le_refl _)).2.1 (Nat.add_le_add_right ih _)
-
-private theorem Schedule.clip (S : Schedule) (n b : Nat) :
-    min s (S.endpoint m e n t b) ≤ S.endpoint m e n t (min s b) := by
-  by_cases early : b ≤ s
-  · rw [Nat.min_eq_right early]
-    exact Nat.min_le_right _ _
-  rw [Nat.min_eq_left (by omega : s ≤ b)]
-  obtain ⟨fit, width, _⟩ := S.le_endpoint_iff.mp (Nat.le_refl (S.endpoint m e n t b))
-  exact S.le_endpoint_iff.mpr ⟨by omega, by omega,
-    Nat.le_trans (S.mono (Nat.min_le_left _ _)) (Nat.le_add_right _ _)⟩
-
-namespace Cutoff
-
-variable (c : Cutoff)
-
-private theorem earliest_bound {x : Panel m} (pending : t < c.stop x) :
-    (c.decision m).earliest x t ≤ Schedule.fastBase m (c.minimum m) t := by
-  have path := c.path_of_panel x
-  have step := path.bounds (Nat.le_of_lt pending)
-  have ceiling := path.ceiling _ (Nat.le_of_lt pending)
-  unfold Schedule.fastBase
-  omega
-
-/-- Greedy cannot pass the upper sequence of endpoints on any panel. -/
-theorem greedy_le_fastest (x : Panel m) (S : Schedule) (e r : Nat) :
-    (c.audit S m e).greedy r x ≤ S.fastest m (c.minimum m) e r := by
-  induction r with
-  | zero => exact Nat.le_refl _
-  | succ r ih =>
-    rw [Schedule.fastest]
-    dsimp only
-    by_cases pending : (c.audit S m e).greedy r x < c.stop x
-    · rw [Audit.greedy, (c.decision m).step_eq S pending]
-      have := c.earliest_bound pending
-      exact S.endpoint_mono ih (by unfold Schedule.fastBase at *; omega) (Nat.le_refl _)
-    · rw [(c.audit S m e).greedy_stops ((c.decided_iff S (e := e)).mpr (Nat.le_of_not_gt pending))]
-      have fit := (c.audit S m e).greedy_legal.bound r x
-      change (c.audit S m e).greedy r x ≤ m at fit
-      exact S.le_endpoint_iff.mpr ⟨fit, by omega,
-        Nat.le_trans (S.mono (by unfold Schedule.fastBase; omega)) (Nat.le_add_right _ _)⟩
-
-/-- A necessary condition for finishing by round r. -/
-theorem fastest_bound (x : Panel m) (S : Schedule) (e r : Nat)
-    (done : c.rounds x e S ≤ r) :
-    c.stop x ≤ S.fastest m (c.minimum m) e r := by
-  rw [rounds_eq, Decision.rounds_le_iff] at done
-  exact Nat.le_trans done (c.greedy_le_fastest x S e r)
-
-private theorem fast_path (x : Panel m) :
-    StopPath m (c.minimum m) (c.stop x)
-      (fun t => min (c.stop x) (Schedule.fastBase m (c.minimum m) t)) := by
-  have fit := c.stop_le x
-  have start := c.minimum_le x
-  have zero := c.minimum_zero_iff x
-  have short : 2 * c.minimum m ≤ m + 1 := by rw [minimum_eq]; omega
-  refine ⟨fit, ?_, ?_, fun _ _ => ?_, fun _ _ => ?_, fun _ _ => ?_⟩ <;>
-    unfold Schedule.fastBase <;> omega
 
 /-- Each observation pays down at most one unit of the deciding quota. -/
 theorem quota_le_stop (x : Panel m) :
@@ -251,36 +229,127 @@ theorem quota_le_stop (x : Panel m) :
   simp only [decide_eq_true_eq]
   split <;> omega
 
-/-- One word preserves both the serial stop and verdict and realizes the
-fastest round count for every price list, calendar and allowance at once. -/
-theorem fast_at_stop (z : Panel m) :
-    ∃ x : Panel m, c.approve x.val = c.approve z.val ∧ c.stop x = c.stop z ∧
-      ∀ (S : Schedule) (e r : Nat),
-        c.rounds x e S ≤ r ↔ c.stop z ≤ S.fastest m (c.minimum m) e r := by
-  obtain ⟨x, yes, _, hit, best⟩ := c.realize (c.fast_path z) (c.approve z.val) (by
-    intro t le
-    have quota := c.quota_le_stop z
-    have fit := c.stop_le z
-    by_cases side : c.approve z.val = true <;>
-      simp only [Schedule.fastBase, minimum_eq, side, reduceCtorEq, ↓reduceIte] at quota ⊢ <;>
-      omega)
-  refine ⟨x, yes, hit, fun S e r => ⟨fun done => hit ▸ c.fastest_bound x S e r done, ?_⟩⟩
-  intro reach
-  rw [rounds_eq, Decision.rounds_le_iff]
-  change c.stop x ≤ (c.audit S m e).greedy r x
-  suffices min (c.stop z) (S.fastest m (c.minimum m) e r) ≤ (c.audit S m e).greedy r x by omega
-  clear reach
-  induction r with
-  | zero => simp [Schedule.fastest]
-  | succ r ih =>
-    by_cases pending : (c.audit S m e).greedy r x < c.stop x
-    · have advance : S.fastest m (c.minimum m) e r ≤ (c.audit S m e).greedy r x := by omega
-      rw [Audit.greedy, (c.decision m).step_eq S pending, best _ (by omega), Schedule.fastest]
-      dsimp only
-      exact Nat.le_trans (S.clip _ _)
-        (S.endpoint_mono advance (by unfold Schedule.fastBase; omega) (Nat.le_refl _))
-    · have := (c.audit S m e).greedy_advance r x
-      omega
+/-- Full projected endpoint for approval at prefix t, with ties credited by the rule.
+The projected retention endpoint is its reflection in (m + 1 + t) / 2. -/
+private def line (x : Panel m) (t : Nat) : Nat :=
+  let xs := x.val.take t
+  t + c.atCount (m - xs.count tie) - xs.count win
+
+private theorem line_step (x : Panel m) (lt : t < m) :
+    c.line x t ≤ c.line x (t + 1) ∧ c.line x (t + 1) ≤ c.line x t + 1 := by
+  have size : (x.val.take t).count tie ≤ (x.val.take t).length := List.count_le_length
+  rw [List.length_take, x.property] at size
+  have slope := c.slope (m - (x.val.take t).count tie - 1)
+  rw [Nat.sub_add_cancel (by omega : 1 ≤ m - (x.val.take t).count tie)] at slope
+  have fit : t < x.val.length := by rw [x.property]; exact lt
+  unfold line
+  rw [List.take_succ_eq_append_getElem fit]
+  cases h : x.val[t] <;> simp [Nat.sub_add_eq] <;> omega
+
+private theorem line_open (x : Panel m) (openAt : t < c.stop x) :
+    t < c.line x t ∧ c.line x t < m + 1 ∧
+      (c.decision m).earliest x t = min (c.line x t) (m + 1 + t - c.line x t) := by
+  have fit := c.stop_le x
+  have gap := (c.decision m).open_earliest openAt
+  have eq := c.earliest_eq openAt
+  rw [eq] at gap
+  have sum := Vote.counts (x.val.take t)
+  simp only [gap_eq, List.length_take, x.property, Nat.min_eq_left (by omega : t ≤ m),
+    Nat.add_sub_of_le (by omega : t ≤ m)] at sum gap eq
+  unfold line
+  dsimp only
+  omega
+
+private theorem line_stop (x : Panel m) (pos : 0 < c.stop x) :
+    c.line x (c.stop x) = if c.approve x.val then c.stop x else m + 1 := by
+  have fit := c.stop_le x
+  have prev := (c.line_open x (show c.stop x - 1 < c.stop x by omega))
+  have step := c.line_step x (show c.stop x - 1 < m by omega)
+  rw [Nat.sub_add_cancel pos] at step
+  have done := c.known_iff.mp (c.stop_le_iff.mp (Nat.le_refl (c.stop x)))
+  rw [← c.report_eq fit (Nat.le_refl _), report]
+  have sum := Vote.counts (x.val.take (c.stop x))
+  simp only [gap_eq, List.length_take, x.property, Nat.min_eq_left fit, Nat.add_sub_of_le fit]
+    at sum done
+  simp only [line, decide_eq_true_eq] at prev step ⊢
+  split <;> omega
+
+/-- At the first decision the deciding quota is hit exactly, without overshoot. -/
+theorem wins_at_stop (x : Panel m) (pos : 0 < c.stop x) :
+    let xs := x.val.take (c.stop x)
+    xs.count win + (if c.approve x.val then 0 else m + 1 - c.stop x) =
+      c.atCount (m - xs.count tie) := by
+  have fit := c.stop_le x
+  have eq := c.line_stop x pos
+  unfold line at eq
+  dsimp only at eq ⊢
+  cases hv : c.approve x.val <;> simp [hv] at eq ⊢ <;> omega
+
+/-- A change of the smaller side must pass through equal remaining quotas. -/
+theorem canEnd_of_panel (x : Panel m) :
+    c.CanEnd m (c.stop x) (c.approve x.val) ((c.decision m).earliest x) := by
+  apply Classical.byContradiction
+  intro no
+  have large := Nat.lt_of_not_ge fun small => no (.inl small)
+  have start : c.line x 0 = c.atCount m := by simp [line]
+  have side (t : Nat) (ht : t ≤ c.stop x) :
+      if c.approve x.val then m + 1 + t < 2 * c.line x t else 2 * c.line x t < m + 1 + t := by
+    induction t with
+    | zero =>
+      rw [start]
+      cases hv : c.approve x.val <;> simp [deciding, hv] at large ⊢ <;> omega
+    | succ t ih =>
+      have prev := ih (by omega)
+      have fit := c.stop_le x
+      have step := c.line_step x (show t < m by omega)
+      have ne : 2 * c.line x (t + 1) ≠ m + 1 + (t + 1) := by
+        intro eq
+        by_cases last : t + 1 = c.stop x
+        · have stop := c.line_stop x (by omega)
+          rw [last, stop] at eq
+          split at eq <;> omega
+        apply no
+        refine .inr ⟨t + 1, ht, ?_⟩
+        rw [(c.line_open x (by omega)).2.2]
+        omega
+      cases hv : c.approve x.val <;> simp [hv] at prev ⊢ <;> omega
+  have finish := side _ (Nat.le_refl _)
+  have quota := c.quota_le_stop x
+  have pos : 0 < c.stop x := by
+    unfold deciding at large
+    omega
+  rw [c.line_stop x pos] at finish
+  have := c.stop_le x
+  split at finish <;> omega
+
+end Cutoff
+
+/-- The latest possible value of the earliest stop at an open prefix of length `t`. -/
+def Schedule.fastBase (m d t : Nat) : Nat := min (t + d) ((m + 1 + t) / 2)
+
+namespace Cutoff
+
+variable (c : Cutoff)
+
+theorem fast_path (x : Panel m) :
+    StopPath m (c.minimum m) (c.stop x)
+      (fun t => min (c.stop x) (Schedule.fastBase m (c.minimum m) t)) := by
+  have fit := c.stop_le x
+  have start := c.minimum_le x
+  have zero := c.minimum_zero_iff x
+  have short : 2 * c.minimum m ≤ m + 1 := by rw [minimum_eq]; omega
+  refine ⟨fit, ?_, ?_, fun _ _ => ?_, fun _ _ => ?_, fun _ _ => ?_⟩ <;>
+    unfold Schedule.fastBase <;> omega
+
+/-- Raising a path cannot lose a feasible verdict. An existing meeting
+is pinned to the ceiling. -/
+theorem CanEnd.mono {c : Cutoff} {v : Bool} {b g : Nat → Nat} (side : c.CanEnd m s v b)
+    (p : StopPath m d s g) (le : ∀ t ≤ s, b t ≤ g t) : c.CanEnd m s v g := by
+  rcases side with small | ⟨t, fit, meet⟩
+  · exact .inl small
+  · have := le t fit
+    have := p.ceiling t fit
+    exact .inr ⟨t, fit, by omega⟩
 
 end Cutoff
 end SameVerdict

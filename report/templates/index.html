@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>SameVerdict · Fewer rounds, same verdict</title>
+    <style>{{ css | safe }}</style>
+  </head>
+  <body id="top">
+    <nav aria-label="Study">
+      <a class="brand" href="#top">
+        <svg width="36" height="28" viewBox="0 0 36 28" fill="none" stroke-width="3" aria-hidden="true">
+          <path d="M1 24H8V12H17V4H35" stroke="var(--teal)" />
+          <path d="M14 24H24V15H35" stroke="var(--rust)" />
+        </svg>
+        SameVerdict
+      </a>
+      <a href="#timing">Rounds</a>
+      <a href="#comparisons">Groups</a>
+      <a href="#sensitivity">Panels</a>
+      <a href="#resources">Costs</a>
+      <a href="#capacity">Capacity</a>
+      <a href="#methods">Methods</a>
+    </nav>
+
+    {% set savings = base | map(attribute="rounds_saved") | list %}
+    {% set ref = data.budget %}
+    {% set deadline = data.deadline %}
+    {% macro group_options() -%}
+      {% for s in base %}<option value="{{ s.group }}">{{ s.title }}</option>{% endfor %}
+    {%- endmacro %}
+    <main>
+      <header>
+        <div>
+          <p class="eyebrow">Paired study · {{ base | sum(attribute="cases") }} comparisons</p>
+          <h1>Fewer rounds, <em>same verdict</em></h1>
+        </div>
+        <p>One round is one request and reply. With panels of up to {{ ref }} units,
+          the mean saving from adaptive batching ranged from <strong>{{ "%.2f" | format(savings | min) }} to {{ "%.2f" | format(savings | max) }}
+          rounds</strong> across {{ base | length }} groups. Both schedules bought the same answers on each draw.</p>
+      </header>
+      <noscript>Read the <a href="#comparisons">group results</a> and <a href="#methods">methods</a>.
+        Enable JavaScript to explore individual settings.</noscript>
+
+      <section id="timing" aria-label="Paired results" tabindex="-1">
+        <form id="design">
+          <label>Comparison group
+            <select name="group">{{ group_options() }}</select>
+          </label>
+          <fieldset>
+            <legend>Panel limit and direction</legend>
+            <div class="switch">
+              {% for b in budgets %}
+                <label><input type="radio" name="variant" value="{{ b }}" />{{ b }}</label>
+              {% endfor %}
+              <label><input type="radio" name="variant" value="reversed" />{{ ref }} reversed</label>
+            </div>
+          </fieldset>
+          <p id="context"></p>
+        </form>
+
+        <dl class="stats">
+          <div>
+            <dt>Mean rounds</dt>
+            <dd><span class="fixed" id="fixed"></span> <span class="arrow">→</span> <span class="adaptive" id="adaptive"></span></dd>
+            <small>Fixed → adaptive</small>
+          </div>
+          <div>
+            <dt>Mean rounds saved</dt><dd class="adaptive" id="saved"></dd><small id="reduction"></small>
+          </div>
+          <div>
+            <dt id="bill-label">Mean cost</dt><dd id="bill"></dd><small id="unit"></small>
+          </div>
+          <div>
+            <dt>Eventual approval</dt><dd id="approval"></dd><small>Same for both schedules</small>
+          </div>
+        </dl>
+
+        <div class="columns">
+          <div>
+            <div class="spread">
+              <h2 id="plot-title">Completion</h2>
+              <fieldset>
+                <legend class="sr-only">Quantity to plot</legend>
+                <div class="switch">
+                  <label><input type="radio" name="mode" value="finish" checked />Finish</label>
+                  <label><input type="radio" name="mode" value="approve" />Approve</label>
+                  <label><input type="radio" name="mode" value="save" />Save</label>
+                </div>
+              </fieldset>
+            </div>
+            <div class="legend" aria-hidden="true">
+              <span class="adaptive" id="series-name">Adaptive</span>
+              <span class="fixed" id="fixed-line">Fixed</span>
+              <span class="band">Range from serial logs</span>
+            </div>
+            <div class="plot">
+              <canvas id="curve" role="img" aria-labelledby="plot-title" aria-describedby="question reading interpretation bounds"></canvas>
+            </div>
+            <div class="slider">
+              <label for="cursor" id="cursor-label">Round</label>
+              <input type="range" min="0" id="cursor" value="{{ deadline }}" />
+              <output id="round" for="cursor"></output>
+            </div>
+            <details id="curve-values">
+              <summary>Read the curve as a table</summary>
+              <div class="scroll" tabindex="0" role="region" aria-label="Curve values">
+                <table>
+                  <thead><tr>
+                    <th scope="col" id="threshold">Round</th>
+                    <th scope="col" id="table-fixed">Fixed</th>
+                    <th scope="col" id="table-adaptive">Adaptive</th>
+                    <th scope="col">Log lower</th>
+                    <th scope="col">Log upper</th>
+                    <th scope="col" id="peak">Peak units</th>
+                  </tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <p id="peak-note">Peak units give the largest adaptive request in that round over all possible inputs for the rules in this group.</p>
+            </details>
+          </div>
+          <aside class="readout">
+            <div aria-live="polite" aria-atomic="true">
+              <h3 id="question"></h3>
+              <p class="number" id="reading"></p>
+              <p id="interpretation"></p>
+              <h3>What does the log alone tell us?</h3>
+              <p id="bounds"></p>
+              <p id="lead"></p>
+            </div>
+            <p>The band shows what is possible if we know only when each one-at-a-time review stopped and which verdict it reached.
+              The order and tally can vary. Both limits are attainable at this threshold.</p>
+            <button id="inspect"></button>
+          </aside>
+        </div>
+
+        <div class="findings">
+          <div>
+            <h3>Where did the saved rounds come from?</h3>
+            <div class="split" aria-hidden="true"><div id="part"></div></div>
+            <div class="spread contributions"><span class="adaptive" id="yes"></span><span id="no"></span></div>
+            <p id="strict"></p>
+            <p id="log-saving"></p>
+          </div>
+          <div>
+            <h3>When did approvals arrive?</h3>
+            <p id="target"></p>
+            <table id="quantiles" aria-label="First round to reach a share of eventual approvals">
+              <thead><tr><th scope="col">Share of approvals</th><th scope="col">Fixed round</th><th scope="col">Adaptive round</th></tr></thead>
+              <tbody>
+                {% for p in (50, 90) %}
+                  <tr><th scope="row">{{ p }}%</th><td id="fixed{{ p }}"></td><td id="adaptive{{ p }}"></td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <p class="caption">Sample without replacement in uniform random order. Fixed checkpoints are set in advance. Adaptive review sizes each new batch from earlier replies. Both have unlimited capacity and no extra allowance.
+          <a href="#methods">How the comparisons work</a></p>
+      </section>
+
+      <section id="comparisons" aria-labelledby="groups-title">
+        <div class="spread">
+          <h2 id="groups-title">How much did each group save?</h2>
+          <span class="eyebrow">Limit {{ ref }} · original direction</span>
+        </div>
+        <p>Each row averages over the recorded comparisons in that group. Choose a group to explore its draws.
+          A census includes every eligible unit in the panel, even if the review stops early.</p>
+        <div class="scroll" role="region" tabindex="0" aria-label="Group results">
+          <table>
+            <thead><tr>
+              {% for name in ["Group", "Pairs", "Census", "Fixed", "Adaptive", "Rounds saved", "Gain", "Approval", "By round " ~ deadline] %}
+                <th scope="col">{{ name }}</th>
+              {% endfor %}
+            </tr></thead>
+            <tbody>
+              {% for s in base %}
+                <tr>
+                  <th scope="row"><button data-index="{{ cells[s.group, ref, 'original'] }}">{{ s.title }}</button></th>
+                  <td>{{ s.cases }}</td><td>{{ s.census }}</td>
+                  <td>{{ "%.2f" | format(s.fixed_rounds) }}</td>
+                  <td>{{ "%.2f" | format(s.adaptive_rounds) }}</td>
+                  <td class="bar" style="--share: {{ 100 * s.rounds_saved / (savings | max or 1) }}%">{{ "%.2f" | format(s.rounds_saved) }}</td>
+                  <td>{{ s.gain | pct }}</td><td>{{ s.approval | pct }}</td>
+                  <td>{{ s.adaptive_approval_by_deadline | pct }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="caption">Round counts are means. Gain measures the challenger's net wins per test row, scored segment or battle.
+          The last two columns give eventual approval and adaptive approval by round {{ deadline }} among all draws.
+          Similar round savings can accompany very different gains.</p>
+      </section>
+
+      <section id="sensitivity">
+        <div class="spread">
+          <h2>Do the results depend on the panel?</h2>
+          <label class="sr-only" for="measure">Measure</label>
+          <select id="measure">
+            <option value="rounds_saved">Mean rounds saved</option>
+            <option value="reduction">Relative reduction</option>
+            <option value="strict_saving">Any saving</option>
+            <option value="labels">Mean cost</option>
+            <option value="approval">Eventual approval</option>
+            <option value="adaptive_approval_by_deadline">Approval by round {{ data.deadline }}</option>
+            <option value="fixed_match">Fixed round to match approval</option>
+            <option value="gain">Signed gain</option>
+          </select>
+        </div>
+        <p id="meaning"></p>
+        <div class="scroll" tabindex="0" role="region" aria-label="Panel limits and direction">
+          <table id="matrix">
+            <thead><tr>
+              <th scope="col">Group</th>
+              {% for b in budgets %}<th scope="col">{{ b }}</th>{% endfor %}
+              <th scope="col">{{ data.budget }} reversed</th>
+            </tr></thead>
+            <tbody>
+              {% for s in base %}
+                <tr>
+                  <th scope="row">{{ s.title }}</th>
+                  {% for b in budgets %}
+                    {% set i = cells.get((s.group, b, "original")) %}
+                    <td>{% if i is not none %}<button data-index="{{ i }}"></button>{% endif %}</td>
+                  {% endfor %}
+                  <td><button data-index="{{ cells[s.group, data.budget, 'reversed'] }}"></button></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <p class="caption">Choose a cell to open its curves. Each panel limit has its own test. Reversing swaps incumbent and challenger on the same observations. Darker cells have higher values. Blank cells were outside the study. A dash marks an undefined value.</p>
+      </section>
+
+      <section id="resources">
+        <div class="spread">
+          <h2>Can extra spending buy an earlier decision?</h2>
+          <span class="eyebrow">Limit {{ ref }} · original direction</span>
+        </div>
+        <label>Comparison group
+          <select id="policy">
+            {{ group_options() }}
+          </select>
+        </label>
+        <p>Capacity limits units per request. The allowance covers extra units across the whole review.
+          Both schedules may now pay for units beyond the serial stop. <strong>From logs</strong> gives
+          the adaptive range when only the stop and verdict survive.</p>
+        {% macro range_cell(lo, hi) -%}
+          {{ lo }}{% if lo != hi %} – {{ hi }}{% endif %}
+        {%- endmacro %}
+        <div class="scroll" tabindex="0" role="region" aria-label="Resource comparison">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" rowspan="2">Capacity · extra</th>
+                <th scope="colgroup" colspan="3">Mean rounds</th>
+                <th scope="colgroup" colspan="2">Mean cost</th>
+                <th scope="colgroup" colspan="4">Approval by round {{ data.deadline }}</th>
+              </tr>
+              <tr>
+                {% for name in ["Fixed", "Adaptive", "From logs", "Fixed", "Adaptive", "Fixed", "Adaptive", "From logs", "Ceiling"] %}
+                  <th scope="col">{{ name }}</th>
+                {% endfor %}
+              </tr>
+            </thead>
+            {% for g, rows in schedules | groupby("group") %}
+              <tbody data-group="{{ g }}" {% if g != base[0].group %}hidden{% endif %}>
+                {% for row in rows %}
+                  <tr>
+                    <th scope="row">{{ row.capacity or "No cap" }} · +{{ row.extra }}</th>
+                    <td>{{ "%.2f" | format(row.fixed_rounds) }}</td>
+                    <td>{{ "%.2f" | format(row.adaptive_rounds) }}</td>
+                    <td class="interval">{{ range_cell("%.2f" | format(row.fastest_rounds), "%.2f" | format(row.slowest_rounds)) }}</td>
+                    <td>{{ "%.2f" | format(row.fixed_labels) }}</td>
+                    <td>{{ "%.2f" | format(row.adaptive_labels) }}</td>
+                    <td>{{ row.fixed_timely | pct }}</td>
+                    <td>{{ row.adaptive_timely | pct }}</td>
+                    <td class="interval">{{ range_cell(row.log_lower | pct, row.log_upper | pct) }}</td>
+                    <td>{{ row.capacity_ceiling | pct }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            {% endfor %}
+          </table>
+        </div>
+        <p class="caption"><span id="price"></span> The ceiling gives the highest approval probability by round {{ deadline }} under uniform draws if the spending limit is removed.
+          All reviews continue to the same verdict, even if they miss the deadline.</p>
+      </section>
+
+      <section id="capacity">
+        <div class="spread">
+          <h2>How many slots should we reserve?</h2>
+          <label class="sr-only" for="profile">Panel size and shortest certificate</label>
+          <select id="profile"></select>
+        </div>
+        <p id="scope"></p>
+        <div id="calendar" class="columns">
+          <div>
+            <div class="slider">
+              <label for="horizon">Protect round</label>
+              <output id="h" for="horizon"></output>
+              <input type="range" id="horizon" min="1" />
+            </div>
+            <div class="plot bars">
+              <canvas id="slots" role="img" aria-label="Minimum slots by round for the two protection goals" aria-describedby="booked"></canvas>
+            </div>
+            <div class="legend" aria-hidden="true">
+              <span class="single">One deadline</span>
+              <span class="band">Extra to keep every finish time</span>
+            </div>
+            <details>
+              <summary>Minimum slots in round order</summary>
+              <p id="one"></p><p id="every"></p>
+            </details>
+          </div>
+          <aside aria-live="polite">
+            <h3>Reserved slots through this round</h3>
+            <p class="number" id="booked"></p>
+            <p id="tradeoff"></p>
+            <p id="joint"></p>
+            <p id="guarantee"></p>
+          </aside>
+        </div>
+        <p class="caption">A slot covers one unit, including both scores for a translation pair.
+          The plan must work on every possible input.
+          Different inputs can need their largest requests in different rounds. Total reservations can exceed the panel size.</p>
+      </section>
+
+      <section id="methods">
+        <h2>What was held fixed?</h2>
+        <div class="method-grid">
+          <div>
+            <h3>One panel, two schedules</h3>
+            <p>Draw eligible units uniformly without replacement and keep their order.
+              Approve the challenger if the full panel passes a one-sided sign test at the {{ data.alpha | pct }}
+              level with zero margin. A census approves exactly when wins exceed losses.</p>
+            <p>Serial review stops when every possible completion gives the same verdict.
+              With zero allowance and unlimited capacity, fixed review buys the shortest
+              possible decisive prefix, then one unit at a time. Adaptive review recomputes
+              the shortest possible continuation after each reply.</p>
+          </div>
+          <div>
+            <h3>What each unit represents</h3>
+            <p><strong>OpenML-CC18.</strong> One label per disagreement. Gain is the accuracy
+              change across all test rows. The original comparisons go from logistic regression
+              to random forest, then from forest to boosting on the same seven large binary tasks.</p>
+            <p><strong>WMT22 and WMT23.</strong> Two MQM scores per jointly rated segment.
+              Pair adjacent systems in name order. The higher score wins.</p>
+            <p><strong>Arena Human Preference 55K.</strong> One vote per battle for model pairs
+              with at least 128 battles. For Arena and WMT the earlier name starts as incumbent.
+              Both sources retain ties.</p>
+          </div>
+          <div>
+            <h3>What the results establish</h3>
+            <p>We give each source equal weight within a group, split evenly across pairs in that source.
+              A source is a task, a translation direction or the Arena archive.
+              We count every ordered draw and round only for display. Two rates can look equal after rounding.</p>
+            <p>Approval rates describe these recorded populations. They mix challengers with different gains. The test level applies to one comparison at a time. The study cannot tell us how long a reply takes or how batch size changes human judgments.</p>
+            <p>Log bounds show uncertainty about missing answers. A whole curve inside the band can still be impossible. A finite sample of logs would add estimation error.</p>
+          </div>
+        </div>
+      </section>
+      <footer><strong>SameVerdict</strong> · Paired study <a href="#top">Back to top ↑</a></footer>
+    </main>
+    <script id="data" type="application/json">{{ data | tojson }}</script>
+    <script id="calendars" type="application/json">{{ calendars | tojson }}</script>
+    <!-- {{ license }} -->
+    <script>{{ chart | safe }}</script>
+    <script>{{ js | safe }}</script>
+  </body>
+</html>

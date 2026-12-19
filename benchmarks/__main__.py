@@ -6,7 +6,8 @@ from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
 
-from benchmarks import ALPHA, DISAGREEMENTS, PANEL_SIZE, Histogram, profiles
+from benchmarks import ALPHA, DISAGREEMENTS, PANEL_SIZE
+from benchmarks.counting import Histogram, profiles
 from benchmarks.deadlines import deadlines
 from benchmarks.power import report as power_report
 from benchmarks.tails import report as tail_report

@@ -1,108 +1,105 @@
-# SameVerdict in Lean
+# Reviewing the Lean proofs
 
-[Scheduling](../docs/theory.md) · [Query order](../docs/query-order.md) · [Design](../docs/design.md) · [Finite bounds](../docs/finite-rounds.md) · [Rates](../docs/rounds.md)
+[Public imports](SameVerdict.lean) · [Mathematics](../docs/scheduling.md) · [Statistical design](../docs/power.md) · [Exact counts](../docs/benchmarks.md)
 
-Lean checks the path from a terminal decision to legal batches, the
-finite-population test and the analysis of shuffled panels. It includes
-an executable [dispatcher](SameVerdict/Dispatch.lean) and a worked
-[deadline calculation](SameVerdict/Example.lean). The Python package
-is a separate implementation.
+Start with [the six-round example](SameVerdict/Example.lean). At level
+5% and zero margin, a sample of 64 from 512 disagreements requires
+39 wins when there are no ties. Its shortest decisive prefix has
+26 answers. With unit prices, unlimited capacity and $e$ extra labels
+available for the whole run, $r$ rounds suffice on every input exactly
+when $r(e+1)\ge39$.
+The lemmas `Example.cutoff`, `Example.minimum` and `Example.six_rounds`
+connect the calibrated test to the budget in the [README](../README.md#plan-a-deadline).
 
-## Find a theorem
+Names below are relative to `SameVerdict`. Start at the linked statement
+to check the hypotheses. The [Lean dispatcher](SameVerdict/Dispatch.lean)
+and its proofs cover a mathematical model with an executable policy.
+The Python implementation and the data pipeline are separate.
 
-[SameVerdict.lean](SameVerdict.lean) exports the public statements.
-Names below are relative to `SameVerdict`.
+## Decisions and purchases
 
-| Question                                        | Start here                                                                                                                  |
+An `Audit` records what the buyer knows and what it can spend. A
+`Decision` specializes it to a symmetric verdict on an ordered word.
+A `Cutoff` uses wins, ties and losses. Follow the same request from
+[its remaining quotas](SameVerdict/Panel.lean) to the actual trace.
+
+| Question                                                | Entry points                                                                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Does the dispatcher preserve the bill and verdict?      | [`Cutoff.trace_eq_greedy`, `Cutoff.trace_bill` and `Cutoff.trace_verdict`](SameVerdict/Dispatch.lean)               |
+| Which batch can I afford?                               | [`Audit.deadline_iff`](SameVerdict/Deadline.lean) and [`Audit.required_le_iff`](SameVerdict/Price.lean)             |
+| Which feedback is enough to reproduce the batches?      | [`Audit.Signal.same_trace_iff`](SameVerdict/Feedback.lean)                                                          |
+| Which input makes the worst case tight?                 | [`Decision.pivotal_path` and `Decision.tight_word`](SameVerdict/Decision.lean)                                      |
+| How many rounds must I reserve?                         | [`Decision.unit_deadline_iff` and `Decision.remaining_iff`](SameVerdict/Frontier.lean)                              |
+| How much does a prescribed first batch cost?            | [`Decision.first_bill_iff`](SameVerdict/Commitment.lean)                                                            |
+| Can a buyer choose different IDs?                       | [`Order.zero_iff`](SameVerdict/Rigidity.lean) and [`Decision.sample_minimax`](SameVerdict/Counting/Population.lean) |
+| When does one review finish first under every schedule? | [`Decision.rounds_le_all_iff` and `Decision.probes_iff`](SameVerdict/Rounds/Timing.lean)                            |
+| How early can I certify a saving?                       | [`Decision.saving_prefix` and `Decision.strict_saving_iff`](SameVerdict/Rounds/Saving.lean)                         |
+
+## Serial logs and capacity
+
+A [log](../docs/serial-logs.md) restricts possible histories. Recovering
+probabilities from a prefix count also requires an order law. The
+[calendar](../docs/capacity.md) instead has to cover every possible
+input. Lean indexes round capacities from zero.
+
+| Question                                                                 | Entry points                                                                                                                           |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| What can a serial log guarantee?                                         | [`Cutoff.rounds_at_stop_iff` and `Cutoff.reorder_at_stop_iff`](SameVerdict/Rounds/Serial.lean)                                         |
+| What is the range at unit prices, zero allowance and unlimited capacity? | [`Cutoff.unit_rounds_at_stop_iff`](SameVerdict/Rounds/Quotas.lean)                                                                     |
+| Can several schedules all be late on the same input?                     | [`Cutoff.delay_iff` and `Cutoff.universal_slowest_iff`](SameVerdict/Rounds/Serial.lean)                                                |
+| Can reordering answers skip a round count?                               | [`Decision.rounds_at_histogram`](SameVerdict/Rounds/Interpolation.lean) and [`Cutoff.rounds_at_entry`](SameVerdict/Rounds/Serial.lean) |
+| Which distributions fit a serial log?                                    | [`Cutoff.histogram_iff` and `Cutoff.law_iff`](SameVerdict/Counting/Replay.lean)                                                        |
+| How close can a proposed law get?                                        | [`Allocation.optimal`](SameVerdict/Counting/Allocation.lean) and [`tight_intervals_optimal`](SameVerdict/Counting/Intervals.lean)      |
+| Can a log recover rounds and purchases?                                  | [`Cutoff.replay_count` and `Words.draws_eq_iff_totals`](SameVerdict/Counting/Replay.lean)                                              |
+| How many slots preserve every completion time?                           | [`Cutoff.no_delay_iff` and `Decision.no_delay_iff`](SameVerdict/Rounds/Calendar.lean)                                                  |
+| What if only one deadline matters?                                       | [`Cutoff.by_deadline_iff` and `Decision.zero_deadline_iff`](SameVerdict/Rounds/Calendar.lean)                                          |
+| How much does a capacity calendar cost?                                  | [`Decision.calendar_price_iff`](SameVerdict/Rounds/Calendar.lean)                                                                      |
+
+## Sign tests and power
+
+A uniform subset suffices for [test size and power](../docs/sign-test.md).
+The [timely approval calculation](../docs/power.md#which-budget-buys-timely-approval)
+uses the ordered sample. Its common-threshold criterion assumes binary
+alternatives.
+
+| Question                                        | Entry points                                                                                                                |
 | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| Which batch can I afford?                       | [`Audit.deadline_iff`](SameVerdict/Deadline.lean) and [`Audit.required_le_iff`](SameVerdict/Price.lean)                     |
-| How many rounds must I reserve?                 | [`Decision.unit_deadline_iff` and `Decision.remaining_iff`](SameVerdict/Frontier.lean)                                      |
-| Can a buyer choose different IDs?               | [`Order.zero_iff`](SameVerdict/Rigidity.lean) and [`Decision.sample_minimax`](SameVerdict/Counting/Population.lean)         |
-| Can another buyer improve the worst mean?       | [`Order.minimax`](SameVerdict/Rounds/Optimality.lean) and [`Cutoff.worstMean_bounds`](SameVerdict/Rounds/Mean.lean)         |
-| How much can a biased order change?             | [`Reorder.worst` and `Reorder.reachable_sample`](SameVerdict/Counting/Reorder.lean)                                         |
 | What does the sign test guarantee?              | [`Classification.audit_size` and `Classification.census`](SameVerdict/Sign/Classification.lean)                             |
+| How is the table calibrated?                    | [`Level.valid_iff`](SameVerdict/Sign/Test.lean) and [`Level.calibrated_cutoff`](SameVerdict/Sign/Calibration.lean)          |
+| Which populations decide size and power?        | [`Cutoff.size_iff` and `Cutoff.power_iff`](SameVerdict/Sign/Power.lean)                                                     |
+| Which panels meet the design targets?           | [`Level.design_optimal`](SameVerdict/Sign/Power.lean) and [`Cutoff.binary_design_iff`](SameVerdict/Sign/Unconditional.lean) |
 | Can a test meet the target power by a deadline? | [`Cutoff.timely_design_iff`](SameVerdict/Sign/Timely.lean) for binary alternatives                                          |
-| What can a log of serial stops guarantee?       | [`Decision.hard_at_stop`](SameVerdict/Frontier.lean) and [`Cutoff.fast_at_stop`](SameVerdict/Rounds/Paths.lean)             |
-| Can extra spending overcome limited capacity?   | [`Cutoff.capacity_iff` and `Level.shorten_valid`](SameVerdict/Sign/Capacity.lean)                                           |
-| Which tally takes longest?                      | [`Cutoff.binary_score`](SameVerdict/Rounds/Binary.lean) and [`Cutoff.majority_score_iff`](SameVerdict/Rounds/Majority.lean) |
-| What changes with the margin?                   | [`Level.rate_floor`, `Level.center_gap` and `Level.sign_minimax`](SameVerdict/Rounds/Sign.lean)                             |
+| When does approval use the full capacity?       | [`Cutoff.byRound_eq_iff`, `Cutoff.capacity_curve` and `Cutoff.capacity_iff`](SameVerdict/Sign/Capacity.lean)                |
 
-## Follow a proof
+## Uniform shuffles
 
-### From a verdict to a schedule
+Fix a tally before shuffling. [Finite bounds](../docs/finite-rounds.md)
+compare tallies. [Budget estimates](../docs/rates.md#pricing-a-deadline)
+use the contraction of the remaining distance. The upper bounds need
+regularity and the matching lower bounds use a critical tally.
 
-- [Decision](SameVerdict/Decision.lean) models a symmetric verdict on
-  all words of a fixed length. `Decision.pivotal_path` constructs a
-  tight continuation from any open prefix. [Frontier](SameVerdict/Frontier.lean)
-  uses one such word to make every checkpoint tight at once.
-  [Feedback](SameVerdict/Feedback.lean) characterizes the summaries
-  that preserve the entire greedy schedule.
-- [Order](SameVerdict/Order.lean) relates public ID assignments to query
-  streams by a bijection. [Placement](SameVerdict/Placement.lean)
-  transfers certificates between orders. [Commitment](SameVerdict/Commitment.lean)
-  prices a prescribed first batch.
-- [Panel](SameVerdict/Panel.lean) specializes the verdict to wins, ties
-  and losses. [`Cutoff.trace_eq_greedy`](SameVerdict/Dispatch.lean)
-  connects the two-gap computation to the abstract policy.
-  `Cutoff.rounds_eq` identifies the computed count with
-  [`Decision.rounds`](SameVerdict/Schedule.lean). `Cutoff.trace_bill`
-  and `Cutoff.trace_verdict` give the spending and verdict guarantees.
-  `Cutoff.given_decision` identifies the shifted table with the exact
-  remaining decision. `Cutoff.given_minimum` recovers its minimum.
-- [Paths](SameVerdict/Rounds/Paths.lean) characterizes the possible
-  sequences of earliest decisions. `Cutoff.panel_of_path` realizes each
-  without ties. The fastest witness preserves both the serial stop and
-  the verdict. Assigning each stop’s probability to its fastest or slowest
-  witness gives [sharp bounds from serial logs](../docs/theory.md#what-if-we-already-have-a-log-of-serial-stops).
+| Question                                               | Entry points                                                                                                                |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Which tally takes longest?                             | [`Cutoff.binary_score`](SameVerdict/Rounds/Binary.lean) and [`Cutoff.majority_score_iff`](SameVerdict/Rounds/Majority.lean) |
+| How much can a biased order change?                    | [`Reorder.worst` and `Reorder.reachable_sample`](SameVerdict/Counting/Reorder.lean)                                         |
+| Can another buyer improve the worst mean?              | [`Order.minimax`](SameVerdict/Rounds/Optimality.lean) and [`Cutoff.worstMean_bounds`](SameVerdict/Rounds/Mean.lean)         |
+| What deadline works under a uniform shuffle?           | [`Cutoff.deadline_tail` and `Cutoff.finish_by`](SameVerdict/Rounds/Tails.lean)                                              |
+| Can we locate the finishing round at a critical tally? | [`Cutoff.critical_window` and `Cutoff.two_rounds`](SameVerdict/Rounds/Tails.lean)                                           |
+| How much extra budget does a deadline need?            | [`Cutoff.budget_bracket` and `Cutoff.budget_estimate`](SameVerdict/Rounds/Budget.lean)                                      |
+| What changes with the margin?                          | [`Level.rate_floor`, `Level.center_gap` and `Level.sign_minimax`](SameVerdict/Rounds/Sign.lean)                             |
 
-### From a population to an approval
+## Which numbers are external?
 
-- [`Urn.pair_drift`](SameVerdict/Sign/Urn.lean) locates the worst urn
-  in [`Level.margin_iff`](SameVerdict/Sign/Test.lean).
-  [`Level.calibrated_cutoff`](SameVerdict/Sign/Calibration.lean)
-  checks the recurrence. [`Example.interior_peak`](SameVerdict/Example.lean)
-  shows why the largest urn can give the wrong answer.
-- [`Cutoff.audit_count`](SameVerdict/Sign/Sampling.lean) counts approving
-  subsets for any monotone table. [Power](SameVerdict/Sign/Power.lean)
-  reduces size and power to two boundaries. `Level.design_optimal`
-  prices hard deadlines under conditional control.
-- [Unconditional](SameVerdict/Sign/Unconditional.lean) bounds power by a
-  single cell and proves `Cutoff.binary_design_iff`. [Timely](SameVerdict/Sign/Timely.lean)
-  replaces power by approval within a deadline. The size bound counts
-  subsets, while timely power counts ordered draws. Both design criteria
-  allow ties under the null.
-- [Capacity](SameVerdict/Sign/Capacity.lean) turns the two extreme
-  completions into ordinary tests on a shorter panel. `Cutoff.pending_iff`
-  identifies open prefixes. `Cutoff.byRound_bounds` bounds timely approval
-  using fixed checkpoints, the fastest path and physical capacity.
-  Python supplies the numerical panel minima.
-
-### From shuffled IDs to rounds
-
-- [`Panel.draws_eq`](SameVerdict/Counting/Draw.lean) counts ordered
-  samples of distinct IDs. [`Words.dispatch_sum`](SameVerdict/Counting/Blocks.lean)
-  groups equivalent batches. For general symmetric decisions,
-  [`Decision.miss_of_sublist`](SameVerdict/Rounds/Insertion.lean)
-  reduces the analysis to [maximal open prefixes](SameVerdict/Rounds/OpenPrefix.lean).
-- [`Cutoff.lateCount_law`](SameVerdict/Rounds/Binary.lean) connects
-  binary word counts to ID permutations. For odd majorities,
-  [`Panel.unread_tail`](SameVerdict/Rounds/Envelope.lean) controls the
-  first rounds. [`Words.central_suffix`](SameVerdict/Counting/Suffix.lean)
-  transfers a fair-bit estimate to a central tally.
-  [`Panel.hasSuffix`](SameVerdict/Rounds/Dyadic.lean) covers every panel
-  size. [`Cutoff.majority_bounds`](SameVerdict/Rounds/Majority.lean)
-  assumes a [`Words.MajorityTable`](SameVerdict/Rounds/Certificates.lean).
-  Lean proves the [recurrence](SameVerdict/Rounds/Suffix.lean).
-  [Python](../benchmarks/tails.py) checks the numerical inequalities
-  and the counterexample to a smaller correction.
-- [Hoeffding](SameVerdict/Rounds/Hoeffding.lean) and
-  [Exchange](SameVerdict/Rounds/Exchange.lean) give a finite-sum
-  concentration bound. [Shuffle](SameVerdict/Rounds/Shuffle.lean)
-  applies it at the last open prefix. [`Level.local_bound`](SameVerdict/Sign/Regularity.lean)
-  controls ties uniformly over the margin. [Mean](SameVerdict/Rounds/Mean.lean)
-  bounds the worst mean around a logarithmic center. [Optimality](SameVerdict/Rounds/Optimality.lean)
-  extends the comparison to any nondecreasing round cost for each verdict.
-  [`Example.all_ties`](SameVerdict/Example.lean) shows why regularity matters.
+- [Panel minima](../benchmarks/power.py) come from exact searches.
+  Lean proves the reductions used to certify a feasible design or
+  rule out smaller ones.
+- `Cutoff.majority_bounds` assumes [finite numerical inequalities](SameVerdict/Rounds/Certificates.lean).
+  [Python](../benchmarks/tails.py) checks those inequalities and the
+  example ruling out a smaller universal correction. See the
+  [division of work](../docs/finite-rounds.md#finite-checks).
+- The [retrospective study](../docs/experiments.md) computes its
+  own population counts and results. Proofs about uniform draws do
+  not establish how historical observations were collected.
 
 ## Build and check
 

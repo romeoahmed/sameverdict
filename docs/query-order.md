@@ -1,22 +1,30 @@
 # Can choosing the IDs save more labels?
 
-[Public order](theory.md) · [Shuffled orders](rounds.md) · [Lean](../formal/README.md)
+[Public order](scheduling.md) · [Shuffled orders](rates.md) · [Lean](../formal/README.md)
 
-Under zero allowance, every exact buyer must end up with precisely the
-serial set of IDs on **each** assignment. With extra allowance a buyer
-can sometimes save labels on one assignment at the expense of another.
-With nondecreasing prices, public greedy maximizes the chance of
-meeting every deadline on **each uniformly shuffled histogram**.
+Suppose some cases look more informative than others. Can we label
+them first and use fewer labels? The answer depends on what the
+spending guarantee must cover.
 
-Fix a [symmetric decision](theory.md#one-number-determines-the-hard-deadline) on $m$
+- With **no extra spending on any input**, every exact buyer purchases
+  the same set of IDs as serial review. The order can differ.
+- With an **allowance**, choosing IDs can move cost between inputs.
+  [Buying a prescribed block first](#the-cost-of-a-prescribed-first-block)
+  has an exact price, even when individual prices vary arbitrarily.
+- Under **uniform placement** of a fixed tally with nondecreasing
+  prices, no choice of IDs beats greedy prefix review in probability
+  of finishing by a deadline. A [particular assignment](#comparing-rounds-on-one-assignment)
+  can still favor a different order.
+
+Fix a [symmetric decision](scheduling.md#one-number-determines-the-hard-deadline) on $m$
 answers. Allow every assignment of answers to IDs. Write
 $[s]=\{1,\ldots,s\}$ for the first $s$ public IDs, with $[0]=\varnothing$.
-Write $T$ for the [serial stop](theory.md#the-last-safe-endpoint),
+Write $T$ for the [serial stop](scheduling.md#the-last-safe-endpoint),
 $P$ for the cumulative public price and $e$ for the extra allowance.
 A buyer chooses fresh IDs using only purchased answers. Each block is
 committed before its answers arrive. Fix any independent random seed.
 
-The same run gives two answer sequences.
+Read one run in two orders.
 
 - $z$ lists the answers in **public order**. The cap is $P(T(z))+e$,
   and the bill sums the prices of the IDs actually purchased.
@@ -47,7 +55,7 @@ certificate. The following argument connects query order to public cost.
 > lie in $[s]$, some completion makes the public reviewer stop by $s$
 > and forces the buyer to purchase **all** of $[s]$.
 
-Use the [single replacement](theory.md#one-word-makes-every-checkpoint-tight)
+Use the [single replacement](scheduling.md#one-word-makes-every-checkpoint-tight)
 at position $s$. It gives two completions with different verdicts that
 agree everywhere except at $s$. Write $w$ for the edited word, which
 decides at $s$.
@@ -111,7 +119,7 @@ The sum can only decrease as $s$ grows. Its maximum is at the earliest
 attainable stop $d$, proving the formula. See [`first_block_iff` and
 `first_bill_iff`](../formal/SameVerdict/Commitment.lean).
 
-The formula also prices the next order **after an open public prefix**
+The formula also prices the next request **after an open public prefix**
 of length $t$. Apply it to the unread suffix with minimum $b(x,t)-t$.
 Write $b=b(x,t)$ in the original numbering. Only requested IDs beyond
 $b$ count against the allowance. For a consecutive block ending at $j$,
@@ -121,7 +129,7 @@ e_{\min}(\{t+1,\ldots,j\})=[P(j)-P(b)]_+.
 $$
 
 Requiring this excess to be at most $e$ and imposing capacity recovers
-the [last safe endpoint](theory.md#the-last-safe-endpoint). Freedom to choose
+the [last safe endpoint](scheduling.md#the-last-safe-endpoint). Freedom to choose
 later IDs cannot make a longer first batch safe.
 [`Decision.first_endpoint_iff`](../formal/SameVerdict/Commitment.lean)
 proves the initial case. The reduction to a suffix requires that all
@@ -171,7 +179,7 @@ contains **every ID** the other buyer has bought after each round,
 on the same assignment. For the induction step, take a fastest
 completion of the greedy history. Its certificate contains all the
 other buyer's observations by the induction hypothesis. Their earliest
-stop is therefore no later, so their next order lies in the next greedy
+stop is therefore no later, so their next request lies in the next greedy
 prefix. After greedy finishes, the identical final sets give the same
 inclusion. Hence greedy finishes no later. See
 [`Order.covers_ids`](../formal/SameVerdict/Rigidity.lean).
@@ -181,13 +189,13 @@ vote $(+,+,-,+,-)$ with capacity two. Both orders below respect the
 zero-allowance cap on all assignments. The second simply interchanges
 IDs 2 and 3 inside the first three positions.
 
-| Buyer        | First order | Second order | Third order |
-| ------------ | ----------- | ------------ | ----------- |
-| Public order | 1, 2        | 3            | 4           |
-| Reordered    | 1, 3        | 2, 4         | Done        |
+| Buyer        | First request | Second request | Third request |
+| ------------ | ------------- | -------------- | ------------- |
+| Public order | 1, 2          | 3              | 4             |
+| Reordered    | 1, 3          | 2, 4           | Done          |
 
 Both buy the same four IDs. Seeing a split first makes the larger second
-order safe. The comparison under uniform placements still holds for sorted prices.
+order safe. The comparison under uniform placements still holds for nondecreasing prices.
 
 ## Moving a certificate into public order
 
@@ -201,15 +209,15 @@ $$
 
 The [forcing argument](#forcing-a-public-prefix) assumed the earlier
 purchases lay inside the prefix. At positive allowance some may lie
-outside it. To bound the next order, take an extension of the current
+outside it. To bound the next request, take a continuation of the current
 $t$ answers that decides at $b=b(y,t)$. Keep every purchased answer at
 its actual public ID. Copy each outside answer into a vacant position
-in $[b]$, then fill the remaining $b-t$ vacancies with the deciding
-extension. The first $b$ public answers now contain the certificate.
+in $[b]$, then fill the remaining $b-t$ vacancies with that deciding
+continuation. The first $b$ public answers now contain the certificate.
 
-Replay produces the same first $t$ responses and the same next order.
-If the order brings total purchases to $j$, then $P(j)\le P(b)+e$.
-Capacity supplies the other bound on $J_i$. The [chain argument](theory.md#the-price-of-a-deadline)
+Replay produces the same first $t$ responses and the same next request.
+If the request brings total purchases to $j$, then $P(j)\le P(b)+e$.
+Capacity supplies the other bound on $J_i$. The [chain argument](scheduling.md#the-price-of-a-deadline)
 therefore applies **in query order**.
 [`Word.transfer`](../formal/SameVerdict/Placement.lean) constructs the
 assignment and the replay.
@@ -245,9 +253,9 @@ $$
 $$
 
 The same schedule works for all these objectives. Use $\ell(v,r)=r$
-for the mean or $\ell(v,r)=\mathbf 1\{r>d\}$ for a deadline $d$.
+for the mean or $\ell(v,r)=\mathbf 1\{r>h\}$ for a deadline $h$.
 For timely approval, charge one unless the verdict is approval **and**
-$r\le d$. Minimizing that cost maximizes the worst chance of approving
+$r\le h$. Minimizing that cost maximizes the worst chance of approving
 on time. [`Order.minimax`](../formal/SameVerdict/Rounds/Optimality.lean)
 allows any alphabet and any fixed calendar of capacities.
 
@@ -259,11 +267,10 @@ on $(0,1)$ and costs one more on $(1,0)$.
 ## The minimum price of an exact decision
 
 Keep prices sorted and remove the spending cap. The lower bound
-$P(T(y))$ still holds. Under uniform placements it has the public
-serial bill's law.
-Zero-allowance batching therefore minimizes the mean and every cost
+$P(T(y))$ still holds. Under uniform placements it has the same distribution as the
+public serial bill. Zero-allowance batching therefore minimizes the mean and every cost
 quantile. This accounts for the work of **locating** a certificate when
-its positions are unknown.
+its positions are unknown. See also [instance complexity](references.md#early-decisions-and-certificates).
 
 Under an exchangeable law giving positive mass to every word, the
 nonnegative excess over $P(T(y))$ can have mean zero only if it vanishes
@@ -299,12 +306,12 @@ same answers, so it preserves the verdict as well as the implication
 about finishing times. Count a late response or a verdict outside
 the set as a failure. [`Decision.sample_minimax`](../formal/SameVerdict/Counting/Population.lean)
 proves this for any alphabet and symmetric decision. It covers
-[approval by a deadline](protocol.md#will-the-challenger-pass-by-the-deadline)
+[approval by a deadline](benchmarks.md#will-the-challenger-pass-by-the-deadline)
 by taking approval as the only desired verdict.
 
 **Limits.** With prices $(1,3,1,1)$, capacity two, $e=2$ and an OR,
 prefix buyers need three rounds on all zeros. Querying IDs 1 and 3, then
-2 and 4 if needed, takes two. The second order implies public $T\ge2$,
+2 and 4 if needed, takes two. The second request implies public $T\ge2$,
 so its bill of six is safe. Prefix optimality still holds for unsorted
 prices. Side information or a restricted space of possible words can
 also change the comparison.

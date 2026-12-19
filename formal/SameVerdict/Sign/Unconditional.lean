@@ -36,6 +36,14 @@ theorem avoid_iff (a b w l : ℕ) :
   simp only [avoid]
   omega
 
+/-- A decision at one cell propagates to both sides of its row
+by the same unit-slope bound. -/
+private theorem cell_bounds (a b h : ℕ) :
+    (c.atCount (a + b) ≤ a → c.atCount h ≤ max a (h - b)) ∧
+    (a < c.atCount (a + b) → (avoid a b).atCount h ≤ c.atCount h) := by
+  simp only [avoid]
+  rcases le_total h (a + b) with le | le <;> have := c.bounds le <;> omega
+
 /-- A single cell separates an error constraint from a power target.
 If accepting it would overspend on one null population, rejecting it
 bounds power at every alternative. Counts use the same panel size. -/
@@ -47,12 +55,10 @@ theorem power_bound {w l z : ℕ} (level : c.approvals m w z l ≤ limit)
     apply (not_le.mpr cost) (le_trans _ level)
     apply c.approvals_anti
     intro h _ possible
+    have := (c.cell_bounds a b h).1 accept
     simp only [above] at possible ⊢
-    rcases le_total h (a + b) with le | le <;> have := c.bounds le <;> omega
-  apply approvals_anti
-  intro h _ _
-  simp only [avoid]
-  rcases le_total h (a + b) with le | le <;> have := c.bounds le <;> omega
+    omega
+  exact (avoid a b).approvals_anti (fun h _ _ => (c.cell_bounds a b h).2 reject) W Z L
 
 /-- Add one approving pair of win and loss counts and all its improvements. -/
 def relax (a b : ℕ) : Cutoff where
@@ -77,9 +83,7 @@ theorem relax_feasible (fit : k ≤ N) :
     apply le_trans _ (size w z l total null)
     apply d.approvals_anti
     intro h hh _
-    have := enlarge h hh
-    simp only [relax]
-    rcases le_total h (a + b) with le | le <;> have := d.bounds le <;> omega
+    exact le_min (enlarge h hh) ((d.cell_bounds a b h).1 accept)
   · intro size
     exact ⟨c.relax a b, (c.relax_iff ..).mpr (.inr ⟨le_rfl, le_rfl⟩),
       fun _ _ => min_le_left .., size⟩
@@ -95,8 +99,11 @@ theorem threshold_size_iff (fit : k ≤ N) (a m limit : ℕ) :
   constructor
   · exact fun size => size u 0 (N - u) (by omega) (by omega)
   · intro risk w z l total null
-    rw [threshold_count, show l + z = (l + z) + 0 by omega, ← threshold_count a m w 0 (l + z)]
-    exact ((threshold a).approvals_mono (by omega) (by omega) (by omega)).trans risk
+    calc
+      _ = (threshold a).approvals m w 0 (l + z) := by simp only [threshold_count, Nat.add_zero]
+      _ ≤ (threshold a).approvals m u 0 (N - u) :=
+        (threshold a).approvals_mono (by omega) (by omega) (by omega)
+      _ ≤ _ := risk
 
 /-- The smallest attainable no-tie cutoff under unconditional size
 control is the critical count in a single urn. -/
@@ -147,14 +154,13 @@ theorem optimal_deadlines {d : Cutoff} {n r e : ℕ} {S : Schedule} (α : Level)
     (done : ∃ q, (c.audit S n e).Legal q ∧ ∀ x, c.stop x ≤ q r x) :
     ∃ q, (d.audit S m e).Legal q ∧ ∀ x, d.stop x ≤ q r x := by
   apply deadline_of_larger sorted le high _ possible done
-  have pos : 0 < α.den := Nat.lt_of_le_of_lt (Nat.zero_le _) α.lt
-  have row := (no_tie_iff fit n (c.atCount n) (α.num * N.choose n / α.den)).mp
-    ⟨c, le_rfl, fun w z l total null =>
-      (Nat.le_div_iff_mul_le pos).mpr (by rw [mul_comm]; exact size w z l total null)⟩
   by_contra! low
   apply sharp _ low
+  let w := (N + k) / 2
+  have row := size w 0 (N - w) (by omega) (by omega)
+  rw [no_tie_count] at row
   apply α.fewer_draws le (by omega)
-  rw [Level.Pass, Nat.add_sub_of_le (by omega : (N + k) / 2 ≤ N), mul_comm]
-  exact (Nat.le_div_iff_mul_le pos).mp row
+  rw [Level.Pass, Nat.add_sub_of_le (by omega : w ≤ N)]
+  exact row
 
 end SameVerdict.Cutoff

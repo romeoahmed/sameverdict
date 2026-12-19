@@ -1,19 +1,32 @@
 # The price of a feedback round
 
-[Overview](../README.md) · [Lean proofs](../formal/README.md) · [Test design](design.md) · [Exact benchmark](protocol.md)
+[Overview](../README.md) · [Lean proofs](../formal/README.md) · [Test design](power.md) · [Exact benchmark](benchmarks.md)
 
-A serial reviewer reads one answer at a time, in a public order.
-The reviewer stops as soon as the unread answers cannot affect the
-verdict. A batch buyer pays for a whole request before seeing any of
-its answers. How many rounds of feedback can batching save given a
-limit on what it can spend beyond the serial bill?
+Fix the panel, its order and the decision rule. Imagine a reviewer
+asking for one answer at a time and stopping as soon as the verdict
+cannot change. We want that verdict with fewer rounds of feedback.
 
-| Question                                                                                  | Assumptions                                                       | Result                                               |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------- |
-| [How far can the next request go?](#the-last-safe-endpoint)                               | Fixed order, any terminal rule                                    | The earliest compatible stop sets the budget.        |
-| [Can we guarantee a deadline?](#one-number-determines-the-hard-deadline)                  | Symmetric verdict, all inputs possible                            | One input tests every deadline.                      |
-| [Can we request specific IDs first?](query-order.md#the-cost-of-a-prescribed-first-block) | All inputs, symmetric verdict, free choice of IDs                 | Only IDs beyond the shortest certificate cost extra. |
-| [How often will we finish on time?](query-order.md#when-the-panel-is-sampled)             | Same decision model, uniform ordered sample, nondecreasing prices | Greedy minimizes the worst miss probability.         |
+**How far can we go without ever buying an extra label?** If the
+batch has room, we can reach the earliest stop still possible. In a
+four-of-seven vote, two wins and two losses leave both sides two votes
+short. The earliest stop is vote six. Buying votes five and six together
+is safe. Buying vote seven would waste a vote on some continuations.
+
+This local choice also minimizes the number of rounds on **each input**
+among policies that buy consecutive prefixes. The result holds for
+any fixed order. Randomness enters only when we ask how often a
+particular input or order occurs.
+
+| What is fixed?                   | What can we infer?                                                                                   |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| A prefix and the rule            | [Largest safe request](#the-last-safe-endpoint) at the current prices and capacity                   |
+| One complete input               | [Minimum allowance](#the-price-of-a-deadline) to finish by a deadline                                |
+| Two inputs under symmetric rules | [Timing comparison](#when-is-one-review-faster-on-every-schedule) across schedules                   |
+| A symmetric rule on all inputs   | [Exact worst case](#one-number-determines-the-hard-deadline) from a single shortest certificate size |
+
+The prefix restriction matters. If a reviewer can choose which IDs
+to buy next, [separate arguments](query-order.md) give the conditions
+for the same guarantees.
 
 ## The last safe endpoint
 
@@ -28,10 +41,11 @@ $$
 T(x)=\min\{t:\forall y\sim_t x,\ D(y)=D(x)\}.
 $$
 
-An **exact** buyer must return $D(x)$ on every feasible word.
-In round $i$, starting at zero, a **prefix** buyer requests at most
-$k_i>0$ consecutive unread units in public order. Each request can use
-only the answers already purchased. Stopping before $T(x)$ would give
+Call a policy a **buyer**. It is exact if it returns $D(x)$ on every
+feasible word. A **prefix buyer** takes consecutive units in public
+order. In round $i+1$, it chooses up to $k_{i+1}>0$ unread units
+using only the first $i$ replies. The entire request is paid for
+before the next reply arrives. Stopping before $T(x)$ would give
 the same verdict on two indistinguishable completions that require
 different verdicts.
 
@@ -44,8 +58,8 @@ P(T(x))\le\operatorname{bill}(x)\le P(T(x))+e
 $$
 
 The integer allowance $e\ge0$ applies once per run. At an open prefix
-of length $t$, every compatible word remains possible. The next endpoint
-$j$ must satisfy $P(j)\le P(T(y))+e$ for **every** $y\sim_t x$.
+of length $t$ the next endpoint $j$ must satisfy $P(j)\le P(T(y))+e$
+for **every** $y\sim_t x$.
 Since $P$ is increasing, the tightest constraint comes from the
 earliest possible stop. Define
 
@@ -57,8 +71,11 @@ $$
 Combining the budget and capacity bounds gives the **last safe endpoint**
 
 $$
-\boxed{J_i(x,t)=\min\{t+k_i,F_e(b(x,t))\}.}
+\boxed{J_i(x,t)=\min\{t+k_{i+1},F_e(b(x,t))\}.}
 $$
+
+To compute it, find the earliest compatible stop $b(x,t)$, add as
+many further units as $e$ can buy, then cap the batch at $k_{i+1}$.
 
 Every endpoint from $t+1$ through $J_i$ is feasible. After that request
 the buyer can stop if the verdict is forced, or proceed one at a time to
@@ -66,7 +83,7 @@ $T(x)$. Going farther violates capacity or overspends on a completion
 attaining $b$. With $e=0$, exactness and the cap force the final endpoint
 to equal $T(x)$.
 
-For the [sign test](sign-test.md#how-two-gaps-determine-the-next-order),
+For the [sign test](sign-test.md#how-two-gaps-determine-the-next-request),
 $b=t+\min(g_+,g_-)$. The [finite sequence proof](../formal/SameVerdict/Panel.lean)
 derives the gaps from all possible completions. The [dispatch proof](../formal/SameVerdict/Dispatch.lean)
 connects their computed endpoints, bill and verdict to the abstract rule.
@@ -78,8 +95,9 @@ For fixed $x$ and $i$, the endpoint $J_i(x,t)$ is nondecreasing in $t$
 while the prefix stays open. The capacity bound advances, and observing
 more answers only removes candidate completions from the minimum for $b$.
 
-To certify that **every** legal prefix buyer misses round $r$, exhibit
-a chain
+This monotonicity is the key to the proof. Getting farther in one
+round can only improve the options in the next. To certify that
+**every** legal prefix buyer misses round $r$, exhibit a chain
 
 $$
 0=s_0<s_1<\cdots<s_r<T(x),\qquad
@@ -96,17 +114,16 @@ $$
 Thus $q_r<T(x)$. Conversely, if greedy misses, its own endpoints form
 such a chain. This proves that no legal prefix buyer can finish earlier.
 
-To **price** a chain, ask when an order starting at $t$ can cross a
-mark $u$ with $t<u<T(x)$. It must reach at least $u+1$. The minimum
-allowance for this jump is
+To **price** a chain, ask when a request starting at $t$ can cross a
+mark $u$ with $t<u<T(x)$. It must reach at least $u+1$. Writing
+$[a]_+=\max(a,0)$, the minimum allowance for this jump is
 
 $$
 p_i(x,t,u)=
 \begin{cases}
-\infty & t+k_i\le u,\\
-[P(u+1)-P(b(x,t))]_+ & t+k_i>u,
+\infty & t+k_{i+1}\le u,\\
+\bigl[P(u+1)-P(b(x,t))\bigr]_+ & t+k_{i+1}>u.
 \end{cases}
-\qquad [a]_+=\max(a,0).
 $$
 
 All jumps in the chain are blocked exactly when
@@ -141,7 +158,7 @@ a deadline on every input, take the largest path price. To meet it with
 probability at least $p$, take the smallest $e$ for which the right side
 is at least $p$. With several possible populations, take the largest of
 these quantiles. See [`Audit.quantile`](../formal/SameVerdict/Price.lean)
-and the [six-round calculation](protocol.md#pricing-a-deadline).
+and the [six-round calculation](benchmarks.md#pricing-a-deadline).
 
 ### How much feedback is enough?
 
@@ -154,18 +171,76 @@ summary. [The feedback proof](../formal/SameVerdict/Feedback.lean)
 gives both directions.
 
 In a four-of-seven vote at zero allowance, the first four votes may
-split 3–1 or 2–2. Both require “continue”, but the largest next orders
+split 3–1 or 2–2. Both require “continue”, but the largest safe batches
 have sizes one and two. The evaluator can report that size. A dispatcher
-receiving only “continue” must use fixed checkpoints.
+receiving only “continue” must use the same next request in both cases.
 
 With constant capacity, each open prefix contributes an integer window
-$[t+1,J(x,t)]$. The order crossing $t$ starts no later than $t$, so a
+$[t+1,J(x,t)]$. The request crossing $t$ starts no later than $t$, so a
 safe schedule must hit this window. Conversely, hitting every required
-window makes each order safe. Repeatedly choosing the least right
+window makes each request safe. Repeatedly choosing the least right
 endpoint leaves a disjoint family of witness windows. This is
 [Gallai’s interval theorem](references.md#query-costs-and-feedback).
 One path gives adaptive greedy. The union over all paths gives fixed
 checkpoints. The chain proof also covers varying capacity.
+
+## When is one review faster on every schedule?
+
+How much timing information does $b_x(t)=b(x,t)$ retain? Take two
+words $x,y$ of length $m$. They can come from **different** symmetric
+rules, even on different alphabets. Use the same price list, capacities
+and allowance for both. Write $\sigma$ for this schedule, $R_x(\sigma)$
+for its greedy round count and $T_x$ for the serial stop.
+
+$$
+\boxed{
+\begin{gathered}
+R_x(\sigma)\le R_y(\sigma)\quad\text{for every }\sigma\\
+\Updownarrow\\
+T_x\le T_y\quad\text{and}\quad
+b_x(t)\ge\min\{T_x,b_y(t)\}\quad(0\le t<T_x).
+\end{gathered}
+}
+$$
+
+To see sufficiency, clip each purchase at its own serial stop. Until
+$x$ finishes it has read at least as many units as $y$.
+Indeed, if $y$ is at $i$ and $x$ at $j\ge i$, the capacity on $x$
+reaches at least as far. Its price allowance covers a base of at least
+$\min(T_x,b_y(i))$ by monotonicity. This suffices to match the
+next endpoint of $y$ up to $T_x$.
+Induction gives the comparison.
+
+**Any failure can be witnessed by round two.** Pick $0\le t\le k\le m$.
+Charge one per unit with a single surcharge of $m$ at position $k+1$
+if it exists. Allow $m$ extra. Start with capacity $t$ if $t>0$, then
+allow the whole panel in a round. Skip the opening request when $t=0$.
+
+1. After the opening, a word has finished exactly if $T\le t$.
+   Taking $t=T_y$ and $k=m$ detects $T_x>T_y$.
+2. If $T>k$, the next request finishes exactly if $b(t)>k$. Moving
+   from $k$ to $k+1$ alone costs $m+1$. Once the base includes
+   the surcharge, the remaining units together cost at most $m$.
+
+Thus if $T_x\le T_y$ but the path inequality fails at $t$, take
+$k=b_x(t)$. Both stops exceed $k$. Only $y$ finishes on the next
+request. These are comparison schedules for a proof. The allowance
+in the actual review stays fixed. See [`Decision.rounds_le_all_iff`
+and `Decision.probes_iff`](../formal/SameVerdict/Rounds/Timing.lean).
+
+**At a common stop $s$**, the criterion reduces to $b_x\ge b_y$.
+There is a direct check using unit prices and zero allowance. Buy
+one at a time, except for one unrestricted request after $t<s$
+answers. The review takes
+
+$$
+R=t+1+s-b(t).
+$$
+
+So the path determines the round count under every schedule, and
+these simple schedules recover every point of the path. A log meant
+to replay all deadlines exactly must distinguish different paths.
+With [coarser logs](serial-logs.md) we can still give sharp ranges.
 
 ## One number determines the hard deadline
 
@@ -248,7 +323,7 @@ The largest safe fixed checkpoints therefore satisfy
 
 $$
 t_0=0,\qquad
-t_{i+1}=\min\{t_i+k_i,F_e(\max(d,t_i+1))\}\quad(t_i<m).
+t_{i+1}=\min\{t_i+k_{i+1},F_e(\max(d,t_i+1))\}\quad(t_i<m).
 $$
 
 These checkpoints suffice on every input once $t_r=m$. Conversely,
@@ -283,100 +358,12 @@ e_{\min}(r)&=\left\lceil\frac{m-d+1}{r}\right\rceil-1.
 \end{aligned}
 $$
 
-For the [64-label test](../formal/SameVerdict/Example.lean), $d=26$.
+For the [64-label test](../formal/SameVerdict/Example.lean) on 512
+disagreements at level 5% and zero margin, $c_{64}=39$. A sequence of
+39 wins forces approval, and 26 losses force retention. Thus $d=26$.
 A three-round guarantee costs 12 extra labels. At 11 the worst input
 reaches only 37, 49 and 61. At 12 it reaches 38, 51 and 64. A six-round
 guarantee costs six extra labels.
-
-### What if we already have a log of serial stops?
-
-In four-of-seven majority, both `++--++-` and `+++--+-` approve on
-vote six. With no extra labels and unlimited capacity the first split
-is 2–2 or 3–1. Greedy can buy two more votes together only after the
-2–2 split. The same tally, verdict and serial stop can take **two or
-three rounds**.
-
-Suppose the log gives $H(t)=\Pr(T\le t)$. For a nonconstant vote
-cutoff, we can give **sharp bounds at every deadline**. Keep the fixed
-checkpoints $t_i$ above. Define a second sequence starting at $u_0=0$,
-
-$$
-B(t)=\min\left(t+d,\left\lfloor\frac{m+1+t}{2}\right\rfloor\right),
-\qquad u_{i+1}=\min\{u_i+k_i,F_e(B(u_i))\}.
-$$
-
-Then
-
-$$
-\boxed{H(t_r)\ \le\ \Pr(R_{\rm greedy}\le r)\ \le\ H(u_r).}
-$$
-
-For example, suppose every logged run of the 64-label test needed the
-last answer. With unit prices, unlimited capacity and zero allowance,
-$u_i$ visits $26,45,55,60,62,63,64$. The same serial log is compatible
-with every run taking **seven rounds** or every run taking **39**.
-
-#### The slow end works for every symmetric decision
-
-Greedy covers all words with $T\le t_r$. For any $s\in[d,m]$, change
-answer $s$ of the [pivotal word](#one-word-makes-every-checkpoint-tight)
-to the restoring letter. Greedy still follows the fixed checkpoints
-through the request crossing $s$, which now settles the verdict.
-Thus one word with $T=s$ finishes by round $r$ exactly when $s\le t_r$,
-for **all** prices, capacities and allowances. See
-[`Decision.hard_at_stop` and `Decision.covers_iff`](../formal/SameVerdict/Frontier.lean).
-
-#### Which paths can a vote cutoff follow?
-
-Fix $T=s$ and write $b_t=b(x,t)$ through $s$. For a [vote cutoff](sign-test.md#how-two-gaps-determine-the-next-order)
-the following conditions characterize all possible integer paths for $d\le s\le m$.
-
-$$
-b_0=d,\quad b_s=s,\qquad
-t<b_t,\quad b_{t+1}-b_t\in\{0,1\},\quad 2b_t\le m+1+t
-\quad(0\le t<s).
-$$
-
-The endpoints and unit increments follow from symmetry and the
-definition of $T$. For the last inequality, the remaining quotas sum to
-$m+1-t$ while the prefix is open. Their minimum is $b_t-t$, at most
-half the sum.
-
-Conversely start with the two quotas $c_m$ and $m+1-c_m$. Each win
-reduces the first by one, each loss the second. If $b_{t+1}=b_t$,
-reduce a smaller quota. If $b_{t+1}=b_t+1$, reduce the larger quota.
-In the latter case equality of the quotas would violate the next
-ceiling. Thus their minimum always equals $b_t-t$, first reaching
-zero at $s$. Fill the remaining slots arbitrarily with wins or losses.
-**Every possible path has a tie-free realization.** The paths depend only
-on $m,d$, even though path probabilities depend on the population
-and the cutoff table. See [`path_of_panel` and `panel_of_path`](../formal/SameVerdict/Rounds/Paths.lean).
-
-#### The fast end preserves the verdict too
-
-The unit increments and the ceiling give $b_t\le\min(s,B(t))$. This
-upper path satisfies all the conditions. By monotonicity, greedy cannot
-reach beyond $u_r$. On the upper path it follows $u_i$ until the first
-request crossing $s$. Clipping $B(t)$ to $s$ cannot change that crossing.
-When $B(t)\ge s$ the price cap already covers $s$, so only capacity
-can prevent reaching it.
-
-We can even choose the original verdict. Let $q$ be its initial quota
-and $q'=m+1-q$ the other one. Each observation reduces exactly one quota
-by one, so $s\ge q$. If $q>q'$, first consume $q-q'$ units of $q$.
-During this stretch the smaller gap stays at $d=q'$ and $b_t=t+d$.
-Now the desired quota is a minimum. In the construction above, whenever
-the quotas tie and the minimum must drop, consume the desired quota.
-It stays a minimum and hits zero at $s$. See
-[`Cutoff.quota_le_stop` and `Cutoff.fast_at_stop`](../formal/SameVerdict/Rounds/Paths.lean).
-
-Place the mass of each stop on its slow witness or its fast witness.
-Each choice attains one bound for **all deadlines at once**. The fast
-construction also works separately within each verdict. Thus a log
-with verdicts gives a [sharp upper bound on timely approvals](design.md#a-fixed-test).
-These conclusions use only the stated log information and require
-policies to be legal on all words. The witness laws need not preserve
-a given tally or a uniform shuffle.
 
 ### Check the remaining deadline during a run
 
@@ -395,12 +382,13 @@ c^{a,\ell}_h=[c_{h+a+\ell}-a]_+
 $$
 
 wins. This follows by adding back the observed counts. Shifting the row,
-subtracting $a$ and clipping at zero preserve the unit slope. Thus the
-same path bounds apply from any open prefix, with the new minimum equal
-to the smaller current gap. See [`Cutoff.given_decision` and
-`Cutoff.given_minimum`](../formal/SameVerdict/Panel.lean).
+subtracting $a$ and clipping at zero preserve the unit slope. Thresholds
+above $h$ all reject that row, so replacing them by $h+1$ also preserves
+the rule and its slope. The same path bounds apply from any open
+prefix, with the new minimum equal to the smaller current gap.
+See [`Cutoff.given_decision` and `Cutoff.given_minimum`](../formal/SameVerdict/Panel.lean).
 By symmetry we can also fix the **suffix** and test the prefix. Fixing
-only losses or only wins gives the [two sums for the serial law](protocol.md#a-shortcut-for-serial-and-fixed-schedules).
+only losses or only wins gives the [two sums for the serial law](benchmarks.md#a-shortcut-for-serial-and-fixed-schedules).
 
 For unit prices and unlimited capacity, substitute $m-t$ for the panel
 size and $b(x,t)-t$ for the minimum. The two occurrences of $t$ cancel.
@@ -414,79 +402,19 @@ $$
 After 10 wins and 16 losses in the 64-label example, the nearest decision
 is 10 labels away. Thus $b=36$ and three further rounds require
 $29\le3(e+1)$, or [at least nine extra labels](../formal/SameVerdict/Example.lean).
-Use this calculation to check the frozen allowance. A tight deadline
-does not change the test or authorize extra spending.
+This is a check against the agreed allowance. If it is too small,
+continue past the deadline with the same rule.
 
-### When round capacity varies
+## Capacity, logs and random order
 
-At unit price, cross out the first $d-1$ slots in the calendar. In each
-round count at most $e+1$ of the slots left. The deadline is feasible
-exactly when the count reaches $m-d+1$. In symbols,
+Choose the next step by the information available before dispatch.
 
-$$
-K_i=\sum_{h<i}k_h,\qquad
-L_i=[k_i-[d-1-K_i]_+]_+,\qquad
-C_r=\sum_{i<r}\min(e+1,L_i).
-$$
-
-To see why, put $a=d-1$. The checkpoint recurrence becomes
-
-$$
-t_{i+1}=\min\{m,t_i+k_i,\max(a,t_i)+e+1\}.
-$$
-
-Before position $a$, every slot can be used. The first $[a-K_i]_+$
-slots still needed to reach $a$ leave $L_i$ slots in round $i$ beyond
-that point. At most $e+1$ of those slots can be used. Tracking the
-shortfall and the progress past $a$ separately gives
-
-$$
-[a-t_r]_+=[a-K_r]_+,\qquad [t_r-a]_+=\min(m-a,C_r).
-$$
-
-For $m=6,d=3$, capacities $(4,2)$ leave $(2,2)$, so $e=1$ suffices.
-Reversing the same capacities leaves $(0,4)$ and requires $e=3$.
-
-**If you can move capacity, put larger rounds first.** This never delays
-greedy on any word when the individual prices are nondecreasing. To
-see why, put $G(t)=F_e(b(x,t))$. If $F_e(s+1)=j$, the block from
-$s+2$ through $j$ costs at most $e$. Shifting it one place earlier
-cannot raise its price, so $F_e(s)\ge j-1$. Both $F_e$ and $b$ advance
-by at most one per step, hence so does $G$. For capacity $k$ write
-$f_k(t)=\min(t+k,G(t))$. If $a\le c$,
-
-$$
-f_c(f_a(t))\le f_a(f_c(t)).
-$$
-
-Both sides are bounded by $t+a+c$. The left side is also at most
-$G(f_a(t))$, which is no larger than either $G(f_c(t))$ or $G(t)+a$.
-These three bounds give exactly the right side. If a first order already
-decides, the larger first order also decides. Otherwise later orders
-preserve the comparison by monotonicity. Repeated [adjacent exchanges](../formal/SameVerdict/Schedule.lean)
-give the claim.
-
-Prices matter. With prices $(1,2,1)$, an OR and $e=1$, the first order
-can buy only one item. On all zeros, capacities $(1,2)$ finish in two
-rounds while $(2,1)$ miss that deadline.
-
-For arbitrary positive prices, the checkpoints increase weakly with $e$.
-At $e=P(m)-P(d)$ only capacity can prevent a finish, exactly when
-$\sum_{i<r}k_i<m$ for a nonconstant rule.
-[`Decision.extraFor_eq`](../formal/SameVerdict/Price.lean) identifies
-the least sufficient allowance with the maximum path price.
-The [Python scheduler](../src/sameverdict/schedule.py)
-uses constant capacity and binary search. It raises an error if capacity
-makes the deadline impossible.
-
-## When order is random
-
-The hard deadline applies to every order. Under a uniform shuffle,
-the [placement argument](query-order.md#comparing-buyers-on-the-same-population)
-compares the entire distribution of round counts, including buyers
-that choose their own IDs. For a 512–511 majority and no allowance,
-the worst order takes 512 rounds. The shuffled mean is 11.60.
-
-Use the [finite bounds](finite-rounds.md) for binary thresholds,
-the [growth rate](rounds.md) for general cutoff tables with ties,
-or [exact counts](protocol.md) for a specific panel design.
+- A [capacity calendar](capacity.md) limits each request. It can protect
+  every finish, just selected deadlines, or the worst-case finish.
+- A [serial log](serial-logs.md) gives bounds without a model of order.
+  Under exchangeability a few fields can determine the whole cost law.
+- Under a uniform shuffle, the [placement argument](query-order.md#comparing-buyers-on-the-same-population)
+  compares buyers even when they can choose the next IDs. For a 512–511
+  majority with no allowance the worst order takes 512 rounds. The
+  shuffled mean is 11.60. See the [finite bounds](finite-rounds.md),
+  [growth rates](rates.md) and [exact counts](benchmarks.md).

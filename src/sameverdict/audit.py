@@ -114,7 +114,8 @@ class Plan[K: ID]:
             raise ValueError("Both classifiers must label the same nonempty batch.")
         if type(budget) is not int or budget < 0:
             raise ValueError("The label budget must be a nonnegative integer.")
-        changes: list[Disagreement[K]] = []
+        # Retain only IDs until the draw, which may be much smaller than the batch.
+        changes: list[K] = []
         for i, old in incumbent.items():
             new = challenger[i]
             if type(old) not in (int, str) or type(new) not in (int, str):
@@ -122,10 +123,13 @@ class Plan[K: ID]:
                     "Both classifiers must predict an integer or string class on every row."
                 )
             if old != new:
-                changes.append(Disagreement(i, old, new))
+                changes.append(i)
         m = min(budget, len(changes))
         rule = Rule.sign_test(len(changes), m, alpha, margin=margin)
-        return cls(rule, tuple(SystemRandom().sample(changes, m)))
+        panel = SystemRandom().sample(changes, m)
+        return cls(
+            rule, tuple(Disagreement(i, incumbent[i], challenger[i]) for i in panel)
+        )
 
 
 @dataclass(frozen=True, slots=True)

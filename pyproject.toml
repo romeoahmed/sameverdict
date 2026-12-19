@@ -1,7 +1,7 @@
 [project]
 name = "sameverdict"
 version = "0.4.0.dev0"
-description = "Batch label requests for votes and model comparisons without changing the verdict"
+description = "Adaptive batching for voting and paired model comparisons"
 readme = "README.md"
 authors = [{ name = "Romeo Ahmed", email = "ahmedorqwn@gmail.com" }]
 requires-python = ">=3.15"
@@ -11,8 +11,9 @@ requires = ["uv_build>=0.14.0,<0.15"]
 build-backend = "uv_build"
 
 [dependency-groups]
-cc18 = ["numpy", "scikit-learn", "scipy"]
 dev = ["pytest>=9", "ruff", "ty"]
+openml = ["numpy", "scikit-learn", "scipy"]
+report = ["flask"]
 
 [tool.pytest]
 strict = true

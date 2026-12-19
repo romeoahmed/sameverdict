@@ -1,13 +1,14 @@
 module
 
-public import Mathlib.Analysis.Real.Sqrt
+public import SameVerdict.Rounds.Layers
 
 /-!
-# Fourth-root potential
+# Deterministic envelopes for adaptive rounds
 
-An error of order u^(3/4) in a geometric step is a bounded additive error
-in the fourth root. Iterating the affine bounds costs one geometric sum,
-regardless of the number of feedback rounds.
+Control one deterministic length at each stage. A step with `t` stages left
+gets exponent `z + t`. The geometric loss of probability stays bounded
+independently of the number of rounds. The same induction covers
+both orientations of the residual inequality and the finite majority bound.
 -/
 
 @[expose] public section
@@ -16,92 +17,108 @@ noncomputable section
 
 namespace SameVerdict
 
-open Real
+open Finset Real
 
-/-- The fourth root linearizes the error accumulated along an entire trajectory. -/
-def root (u : ℝ) := √√u
+/-- Total probability factor from testing one suffix per step with
+successive exponents `z, z + 1, …`. -/
+def envelopeFactor := 2 / (1 - exp (-1))
 
-theorem root_nonneg (u : ℝ) : 0 ≤ root u := sqrt_nonneg _
+theorem envelopeFactor_bounds : 1 ≤ envelopeFactor ∧ envelopeFactor ≤ 4 := by
+  have pos : 0 < 1 - exp (-1) := by linarith [exp_neg_one_le_half]
+  rw [envelopeFactor, le_div_iff₀ pos, div_le_iff₀ pos]
+  constructor <;> linarith [exp_pos (-1), exp_neg_one_le_half]
 
-theorem root_mono : Monotone root :=
-  fun _ _ le => sqrt_le_sqrt (sqrt_le_sqrt le)
+private theorem envelopeFactor_step (z : ℝ) :
+    envelopeFactor * exp (-(z + 1)) + 2 * exp (-z) = envelopeFactor * exp (-z) := by
+  have pos : 0 < 1 - exp (-1) := by linarith [exp_neg_one_le_half]
+  rw [neg_add, exp_add, envelopeFactor]
+  field_simp
+  ring
 
-@[simp] theorem root_zero : root 0 = 0 := by simp [root]
+/-- Spend one level of the error budget. The exceptional set from the
+previous level can be arbitrary, including orders with no next round. -/
+theorem envelope_step {Ω : Type} {s : Finset Ω} {z : ℝ} {P Q : Ω → Prop}
+    [DecidablePred P] [DecidablePred Q]
+    (prior : (#{x ∈ s | P x} : ℝ) ≤ s.card * (envelopeFactor * exp (-(z + 1))))
+    (step : ∀ bad ⊆ s, (∀ x ∈ bad, ¬ P x ∧ Q x) →
+      (bad.card : ℝ) ≤ s.card * (2 * exp (-z))) :
+    (#{x ∈ s | Q x} : ℝ) ≤ s.card * (envelopeFactor * exp (-z)) := by
+  classical
+  let late := {x ∈ s | P x}
+  let bad := {x ∈ s | Q x}
+  have rare := step (bad \ late) (sdiff_subset.trans (filter_subset _ _)) fun x hx => by
+    obtain ⟨h, no⟩ := mem_sdiff.mp hx
+    obtain ⟨mem, high⟩ := mem_filter.mp h
+    exact ⟨fun h => no (mem_filter.mpr ⟨mem, h⟩), high⟩
+  have total : bad.card ≤ late.card + (bad \ late).card :=
+    (card_le_card (show bad ⊆ late ∪ (bad \ late) from by grind)).trans (card_union_le ..)
+  refine (Nat.cast_le.mpr total).trans ?_
+  rw [Nat.cast_add]
+  apply (add_le_add prior rare).trans_eq
+  rw [← mul_add, envelopeFactor_step]
 
-@[simp] theorem root_one : root 1 = 1 := by simp [root]
+/-- Control a family of failure events at a prescribed round. Each step
+tests the original sample space, regardless of what happened earlier. -/
+theorem envelope_tail {Ω : Type} (s : Finset Ω) (P : ℕ → ℕ → Ω → Prop)
+    [∀ i t, DecidablePred (P i t)] (z : ℝ) {k r : ℕ}
+    (start : ∀ t x, x ∈ s → ¬P k t x)
+    (step : ∀ i ≥ k, ∀ t : ℕ, ∀ bad ⊆ s,
+      (∀ x ∈ bad, ¬P i (t + 1) x ∧ P (i + 1) t x) →
+      (bad.card : ℝ) ≤ s.card * (2 * exp (-(z + t))))
+    (hr : k ≤ r) (t : ℕ) :
+    (#{x ∈ s | P r t x} : ℝ) ≤ s.card * (envelopeFactor * exp (-(z + t))) := by
+  induction r, hr using Nat.le_induction generalizing t with
+  | base =>
+    rw [filter_eq_empty_iff.mpr (start t), card_empty, Nat.cast_zero]
+    have := zero_lt_one.trans_le envelopeFactor_bounds.1
+    positivity
+  | succ i hi ih =>
+    have prior := ih (t + 1)
+    rw [Nat.cast_add_one, ← add_assoc] at prior
+    exact envelope_step prior (step i hi t)
 
-theorem root_four {u : ℝ} (hu : 0 ≤ u) : root u ^ 4 = u := by
-  rw [root, show 4 = 2 * 2 by rfl, pow_mul, sq_sqrt (sqrt_nonneg _), sq_sqrt hu]
+variable {a u v b z : ℝ}
 
-variable {u v q B : ℝ}
+/-- Linearize a one-step upper bound at the square-root scale. -/
+theorem sqrt_step (ha : 0 < a) (hu : 0 ≤ u) (hb : 0 ≤ b)
+    (step : v ≤ a ^ 2 * u + b * √u) : √v ≤ a * √u + b / (2 * a) := by
+  apply (sqrt_le_left (by positivity)).mpr
+  rw [add_sq, mul_pow, sq_sqrt hu, show 2 * (a * √u) * (b / (2 * a)) = b * √u by field_simp]
+  exact step.trans (le_add_of_nonneg_right (sq_nonneg _))
 
-theorem root_mul (hu : 0 ≤ u) (v : ℝ) : root (u * v) = root u * root v := by
-  rw [root, Real.sqrt_mul hu, Real.sqrt_mul (Real.sqrt_nonneg u)]
-  rfl
+/-- In reverse the first-order error is at most twice as large. -/
+theorem sqrt_step_rev (ha : 0 < a) (hu : 0 ≤ u) (hv : 0 ≤ v) (hb : 0 ≤ b)
+    (step : a ^ 2 * u ≤ v + b * √u) : a * √u ≤ √v + b / a := by
+  rcases le_or_gt (a * √u) (√v) with h | h
+  · exact h.trans (le_add_of_nonneg_right (by positivity))
+  have eq : (a * √u) ^ 2 = a ^ 2 * u := by rw [mul_pow, sq_sqrt hu]
+  apply le_of_mul_le_mul_right _ ((sqrt_nonneg _).trans_lt h)
+  have le := mul_le_mul_of_nonneg_left h.le (sqrt_nonneg v)
+  rw [mul_self_sqrt hv] at le
+  rw [add_mul, show b / a * (a * √u) = b * √u by field_simp]
+  linarith only [eq, le, step]
 
-theorem root_add_le (hu : 0 ≤ u) (hv : 0 ≤ v) : root (u + v) ≤ root u + root v := by
-  have h := root_nonneg u
-  have k := root_nonneg v
-  apply (pow_le_pow_iff_left₀ (root_nonneg _) (add_nonneg h k) (by decide : 4 ≠ 0)).mp
-  rw [root_four (add_nonneg hu hv)]
-  calc
-    _ = root u ^ 4 + root v ^ 4 := by rw [root_four hu, root_four hv]
-    _ ≤ _ := pow_add_pow_le h k (by decide)
+/-- Fixed radius for a contraction with additive error `b + √(z/2)`. -/
+def contractionRadius (a b z : ℝ) := (b + √((z + a / (1 - a)) / 2)) / (1 - a)
 
-private theorem scale (hq : 1 / 2 ≤ q) (small : q ≤ 1) (u : ℝ) :
-    root u ^ 3 ≤ 2 * (root q * root u) ^ 3 := by
-  have nn := root_nonneg u
-  have le : root q ≤ 1 := (root_mono small).trans_eq root_one
-  have lower : 1 / 2 ≤ root q ^ 3 := calc
-    _ ≤ q := hq
-    _ = root q ^ 4 := (root_four (by linarith)).symm
-    _ ≤ _ := pow_le_pow_of_le_one (root_nonneg _) le (by decide)
-  rw [mul_pow]
-  linarith only [mul_le_mul_of_nonneg_right lower (pow_nonneg nn 3)]
+theorem contractionRadius_nonneg (lt : a < 1) (hb : 0 ≤ b) (z : ℝ) : 0 ≤ contractionRadius a b z :=
+  div_nonneg (by positivity) (sub_nonneg.mpr lt.le)
 
-/-- The tangent bound on the upper side gains a factor of four.
-For the reverse step only the largest cubic term is guaranteed. -/
-theorem root_upper (hq : 1 / 2 ≤ q) (small : q ≤ 1) (hu : 0 ≤ u) (hv : 0 ≤ v)
-    (hb : 0 ≤ B) (step : v ≤ q * u + B * root u ^ 3) :
-    root v ≤ root q * root u + B / 2 := by
-  let y := root q * root u
-  have nn : 0 ≤ y := mul_nonneg (root_nonneg _) (root_nonneg _)
-  have eq : y ^ 4 = q * u := by
-    rw [show y = root q * root u by rfl, mul_pow, root_four hu, root_four (by linarith)]
-  apply le_of_pow_le_pow_left₀ (by decide : 4 ≠ 0) (show 0 ≤ y + B / 2 by positivity)
-  rw [root_four hv]
-  have bound : root u ^ 3 ≤ 2 * y ^ 3 := scale hq small u
-  change v ≤ (y + B / 2) ^ 4
-  linarith only [eq, step, mul_le_mul_of_nonneg_left bound hb,
-    show 0 ≤ y ^ 2 * B ^ 2 by positivity, show 0 ≤ y * B ^ 3 by positivity,
-    show 0 ≤ B ^ 4 by positivity]
-
-theorem root_lower (hq : 1 / 2 ≤ q) (small : q ≤ 1) (hu : 0 ≤ u) (hv : 0 ≤ v)
-    (hb : 0 ≤ B) (step : q * u ≤ v + B * root u ^ 3) :
-    root q * root u ≤ root v + 2 * B := by
-  let y := root q * root u
-  rcases le_or_gt y (root v) with le | lt
-  · exact le.trans (le_add_of_nonneg_right (by positivity))
-  have eq : y ^ 4 = q * u := by
-    rw [show y = root q * root u by rfl, mul_pow, root_four hu, root_four (by linarith)]
-  have bound : root u ^ 3 ≤ 2 * y ^ 3 := scale hq small u
-  have nn := root_nonneg v
-  change y ≤ _
-  apply le_of_mul_le_mul_right _ (pow_pos (nn.trans_lt lt) 3)
-  linarith only [step, eq, root_four hv, mul_le_mul_of_nonneg_left bound hb,
-    mul_le_mul_of_nonneg_left (pow_le_pow_left₀ nn lt.le 3) nn]
-
-/-- Iterate a perturbed contraction in either direction by bounding
-the difference between two trajectories. -/
-theorem drift {a : ℝ} (ha : 0 ≤ a) (small : a < 1) (hb : 0 ≤ B)
-    (f : ℕ → ℝ) (step : ∀ i, f (i + 1) ≤ a * f i + B) (r : ℕ) :
-    f r ≤ a ^ r * f 0 + B / (1 - a) := by
-  have pos := sub_pos.mpr small
-  induction r with
-  | zero => simpa using le_add_of_nonneg_right (a := f 0) (div_nonneg hb pos.le)
-  | succ r ih =>
-    have eq := div_mul_cancel₀ B pos.ne'
-    rw [pow_succ']
-    linarith only [step r, mul_le_mul_of_nonneg_left ih ha, eq]
+/-- The geometric average of the shifted exponents is `z + a/(1-a)`.
+Concavity of square root gives the entire estimate in one step. -/
+theorem contractionRadius_step (ha : 0 ≤ a) (lt : a < 1) (b : ℝ) (hz : 0 ≤ z) :
+    a * contractionRadius a b (z + 1) + b + √(z / 2) ≤ contractionRadius a b z := by
+  have pos := sub_pos.mpr lt
+  let x := √((z + 1 + a / (1 - a)) / 2)
+  let y := √(z / 2)
+  have jensen : a * x + (1 - a) * y ≤ √((z + a / (1 - a)) / 2) := by
+    apply le_sqrt_of_sq_le
+    have hx : x ^ 2 = (z + 1 + a / (1 - a)) / 2 := sq_sqrt (by positivity)
+    have hy : y ^ 2 = z / 2 := sq_sqrt (by positivity)
+    linarith only [mul_nonneg (mul_nonneg ha pos.le) (sq_nonneg (x - y)),
+      congrArg (a * ·) hx, congrArg ((1 - a) * ·) hy, div_mul_cancel₀ a pos.ne']
+  change a * ((b + x) / (1 - a)) + b + y ≤ _
+  rw [contractionRadius, le_div_iff₀ pos]
+  linarith only [jensen, congrArg (a * ·) (div_mul_cancel₀ (b + x) pos.ne')]
 
 end SameVerdict

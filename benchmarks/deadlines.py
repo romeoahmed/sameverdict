@@ -1,11 +1,106 @@
 """Translate panel distributions into deadlines valid for every fixed population."""
 
+from collections.abc import Iterator, Mapping, Sequence
 from fractions import Fraction
 from itertools import pairwise, zip_longest
 from math import comb
 
-from benchmarks import Histogram, Profile, ordered_probability, profiles
+from benchmarks.counting import Histogram, Profile, ordered_probability, profiles
 from sameverdict import Rule, Schedule
+
+
+def fastest(schedule: Schedule, d: int) -> Iterator[int]:
+    """Maximal endpoints with two undecided quotas, before clipping to a stop."""
+    m, t = len(schedule.prices), 0
+    while d and t < m:
+        t = schedule.end(t, min(d, (m + 1 - t) // 2))
+        yield t
+
+
+def guaranteed(schedule: Schedule, q: int) -> Iterator[int]:
+    """Largest serial stop certain to finish by each round for verdict quota q.
+
+    A pivot of height u only applies to stops at or above u. Run each
+    least path once and treat all smaller stops as covered by that path.
+    See Cutoff.guaranteed_iff.
+    """
+    m = len(schedule.prices)
+    d = min(q, m + 1 - q)
+    if not d:
+        return
+    # The smaller side can decide without a meeting. Otherwise q ≤ u ≤ m.
+    reached = [0] * (1 if q == d else d)
+    while True:
+        bound = m
+        for i, t in enumerate(reached):
+            if t == m:
+                continue
+            u = q + i
+            gap = max(1, d - t, min(u - t, m + 1 - u))
+            reached[i] = schedule.end(t, gap)
+            bound = min(bound, max(u - 1, reached[i]))
+        yield bound
+        if bound == m:
+            return
+
+
+def slowest(q: int, p: int, h: int) -> int:
+    """Last round at unit prices with no extra allowance or capacity limit.
+
+    Orient q toward the logged verdict. The other quota falls from p
+    to h, one more than the unread length. See Cutoff.unit_rounds_at_stop_iff.
+    """
+    if q == 0:
+        return 0
+    return 1 + max((q - 1) // h, (q - 1) // p + p - h)
+
+
+def minimum_distance(
+    intervals: Mapping[tuple[int, int], Fraction], target: Sequence[Fraction]
+) -> Fraction:
+    """Least total variation between a compatible law and a proposed histogram.
+
+    Each record can split its mass over an inclusive interval of indices
+    into target, which includes round zero. Both laws have unit mass.
+    See tight_intervals_optimal and the derivation in docs/serial-logs.md.
+    """
+    starts = [Fraction()] * len(target)
+    best = [Fraction()]
+    for b in range(len(target)):
+        # At b, starts[a] counts intervals starting at a and ending by b.
+        cost = best[b]
+        deficit = Fraction()
+        for a in range(b, -1, -1):
+            starts[a] += intervals.get((a, b), 0)
+            deficit += starts[a] - target[a]
+            cost = max(cost, best[a] + deficit)
+        best.append(cost)
+    return best[-1]
+
+
+def peak_units(m: int, d: int, r: int) -> int:
+    """Peak purchase in round r (one-based). No request is issued at zero."""
+    return min(d, (m + 1 - d) // r) if r else 0
+
+
+def reservations(m: int, d: int, *deadlines: int) -> list[int]:
+    """Least capacities preserving the requested deadlines, or all finish times.
+
+    At zero allowance only the next protected deadline matters in each
+    round. After the latest possible finish a cumulative constraint
+    replaces the individual minima. See Cutoff.by_deadline_iff.
+    """
+    if d == 0:
+        return []
+    last = m + 1 - d
+    slots = []
+    for h in sorted(set(deadlines)) if deadlines else range(1, last + 1):
+        if not 1 <= h <= last:
+            raise ValueError("A deadline must lie between 1 and m + 1 - d.")
+        for i in range(len(slots), h):
+            peak = peak_units(m, d, i + 1)
+            slots.append(min(peak, 1 + (last - h) // i) if i else d)
+    return slots
 
 
 def order_risk(

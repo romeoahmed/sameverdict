@@ -2,12 +2,12 @@
 
 from collections import Counter, defaultdict
 from fractions import Fraction
-from itertools import product
+from itertools import combinations_with_replacement, product
 
 import pytest
 
-from benchmarks import Profile, ordered_probability, profiles
-from benchmarks.deadlines import order_risk, worst_miss
+from benchmarks.counting import Profile, ordered_probability, profiles
+from benchmarks.deadlines import minimum_distance, order_risk, worst_miss
 from benchmarks.power import timely_counts, timely_power
 from benchmarks.tails import fair_bound, suffix_counter
 from sameverdict import Plan, Rule, run
@@ -74,6 +74,17 @@ def test_profiles_and_deadlines_match_direct_orders(static: bool, extra: int):
         feasible = profiles(rule, extra=extra, population=binary)
         on_time = ordered_probability(m, binary, timely_counts(rule, feasible, 2))
         assert on_time == min(p for h, p in joint.items() if not h[1])
+
+
+def test_log_distance_matches_the_closest_histogram():
+    # Two records can each move to any of three rounds. The other three are fixed.
+    intervals = {(0, 0): Fraction(1, 5), (1, 3): Fraction(2, 5), (3, 3): Fraction(2, 5)}
+    possible = [Counter((0, i, j, 3, 3)) for i, j in product(range(1, 4), repeat=2)]
+    for times in combinations_with_replacement(range(4), 5):
+        target = Counter(times)
+        moved = min((law - target).total() for law in possible)
+        mass = [Fraction(target[i], 5) for i in range(4)]
+        assert minimum_distance(intervals, mass) == Fraction(moved, 5)
 
 
 @pytest.mark.parametrize("extra", [0, 1])

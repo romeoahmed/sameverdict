@@ -117,6 +117,14 @@ theorem required_iff (x : Word α m) :
   rw [Audit.required_le_iff]
   exact D.decided_iff S
 
+/-- More allowance cannot delay greedy completion. This follows from
+the same path price for every allowance, even with varying capacities. -/
+theorem rounds_antitone (x : Word α m) : Antitone (D.rounds S x) := by
+  intro e f le
+  rw [D.rounds_le_iff, ← D.required_iff]
+  exact le_trans ((D.required_iff S x).mpr ((D.rounds_le_iff S).mp le_rfl))
+    (ENat.natCast_le_natCast.mpr le)
+
 /-- The inverse calculation includes constant decisions and capacity failures. -/
 theorem extraFor_iff (least : D.Minimum d) :
     S.extraFor m d r ≤ e ↔ ∃ q, (D.audit S e).Legal q ∧ ∀ x, D.stop x ≤ q r x := by

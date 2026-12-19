@@ -1,6 +1,5 @@
 module
 
-public import SameVerdict.Rounds.Contraction
 public import SameVerdict.Rounds.Hoeffding
 
 /-!
@@ -137,106 +136,6 @@ theorem deviation (h : Exchange s I X) (sub : a ⊆ I) (ha : 0 < a.card)
   refine le_trans (Nat.cast_le.mpr (card_union_le _ _)) ?_
   rw [Nat.cast_add]
   linarith only [h.upper sub ha hb, down]
-
-/-- Allocate a total weight of one over all positive block lengths. -/
-private def budget (k : ℕ) : ℝ :=
-  if k = 0 then 1 else (√k + 1 / 2) * exp (1 - 2 * √k)
-
-private theorem quadratic {t : ℝ} (ht : 0 ≤ t) : 1 + t + t ^ 2 / 2 ≤ exp t := by
-  convert sum_le_exp_of_nonneg ht 3 using 1
-  norm_num [sum_range_succ, Nat.factorial]
-
-private theorem budget_step (k : ℕ) :
-    exp (1 - 2 * √(k + 1 : ℕ)) ≤ budget k - budget (k + 1) := by
-  simp only [budget, Nat.succ_ne_zero, ↓reduceIte]
-  by_cases hk : k = 0
-  · subst k
-    norm_num
-    rw [exp_neg]
-    field_simp
-    linarith [quadratic (show (0 : ℝ) ≤ 1 by norm_num)]
-  rw [ite_eq_right hk, le_sub_iff_add_le]
-  let x : ℝ := √k
-  let y : ℝ := √(k + 1 : ℕ)
-  have pos : 0 ≤ x := sqrt_nonneg _
-  have le : x ≤ y := sqrt_le_sqrt (by simp)
-  have diff : y ^ 2 = x ^ 2 + 1 := by
-    unfold x y
-    rw [sq_sqrt (by positivity), sq_sqrt (by positivity), Nat.cast_add_one]
-  have bound : 1 + (y + 1 / 2) ≤ (x + 1 / 2) * exp (2 * (y - x)) := by
-    apply le_trans _ (mul_le_mul_of_nonneg_left (quadratic (by linarith)) (by linarith))
-    linarith only [diff, mul_nonneg pos (sq_nonneg (y - x))]
-  change exp (1 - 2 * y) + _ ≤ (x + 1 / 2) * exp (1 - 2 * x)
-  rw [show 1 - 2 * x = 2 * (y - x) + (1 - 2 * y) by ring, exp_add, ← mul_assoc]
-  simpa only [add_mul, one_mul] using mul_le_mul_of_nonneg_right bound (exp_pos (1 - 2 * y)).le
-
-variable {b : ℝ}
-
-private theorem block_tail (h : Exchange s I X) (sub : a ⊆ I) (ha : 0 < a.card)
-    (hb : 1 ≤ b) :
-    (#{x ∈ s | b * root a.card ^ 3 < |∑ i ∈ a, X x i|} : ℝ) ≤
-      s.card * (2 * exp (-(b ^ 4))) * exp (1 - 2 * √a.card) := by
-  let p := root a.card
-  have hu : (0 : ℝ) < a.card := by exact_mod_cast ha
-  have pos : 0 < p := by unfold p root; positivity
-  have bp : 0 < b := by linarith
-  have pow : p ^ 4 = a.card := root_four hu.le
-  have half : p ^ 2 = √a.card := sq_sqrt (sqrt_nonneg _)
-  rcases le_total p b with big | small
-  · have all (x) (hx : x ∈ s) : |∑ i ∈ a, X x i| ≤ b * p ^ 3 := by
-      obtain ⟨l, width⟩ := h.width x hx
-      calc
-        _ ≤ ∑ i ∈ a, |X x i| := abs_sum_le_sum_abs ..
-        _ ≤ a.card := by
-          simpa using sum_le_card_nsmul a _ 1
-            (fun i hi => abs_le_one_of_centered (h.center x hx) width (sub hi))
-        _ ≤ _ := by rw [← pow, pow_succ']; gcongr
-    rw [filter_eq_empty_iff.mpr fun x hx => not_lt.mpr (all x hx), card_empty, Nat.cast_zero]
-    positivity
-  apply (h.deviation sub ha (by positivity : 0 ≤ b * p ^ 3)).trans
-  rw [mul_assoc (↑s.card : ℝ), mul_assoc 2, ← exp_add]
-  apply mul_le_mul_of_nonneg_left _ (by positivity)
-  apply mul_le_mul_of_nonneg_left _ (by norm_num)
-  apply exp_monotone
-  rw [show 2 * (b * p ^ 3) ^ 2 / (a.card : ℝ) = 2 * b ^ 2 * p ^ 2 by
-    rw [← pow]; field_simp, ← half]
-  linarith only [mul_nonneg (sub_nonneg.mpr (one_le_pow₀ hb (n := 2)))
-    (sub_nonneg.mpr (pow_le_pow_left₀ bp.le small 2)), sq_nonneg (b ^ 2 - 1)]
-
-/-- One block of each length, for instance every suffix. The bound
-remains valid when a data-dependent algorithm selects the length. -/
-theorem simultaneous (h : Exchange s I X) (hb : 1 ≤ b) (n : ℕ)
-    (block : ℕ → Finset ι) (sub : ∀ k < n, block k ⊆ I)
-    (len : ∀ k < n, (block k).card = k + 1)
-    {bad : Finset Ω} (within : bad ⊆ s)
-    (fails : ∀ x ∈ bad, ∃ k < n, b * root (k + 1 : ℕ) ^ 3 <
-      |∑ i ∈ block k, X x i|) :
-    (bad.card : ℝ) ≤ s.card * (2 * exp (-(b ^ 4))) := by
-  classical
-  let events (k : ℕ) := {x ∈ s | b * root (block k).card ^ 3 < |∑ i ∈ block k, X x i|}
-  have cover : bad ⊆ (range n).biUnion events := by
-    intro x hx
-    obtain ⟨k, lt, shift⟩ := fails x hx
-    exact mem_biUnion.mpr ⟨k, mem_range.mpr lt, mem_filter.mpr
-      ⟨within hx, by rwa [len k lt]⟩⟩
-  let c := s.card * (2 * exp (-(b ^ 4)))
-  calc
-    _ ≤ ∑ k ∈ range n, ((events k).card : ℝ) := by
-      exact_mod_cast (card_le_card cover).trans card_biUnion_le
-    _ ≤ ∑ k ∈ range n, c * (budget k - budget (k + 1)) := by
-      apply sum_le_sum
-      intro k hk
-      have lt := mem_range.mp hk
-      have tail := h.block_tail (sub k lt) (by rw [len k lt]; omega) hb
-      apply tail.trans
-      apply mul_le_mul_of_nonneg_left _ (by positivity)
-      rw [len k lt]
-      exact budget_step k
-    _ ≤ c := by
-      rw [← mul_sum, sum_range_sub']
-      apply mul_le_of_le_one_right (by unfold c; positivity)
-      have hn : 0 ≤ budget n := by unfold budget; split <;> positivity
-      simpa [budget] using sub_le_self (1 : ℝ) hn
 
 end Exchange
 end SameVerdict

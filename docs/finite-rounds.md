@@ -1,6 +1,6 @@
 # Deadlines for a shuffled panel
 
-[Scheduling](theory.md) · [Exact benchmark](protocol.md) · [Asymptotic analysis](rounds.md) · [Lean](../formal/README.md)
+[Scheduling](scheduling.md) · [Exact benchmark](benchmarks.md) · [Rounds and spending](rates.md) · [Lean](../formal/README.md)
 
 With 1,023 binary votes, equal prices, unlimited capacity and zero
 allowance, a majority can take **512** adaptive rounds. Under a uniform
@@ -9,10 +9,19 @@ The largest mean is **11.60** rounds, rounded. Both statistics come
 from one tally, 512 against 511. We explain why that tally suffices
 and how to bound the same quantities on much larger panels.
 
+There are two ways to use this result.
+
+- For a fixed binary threshold, the [two boundary tallies](#the-exact-worst-binary-tallies)
+  reduce an exact deadline calculation to the shuffle laws of just two
+  multisets, one on each side of the cutoff.
+- For an odd majority of any size, the [finite bounds](#finite-bounds-for-every-odd-majority)
+  give a formula without enumerating orders. The [budget calculation](#pricing-seven-rounds)
+  runs the deadline question backwards.
+
 Use greedy batches with a fixed allowance above the serial bill.
-The first three results allow nondecreasing prices and any calendar
-of positive capacities fixed in advance. Prices belong to positions.
-The numerical bounds at the end use unit prices and unlimited capacity.
+The insertion and tally arguments allow nondecreasing prices by position
+and any positive capacities fixed in advance. The numerical examples
+use unit prices and unlimited capacity.
 
 ## A missed deadline survives insertion
 
@@ -40,7 +49,7 @@ is thus at most the one on $x$ at $s$, plus $d$.
 
 Induct from zero. An earlier endpoint on $y$ only lowers this budget
 reference. Shifting a block left by $d$ cannot raise its cost or change the
-round’s capacity. The [next endpoint](theory.md#the-last-safe-endpoint)
+round’s capacity. The [next endpoint](scheduling.md#the-last-safe-endpoint)
 therefore satisfies the same comparison. Take $t=G_r(x)$ for the
 [lemma](../formal/SameVerdict/Rounds/Insertion.lean).
 
@@ -48,7 +57,7 @@ therefore satisfies the same comparison. Take $t=G_r(x)$ for the
 
 Consider a nonconstant binary decision requiring $q$ wins out of $m$.
 Equivalently it retains on $m+1-q$ losses. This also describes the
-no-tie panels of any [monotone cutoff table](sign-test.md#how-two-gaps-determine-the-next-order)
+no-tie panels of any [monotone cutoff table](sign-test.md#how-two-gaps-determine-the-next-request)
 with $q=c_m$. Let $p_r(w)$ be the probability of missing round $r$ on
 a uniform ordering of $w$ wins and $m-w$ losses. Then
 
@@ -70,9 +79,9 @@ for wins and $a=m+1-q$ for losses. Score a partial word by one if it has
 a completion missing round $r$, zero otherwise. Appending a symbol can
 only lower this score. Once the partial word contains $a$ marks,
 inserting an unmarked sign anywhere cannot lower it, provided the new
-word fits. In a late completion, the observed prefix ends before the
-$a$-th mark. After insertion it still embeds in a prefix before that
-mark. The opposite quota is unreachable, so the insertion lemma applies.
+word fits. In a completion that misses the deadline, the observed
+prefix ends before the $a$-th mark. After insertion it still embeds
+in a prefix before that mark. The opposite quota is unreachable, so the insertion lemma applies.
 
 Write $F(p,b)$ for the mean score over uniform words with $p\ge a$
 marks and $b$ other signs. Inserting one other sign at a uniform slot
@@ -96,6 +105,34 @@ The comparison is distributional. With a two-of-seven threshold and
 zero allowance, `LLLLLWW` takes four rounds and `WLLLLWW` takes five.
 Turning a loss into a win can slow a particular order.
 
+### Pricing seven rounds
+
+For an odd majority with unit prices and unlimited capacity, the
+[deadline tests](rates.md#pricing-a-deadline) bound the minimum allowance
+for 99% coverage. On **1,000,001 votes** the minimum for seven rounds
+lies between **3,256 and 4,393**. Here $\rho=1/2$, $A=0$ and
+
+$$
+Y_r(e)^2=\frac{m+2e}{2^r},\qquad Z=2z,\qquad
+\Delta_+(z)^2=\frac{(1+\sqrt2)^2(z+1+\sqrt2)}2,\qquad
+\Delta_-(z+1)^2=4\Delta_+(z+1)^2.
+$$
+
+The [integer search](../benchmarks/tails.py) uses $\sqrt2<99/70$
+in both errors. For nonnegative inputs, $\sqrt x>\sqrt y+\sqrt d$
+holds precisely when $g=x-y-d>0$ and $g^2>4yd$. Both comparisons use
+rational arithmetic. By the inverse formulas each test changes truth
+value at most once as the allowance grows. The search ends at the
+[hard price](scheduling.md#from-a-single-word-to-a-worst-case-guarantee)
+$\lfloor(m-1)/(2r)\rfloor$.
+
+Use $z=6$ to certify 4,393 and $z=2$ to rule out 3,255. To certify
+**exactly seven** rounds at the central tally with $e=5000$, use
+$z=7$ in both tests, one at round six and one at round seven.
+The combined risk is below 0.578%. All three probability estimates
+can be checked with rational numbers using
+$\exp(1)>\sum_{i=0}^8 1/i!$ in $\kappa\exp(-z)$.
+
 ## A finite bound with ties or other alphabets
 
 For a nonconstant symmetric rule, consider the multisets of $m-1$
@@ -107,7 +144,7 @@ bounds the miss probability on **every** uniformly ordered full multiset.
 Indeed condition on $T$ and the multiset of the first $T-1$ answers.
 Their order is uniform. Any permutation preserves the open prefix
 at $T-1$ and the deciding prefix at $T$. An earlier decision would
-have persisted. The [pivotal path](theory.md#one-word-makes-every-checkpoint-tight)
+have persisted. The [pivotal path](scheduling.md#one-word-makes-every-checkpoint-tight)
 extends this open multiset to an open one of size $m-1$. Shuffle all
 $m-1$ positions, retaining the induced order on the original items.
 Every missed deadline on the shorter open history survives in the
@@ -134,22 +171,23 @@ $$
 \boxed{\mathbb E R<L+2.5,\qquad \Pr(R>L+7)<0.01.}
 $$
 
-The **seven** is the smallest integer correction that works
+The correction of **seven rounds** is the smallest integer that works
 for all $m,e$. At $m=1023,e=0$, a 512–511 split misses round $L+6=16$
 with probability above 1.09%. We make no sharpness claim for the mean.
 
-| Votes at $e=0$ | Mean bound | 99th percentile bound | [Hard limit](theory.md#from-a-single-word-to-a-worst-case-guarantee) |
-| -------------: | ---------: | --------------------: | -------------------------------------------------------------------: |
-|          1,023 |    $<12.5$ |                    17 |                                                                  512 |
-|      1,000,001 |    $<22.5$ |                    27 |                                                              500,001 |
+| Votes at $e=0$ | Mean bound | 99th percentile bound | [Hard limit](scheduling.md#from-a-single-word-to-a-worst-case-guarantee) |
+| -------------: | ---------: | --------------------: | -----------------------------------------------------------------------: |
+|          1,023 |    $<12.5$ |                    17 |                                                                      512 |
+|      1,000,001 |    $<22.5$ |                    27 |                                                                  500,001 |
 
 Always take the smaller of the probabilistic bound and the hard limit
 $\lceil(m+1)/(2E)\rceil$. If $E=m$, one round suffices.
 
-The proof has two parts. While many votes remain, simultaneous control
-of a few deterministic suffix lengths is enough. Once the suffix is
-short, we can afford to count its orders. We join the bounds without
-assuming the two stages are independent.
+The [square-root contraction](rates.md#one-contraction-for-both-directions)
+bounds the unread length after a chosen round $j$. Exact counts for
+fair bits control the cost of a short suffix. A likelihood ratio
+transfers those counts to the one-vote majority. Neither step assumes
+independence between stages.
 
 ### What remains after a round?
 
@@ -170,8 +208,8 @@ f_e(u)=\min\{r:X(F_e^r(u))=0\},\qquad R=f_e(m).
 $$
 
 Both $X(u)$ and $u-X(u)$ are nondecreasing, so $F_e$ and $f_e$ are
-nondecreasing in length. Both decrease weakly with $e$. A nonempty
-step removes at least $E$ positions or finishes. Consequently
+nondecreasing in length. Both decrease weakly with $e$. While at least one mark
+remains, a step removes at least $E$ positions or finishes. Consequently
 
 $$
 f_e(u)\le\lceil u/E\rceil,\qquad f_e(u+sE)\le f_e(u)+s
@@ -186,8 +224,8 @@ Fix $1\le j\le L$ and write $x=m/2^j$. We will use $x\le1024E$.
 Define a deterministic suffix length
 
 $$
-H=\min\left(\left\lfloor m/2\right\rfloor,
- \left[\left\lfloor(\sqrt x+B_j)^2\right\rfloor-e\right]_+\right),
+H=\left[\min\left(\left\lfloor m/2\right\rfloor,
+ \left\lfloor(\sqrt x+B_j)^2\right\rfloor\right)-e\right]_+,
 \qquad
 B_j=\begin{cases}
 0&j=1,\\
@@ -204,30 +242,32 @@ $$
 
 Start with $e=0$ and write $F=F_0$. The first step leaves exactly
 $(m-1)/2$. At any **fixed** length $u$, the means of $u-X(u)$ and
-$X(u)-1$ are at most $u/2$. The [two-sided sampling bound](rounds.md#one-deviation-bound-for-all-checkpoints)
+$X(u)-1$ are at most $u/2$. The [two-sided sampling bound](rates.md#one-deviation-bound-for-all-checkpoints)
 gives, for $\lambda>0$,
 
 $$
 \Pr\{F(u)>u/2+\sqrt{\lambda u/2}\}\le2\exp(-\lambda).
 $$
 
-Suppose $\sqrt{F^{i-1}(m)}\le a$ for a deterministic $a$. Monotonicity
-bounds the next length by $F(\min(m,\lfloor a^2\rfloor))$. Outside a
-set of probability at most $2\exp(-\lambda)$ the new square root is at
-most $a/\sqrt2+\sqrt\lambda/2$, as squaring shows. This implication
-holds on the original sample space. Conditioning on success so far
-could change the law of the suffix.
+When $\sqrt{F^{i-1}(m)}\le a$ for a deterministic $a$, monotonicity
+bounds the next length by $F(\min(m,\lfloor a^2\rfloor))$. Squaring
+shows that $a/\sqrt2+\sqrt\lambda/2$ bounds the next square root
+except on a set of probability at most $2\exp(-\lambda)$. This is
+the same [one-step estimate](../formal/SameVerdict/Rounds/Contraction.lean)
+used for general cutoffs, with multiplier $1/\sqrt2$.
 
-Take $\lambda=9+t+j-i$ at step $i=2,\ldots,j$. The union bound costs
-at most $4\exp(-9-t)<2^{-t}/2000$. The deterministic center halves in
-length at every step. Its square-root error $A_i(t)$ satisfies
+Take $\lambda=9+t+j-i$ at step $i=2,\ldots,j$. The total failure
+probability is at most $\kappa\exp(-9-t)\le4\exp(-9-t)<2^{-t}/2000$,
+with the [same geometric factor](rates.md#one-contraction-for-both-directions).
+We keep the exact finite recursion to exploit the deterministic first step.
+The center halves in length at each round, with square-root error
 
 $$
 A_1(t)=0,\qquad A_i(t)=A_{i-1}(t+1)/\sqrt2+\sqrt{9+t}/2.
 $$
 
 The first two nonzero errors satisfy $A_i(t)^2\le9+3t$ by direct
-substitution and $(a+b)^2\le2(a^2+b^2)$. For every step,
+substitution and $(a+b)^2\le2(a^2+b^2)$. For every $i\ge2$,
 
 $$
 A_i(t)^2\le\tfrac7{10}A_{i-1}(t+1)^2+\tfrac78(9+t)
@@ -245,7 +285,7 @@ $$
 $$
 
 Finally $F_e\le F$ gives $F_e^j(m)\le[F^j(m)-e]_+$ for $j\ge1$.
-Rounding down proves (1). See [`Panel.unread_tail`](../formal/SameVerdict/Rounds/Envelope.lean).
+Since $F^j(m)\le(m-1)/2$, rounding down gives (1). See [`Panel.unread_tail`](../formal/SameVerdict/Rounds/Envelope.lean).
 
 ### Transfer a suffix bound to the whole run
 
@@ -259,21 +299,25 @@ $$
 \end{aligned} \tag{2}
 $$
 
-For the mean, charge 35 rounds per crossed layer in (1) and sum
+For the tail take $t=0$ and use the union bound. For the mean,
+charge 35 rounds per crossed layer in (1) and sum
 $\sum_{t\ge0}2^{-t}/2000=1/1000$. Both suffix terms in (2) use the
 **unconditional** law of the last $H$ positions.
 
-Compare this law with independent fair bits. For a suffix of length $u$
-with $y$ marks, the likelihood ratio is
+Compare this law with independent fair bits. Write
+$p(n)=2^{-n}\binom n{\lfloor n/2\rfloor}$ for their largest binomial
+mass and $w(n)=4\lceil n/2\rceil+1$. A **particular** suffix of
+length $u$ with $y$ marks has $\binom{m-u}{(m+1)/2-y}$ compatible
+prefixes. Its likelihood ratio to the fair-bit probability $2^{-u}$
+satisfies
 
 $$
 2^u\frac{\binom{m-u}{(m+1)/2-y}}{\binom m{(m+1)/2}}
 \le \frac{p(m-u)}{p(m)}
-\le \sqrt{\frac{w(m)}{w(m-u)}},\qquad
-p(n)=2^{-n}\binom n{\lfloor n/2\rfloor},\quad w(n)=4\lceil n/2\rceil+1.
+\le \sqrt{\frac{w(m)}{w(m-u)}}.
 $$
 
-The first bound replaces the prefix count by the largest binomial
+The first bound replaces that count by the largest binomial
 coefficient. For the second, $w(n)p(n)^2$ increases weakly. Odd to
 even gives equality. From $2k$ to $2k+1$, the mass ratio is
 $(2k+1)/(2k+2)$ and the cleared difference is exactly

@@ -1,10 +1,12 @@
 # How much credit does a tie earn?
 
-[Sign test](sign-test.md) · [Round bounds](rounds.md) · [Lean](../formal/SameVerdict/Sign/Regularity.lean)
+[Sign test](sign-test.md) · [Round bounds](rates.md) · [Lean](../formal/SameVerdict/Sign/Regularity.lean)
 
-A tie lowers exactly one of the two gaps. It can therefore act like
-either a win or a loss. The question for a shuffled panel is whether
-many ties can push the decision systematically in one direction.
+A tie reduces exactly one of the [two remaining quotas](sign-test.md#dispatch-from-a-partial-panel).
+For timing, a particular tie can therefore act like a win or a loss.
+The [shuffle argument](rates.md#upper-bound-from-the-last-open-position)
+treats each tie as half a win. How much error can that introduce over
+a block of $b$ ties?
 
 Write $c_h=c_h(k)$ for the [conditional cutoff](sign-test.md#the-terminal-test)
 at $h$ non-ties, margin $k$ and fixed unsampled count $U$. With
@@ -15,14 +17,22 @@ $$
 \qquad(h\ge k,\ b\ge0).}
 $$
 
-The constant depends only on the level. The restriction $h\ge k$
-matters. Below the margin, $c_h=h+1$ and every step has slope one.
-Those rows already force retention. The [round proof](rounds.md#the-result)
+The left side is the discrepancy in tie credit as the maximum number
+of non-ties falls from $h+b$ to $h$. The constant depends only on the
+level. The restriction $h\ge k$ matters. Below the margin, $c_h=h+1$ and every
+step has slope one. Those rows already force retention. The [round proof](rates.md#the-result)
 needs the estimate only while both decisions are possible.
 
-The proof has two scales. A global bound controls rows near the
-margin. Farther away, the change over a short interval costs at most
-one extra win, even if the worst null population changes.
+The result is uniform in the number of unsampled units and the
+margin. The constant is a proof bound. For a specific panel, use the
+[cutoff recurrence](sign-test.md#computing-the-whole-table) to find
+the actual credit.
+
+The proof controls $D=2c_h-h-k$, the excess of the required gain
+over the margin. First bound $D$ globally. Next show that shifting
+two rows at a time never decreases it. On a sufficiently short
+interval its total increase is at most two, even when the maximizing
+urn changes. Finally cover a long interval by short ones.
 
 ## Global width from marked pairs
 
@@ -44,7 +54,7 @@ $$
 \qquad [x]_+=\max(x,0).
 $$
 
-The inequality holds directly for $h=0,1$. At $a=c_h(0)-1$ the
+For $h=0,1$ the same bound follows by inspection. At $a=c_h(0)-1$ the
 test fails. If $2a>h$, the [maximizing urn](sign-test.md#which-urn-maximizes-the-tail)
 is balanced, so its tail above or at $a$ exceeds $\alpha Z$.
 The corresponding terms in the sum imply $[2a-h]_+^2\le h/(2\alpha)$.
@@ -82,8 +92,10 @@ Both $D$ and $n-h$ stay fixed. For $X=(h+2)(h+1)$ and
 $Y=(n+2)(n+1)$, the [shift identity](../formal/SameVerdict/Sign/Shift.lean) is
 
 $$
-XT'=YT+\Gamma P,\qquad XZ'=YZ,\qquad
+\begin{gathered}
+XT'=YT+\Gamma P,\qquad XZ'=YZ,\\
 \Gamma=(n+2)a-(h+1)(r+1)=(r+1)(D-1)+k(r+1+a).
+\end{gathered}
 $$
 
 To see the correction, insert the loss first. Call the intermediate
@@ -138,7 +150,8 @@ as $r$ increases. This is where using the final peak matters.
 
 ### Measure each correction in units of the next atom
 
-Use unindexed symbols for the current row. Cancelling binomial factors gives
+In this subsection $M$ and $M'$ are the masses at the current and
+next thresholds, before normalization. Cancelling binomial factors gives
 
 $$
 YM\le(h+2)^2M',\qquad
@@ -171,7 +184,8 @@ $$
 
 ### Sum the excess over the level
 
-Index the shifts by $i$ and put $t_i=t_0+2i$. Starting from
+Now index these masses and tails by the shift number $i$. Put
+$t_i=t_0+2i$. Starting from
 $T_0\le\alpha Z_0$, induction gives
 
 $$

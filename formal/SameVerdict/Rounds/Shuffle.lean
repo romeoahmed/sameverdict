@@ -76,7 +76,7 @@ private theorem sum_centered (w : Vote → ℝ) (x : Panel m) (n : ℕ) (le : t 
   simp only [centered, sum_sub_distrib, sum_raw w x le, sum_const, card_range, nsmul_eq_mul]
   ring
 
-variable {s : Finset (Panel m)} {w : Vote → ℝ} {b : ℝ}
+variable {s : Finset (Panel m)} {w : Vote → ℝ}
 
 private theorem exchange (le : n ≤ m)
     (closed : ∀ x ∈ s, ∀ i < n, ∀ j < n, x.swap i j ∈ s)
@@ -105,62 +105,48 @@ private theorem exchange (le : n ≤ m)
     unfold centered
     constructor <;> linarith
 
-/-- Every prefix tracks its linear interpolation. The error is measured
-in the length still to be read, even at a random checkpoint. -/
-def Tracks (w : Vote → ℝ) (n : ℕ) (b : ℝ) (x : Panel m) : Prop :=
-  ∀ t < n, |x.score w t - t / (n : ℝ) * x.score w n| ≤ b * root (n - t : ℕ) ^ 3
-
-private theorem deviations (le : n ≤ m)
-    (closed : ∀ x ∈ s, ∀ i < n, ∀ j < n, x.swap i j ∈ s)
-    (bounded : ∀ v, w v ∈ Set.Icc (0 : ℝ) 1) (hb : 1 ≤ b)
-    {bad : Finset (Panel m)} (within : bad ⊆ s) (fails : ∀ x ∈ bad, ¬x.Tracks w n b) :
-    (bad.card : ℝ) ≤ s.card * (2 * exp (-(b ^ 4))) := by
-  apply (exchange le closed bounded).simultaneous hb n (fun k => Ico (n - (k + 1)) n)
-    (fun _ _ _ hx => mem_range.mpr (mem_Ico.mp hx).2)
-    (fun _ h => by rw [Nat.card_Ico]; omega) within
-  intro x hx
-  have no := fails x hx
-  simp only [Tracks, not_forall, not_le] at no
-  obtain ⟨t, lt, shift⟩ := no
-  refine ⟨n - t - 1, by omega, ?_⟩
-  rw [show n - t - 1 + 1 = n - t by omega, Nat.sub_sub_self lt.le, sum_Ico_eq_sub _ lt.le,
-    (exchange le closed bounded).center x (within hx), zero_sub, abs_neg,
-    sum_centered w x n (lt.le.trans le)]
-  exact shift
-
 private theorem swap_perm (x : Panel m) (hi : i < m) (hj : j < m) :
     (x.swap i j).val.Perm x.val := by
   simpa only [List.take_of_length_le (Nat.le_of_eq x.property),
     List.take_of_length_le (Nat.le_of_eq (x.swap i j).property)] using
     take_swap x hi hj le_rfl
 
-/-- One deterministic prefix. Use its complement as the sampled block
-so the variance scale is the length of the unread suffix. -/
-theorem prefix_deviation (closed : PermutationClosed s)
-    (bounded : ∀ v, w v ∈ Set.Icc (0 : ℝ) 1) (lt : t < m) (hb : 0 ≤ b) :
-    (#{x ∈ s | b < |x.score w t - t / (m : ℝ) * x.score w m|} : ℝ) ≤
-      s.card * (2 * exp (-(2 * b ^ 2 / (m - t : ℕ)))) := by
-  have sym := exchange le_rfl (fun x hx _ hi _ hj => closed x hx _ (swap_perm x hi hj)) bounded
-  have len : #(Ico t m) = m - t := Nat.card_Ico ..
-  have bound := sym.deviation (a := Ico t m) (fun _ h => mem_range.mpr (mem_Ico.mp h).2)
-    (by rw [len]; omega) hb
-  rw [len] at bound
-  apply le_trans _ bound
-  apply Nat.cast_le.mpr
-  apply card_le_card
-  intro x hx
-  obtain ⟨mem, high⟩ := mem_filter.mp hx
-  refine mem_filter.mpr ⟨mem, ?_⟩
-  rw [sum_Ico_eq_sub _ lt.le, sym.center x mem, zero_sub, abs_neg, sum_centered w x m lt.le]
-  exact high
+/-- At a specified length, the prefix tracks its linear interpolation. -/
+def Tracks (w : Vote → ℝ) (n t : ℕ) (b : ℝ) (x : Panel m) : Prop :=
+  |x.score w t - t / (n : ℝ) * x.score w n| ≤ b * √(n - t : ℕ)
 
-/-- All suffixes of the entire panel at once. -/
-theorem full_deviations (closed : PermutationClosed s)
-    (bounded : ∀ v, w v ∈ Set.Icc (0 : ℝ) 1) (hb : 1 ≤ b)
-    {bad : Finset (Panel m)} (within : bad ⊆ s) (fails : ∀ x ∈ bad, ¬x.Tracks w m b) :
-    (bad.card : ℝ) ≤ s.card * (2 * exp (-(b ^ 4))) :=
-  deviations le_rfl (fun x hx _ hi _ hj => closed x hx _ (swap_perm x hi hj))
-    bounded hb within fails
+variable {z : ℝ} {bad : Finset (Panel m)}
+
+/-- Apply concentration to the complementary block, whose length is the
+remaining distance. Empty exceptional sets need no positive-length assumption. -/
+private theorem exceptions (le : n ≤ m)
+    (closed : ∀ x ∈ s, ∀ i < n, ∀ j < n, x.swap i j ∈ s)
+    (bounded : ∀ v, w v ∈ Set.Icc (0 : ℝ) 1) (hz : 0 ≤ z) (within : bad ⊆ s)
+    (fails : ∀ x ∈ bad, t < n ∧ ¬x.Tracks w n t √(z / 2)) :
+    (bad.card : ℝ) ≤ s.card * (2 * exp (-z)) := by
+  rcases bad.eq_empty_or_nonempty with rfl | ⟨x, hx⟩
+  · simp only [card_empty, Nat.cast_zero]; positivity
+  have lt := (fails x hx).1
+  have pos : 0 < n - t := by omega
+  have sym := exchange le closed bounded
+  have len : #(Ico t n) = n - t := Nat.card_Ico ..
+  have bound := sym.deviation (a := Ico t n) (fun _ h => mem_range.mpr (mem_Ico.mp h).2)
+    (len.symm ▸ pos) (by positivity : 0 ≤ √(z / 2) * √(n - t : ℕ))
+  rw [len, mul_pow, sq_sqrt (by positivity), sq_sqrt (by positivity),
+    show 2 * (z / 2 * (n - t : ℕ)) / (n - t : ℕ) = z by field_simp] at bound
+  refine le_trans (Nat.cast_le.mpr (card_le_card ?_)) bound
+  intro y hy
+  refine mem_filter.mpr ⟨within hy, ?_⟩
+  rw [sum_Ico_eq_sub _ lt.le, sym.center y (within hy), zero_sub, abs_neg,
+    sum_centered w y n (lt.le.trans le)]
+  exact not_le.mp (fails y hy).2
+
+theorem full_deviation (closed : PermutationClosed s)
+    (bounded : ∀ v, w v ∈ Set.Icc (0 : ℝ) 1) (hz : 0 ≤ z) (within : bad ⊆ s)
+    (fails : ∀ x ∈ bad, t < m ∧ ¬x.Tracks w m t √(z / 2)) :
+    (bad.card : ℝ) ≤ s.card * (2 * exp (-z)) :=
+  exceptions le_rfl (fun x hx _ hi _ hj => closed x hx _ (swap_perm x hi hj))
+    bounded hz within fails
 
 variable (c : Cutoff)
 
@@ -175,14 +161,14 @@ private theorem swap_stop (x : Panel m) (hi : i < c.stop x - 1) (hj : j < c.stop
   have := same (c.stop x) (by omega) le
   omega
 
-/-- Condition on the length of the last open prefix. Swaps inside that
-prefix preserve the stopping position, so the same deviation bound
-applies in each class. Summing the class sizes avoids a factor of `m`. -/
-theorem stopped_deviations (closed : PermutationClosed s)
-    (bounded : ∀ v, w v ∈ Set.Icc (0 : ℝ) 1) (hb : 1 ≤ b)
-    {bad : Finset (Panel m)} (within : bad ⊆ s)
-    (fails : ∀ x ∈ bad, ¬x.Tracks w (c.stop x - 1) b) :
-    (bad.card : ℝ) ≤ s.card * (2 * exp (-(b ^ 4))) := by
+/-- Fix a distance `u` from the last open prefix. Condition on its length
+`n` to apply the deterministic bound at `n - u`. Summing over the fibers
+costs no factor depending on the size of the panel. -/
+theorem stopped_deviation (closed : PermutationClosed s)
+    (bounded : ∀ v, w v ∈ Set.Icc (0 : ℝ) 1) (hz : 0 ≤ z) (within : bad ⊆ s)
+    (u : ℕ) (fails : ∀ x ∈ bad, let n := c.stop x - 1
+      n - u < n ∧ ¬x.Tracks w n (n - u) √(z / 2)) :
+    (bad.card : ℝ) ≤ s.card * (2 * exp (-z)) := by
   let g (x : Panel m) := c.stop x - 1
   have split (a : Finset (Panel m)) :
       (a.card : ℝ) = ∑ k ∈ range (m + 1), (#{x ∈ a | g x = k} : ℝ) := by
@@ -193,7 +179,7 @@ theorem stopped_deviations (closed : PermutationClosed s)
   apply sum_le_sum
   intro n hn
   have le := mem_range_succ_iff.mp hn
-  apply deviations le _ bounded hb
+  apply exceptions (t := n - u) le _ bounded hz
   · exact filter_subset_filter _ within
   · intro x hx
     obtain ⟨mem, eq⟩ := mem_filter.mp hx

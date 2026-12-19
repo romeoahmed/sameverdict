@@ -81,22 +81,17 @@ private def onSubset (f : List Vote → ℕ) (m a : ℕ) : ℕ :=
 private theorem by_subset (f : List Vote → ℕ) (m : ℕ) (size : w + l = N) :
     draws f m w 0 l =
       ∑ s ∈ (range N).powersetCard m, onSubset f m #(s ∩ range w) := by
-  have dis : Disjoint (range w) (Ico w N) := by
-    simp only [disjoint_left, mem_range, mem_Ico]
-    omega
-  have union : range w ∪ Ico w N = range N := by
-    ext
-    simp only [mem_union, mem_range, mem_Ico]
-    omega
+  have sub : range w ⊆ range N := range_mono (by omega)
   rw [draws_by_counts, sum_eq_single_of_mem m (mem_range_succ_iff.mpr le_rfl)]
   · rw [← sum_fiberwise_of_maps_to (t := range (m + 1)) (g := fun s => #(s ∩ range w))
       (fun _ h => mem_range_succ_iff.mpr
         ((card_le_card inter_subset_left).trans_eq (mem_powersetCard.mp h).2))]
     apply sum_congr rfl
     intro a ha
-    have count := fiber_card dis (mem_range_succ_iff.mp ha) (fun _ => True)
-    simp only [union, and_true, filter_true, card_powersetCard, card_range, Nat.card_Ico,
-      show N - w = l by omega] at count
+    have count := fiber_card (disjoint_sdiff_self_right (x := range w) (y := range N))
+      (mem_range_succ_iff.mp ha) (fun _ => True)
+    simp only [union_sdiff_of_subset sub, and_true, filter_true, card_powersetCard,
+      card_sdiff_of_subset sub, card_range, show N - w = l by omega] at count
     rw [sum_congr rfl (g := fun _ => onSubset f m a)
       (fun s h => congrArg (onSubset f m) (mem_filter.mp h).2), sum_const,
       Nat.nsmul_eq_mul, count, onSubset, Nat.sub_self, Nat.descFactorial_zero,
@@ -207,24 +202,25 @@ theorem threshold_timely (m w l e r : ℕ) :
   · simp only [assignments, Nat.descFactorial_eq_zero_iff_lt.mpr
       (Nat.pos_of_ne_zero binary), mul_zero, zero_mul]
 
-/-- Exact design criterion for a deadline. The null may contain ties.
-Among binary alternatives it suffices to check one population and one
-win threshold. Size counts subsets and timely power counts ordered draws. -/
+/-- One test must meet every requested pair of allowance and deadline.
+The same binary population is worst for the entire curve. A single
+win threshold suffices, even when the null can contain ties. -/
 theorem timely_design_iff {k : ℕ} (fit : k ≤ N) (gain : g ≤ N)
-    (sorted : S.Sorted m) (e r limit target : ℕ) :
+    (sorted : S.Sorted m) (limit : ℕ) (target : ℕ → ℕ → ℕ) :
     (∃ d : Cutoff, (∀ w z l, w + l + z = N → w ≤ l + k → d.approvals m w z l ≤ limit) ∧
-      ∀ w l, w + l = N → l + g ≤ w → target ≤ draws (d.timely S m e r) m w 0 l) ↔
+      ∀ e r w l, w + l = N → l + g ≤ w →
+        target e r ≤ draws (d.timely S m e r) m w 0 l) ↔
     ∃ a, Urn.tail ((N + k) / 2) (N - (N + k) / 2) m a ≤ limit ∧
-      target ≤ draws ((threshold a).timely S m e r) m
+      ∀ e r, target e r ≤ draws ((threshold a).timely S m e r) m
         ((N + g + 1) / 2) 0 (N - (N + g + 1) / 2) := by
   constructor
   · rintro ⟨d, size, power⟩
-    refine ⟨d.atCount m, (no_tie_iff fit ..).mp ⟨d, le_rfl, size⟩, ?_⟩
+    refine ⟨d.atCount m, (no_tie_iff fit ..).mp ⟨d, le_rfl, size⟩, fun e r => ?_⟩
     rw [← d.threshold_timely]
-    exact (d.binary_timely_iff S sorted gain e r target).mp power
+    exact (d.binary_timely_iff S sorted gain e r _).mp (power e r)
   · rintro ⟨a, size, power⟩
-    exact ⟨threshold a, (threshold_size_iff fit ..).mpr size,
-      ((threshold a).binary_timely_iff S sorted gain e r target).mpr power⟩
+    exact ⟨threshold a, (threshold_size_iff fit ..).mpr size, fun e r =>
+      ((threshold a).binary_timely_iff S sorted gain e r _).mpr (power e r)⟩
 
 end Cutoff
 end SameVerdict

@@ -1,6 +1,22 @@
 # Measuring rounds and labels
 
-[Overview](../README.md) · [Test design](design.md) · [Scheduling](theory.md) · [Evaluator](../benchmarks/)
+[Overview](../README.md) · [Test design](power.md) · [Scheduling](scheduling.md) · [Evaluator](../benchmarks/)
+
+The [empirical study](experiments.md) fixes observed populations. Here
+we ask what can happen on **any** population. Use the default
+[sign test](sign-test.md) on 64 of 512 disagreements at level 5% and
+zero margin. At unit prices, unlimited capacity and zero extra spending,
+three different guarantees give three deadlines.
+
+| What must the deadline cover?                        | Rounds needed |
+| ---------------------------------------------------- | ------------: |
+| Every possible input in every order                  |            39 |
+| At least 99% of shuffles of each panel tally         |            14 |
+| At least 99% of ordered samples from each population |            12 |
+
+The [calculation](#pricing-a-deadline) also prices a tighter deadline.
+For a review that must finish within six rounds, the [order sensitivity](#how-much-ordering-bias-can-a-deadline-tolerate)
+shows how easily the 99% guarantee can be lost.
 
 ## Reproduce the mathematical benchmark
 
@@ -11,7 +27,7 @@ uv run --locked python -W error -m benchmarks --csv runs/benchmark.csv
 The [evaluator](../benchmarks/__main__.py) counts outcomes without
 downloads or random draws. The optional CSV gives exact means and
 round quantiles by panel histogram and allowance. To check only
-[power](design.md) or the [finite tail bound](finite-rounds.md), run
+[power](power.md) or the [finite tail bound](finite-rounds.md), run
 the corresponding module.
 
 ```sh
@@ -30,47 +46,60 @@ and three labels above the serial bill.
 
 ### Counting orders without simulating them
 
-For each final histogram, average over all distinct orderings. The
-dispatcher sees only purchased votes. The evaluator groups prefixes
-by length, wins, ties and rounds. Losses follow from the other counts.
+The [counter](../benchmarks/counting.py) stops each path at the first
+decisive answer, even when a paid batch reaches farther. The dispatcher
+knows only completed replies. The evaluator can look **inside** a batch
+to locate the serial stop without changing the next request.
 
-Suppose a state represents $n$ prefixes with $L$ labels bought in total.
-A batch of size $j$ adds one round. For an increment of $u$ wins, $v$
-ties and $j-u-v$ losses, add the following to the destination state.
+At length $t$ a state records wins $a$, ties $z$, the round count $r$
+and the paid endpoint $j$. Losses equal $t-a-z$. Let $g$ be the smaller
+[remaining quota](sign-test.md#how-two-gaps-determine-the-next-request).
 
-$$
-M=\binom ju\binom{j-u}v,\qquad
-\Delta n=Mn,\qquad \Delta L=M(L+jn).
-$$
+1. If $g=0$, record $(T,R,J,V)$, the stop, rounds, units bought and verdict.
+2. If $t=j$ and the prefix is open, issue the next request, replacing
+   $j$ by its endpoint and increasing $r$ by one.
+3. Advance by $k=\min(g,j-t)$. No intermediate answer can decide the
+   verdict or trigger a new request. For each increment of $w$ wins and
+   $u$ ties, multiply the incoming count by
+   $\binom{k}{w}\binom{k-w}{u}$ and add it to the new state.
 
-After a decision, the evaluator appends unread symbols one at a time
-without charging labels or rounds. Every word reaches its final
-histogram exactly once. For majority, discard paths that cannot reach
-the specified counts. Dividing by the final number of words gives
-the mean cost and the probability of each round count.
+Each vote word follows exactly one path. A common suffix has the same
+effect on histories merged at a state. The [block identities](../formal/SameVerdict/Counting/Blocks.lean)
+justify grouping orders by counts. At a stop $s=a+z+b$ with $b$ losses,
+three uses of the same counts require different weights.
 
-Two facts justify this compression. With the same checkpoint, counts
-and round index, a common unread suffix produces identical future orders.
-Permuting answers within one committed block also preserves **all** order
-endpoints. See [`ByCounts.merge` and `Words.dispatch_sum`](../formal/SameVerdict/Counting/Blocks.lean).
+- **Fixed panel histogram.** Append the unread $m-s$ votes in one step.
+  Multiply by the multinomial count of their remaining signs. Divide
+  by the number of orderings of the whole histogram.
+- **Fixed population.** For a uniform ordered sample from $(W,Z,L)$,
+  each stopped prefix represents
+  $(W)_a(Z)_z(L)_b(N-s)_{m-s}$ draws. The first three factors assign
+  distinct IDs to the signs. The last fills the remaining panel in
+  any order. Divide by $(N)_m$, with $(n)_j$ the falling factorial.
+- **Given a serial entry.** When the record fixes the prefix histogram,
+  the ID and suffix factors cancel under [exchangeable order](serial-logs.md#when-the-log-determines-a-probability).
+  Normalize the compatible prefix counts directly.
+
+The entire last request is paid for in all three calculations.
 
 ### A shortcut for serial and fixed schedules
 
-For a given population it takes just two [ordinary approval sums](design.md#one-sum-for-size-and-power)
+For a given population it takes just two [ordinary approval sums](power.md#one-sum-for-size-and-power)
 per prefix length to get the entire serial stopping law. At length $t$
-put $u=m-t$. On row $h$ use cutoffs $c_{h+u}$ and $c_{h+u}-u$.
+put $u=m-t$. On row $h$ use the [two cutoff tables](../benchmarks/power.py)
+$\min(h+1,c_{h+u})$ and $\max(0,c_{h+u}-u)$.
 The first fills the unread slots with losses, the second with wins.
-Let $f_t$ and $g_t$ be their approval probabilities on the first $t$
-draws. Values above $h$ reject the row and nonpositive values approve it.
+Let $f_t$ and $a_t$ be their approval probabilities on the first $t$
+draws. The first event implies the second.
 
 The serial reviewer is still working exactly when these completions
 disagree. Thus by [`Cutoff.pending_iff`](../formal/SameVerdict/Sign/Capacity.lean),
 
 $$
-p_t=\Pr(T>t)=g_t-f_t,\qquad \mathbb E[T]=\sum_{t=0}^{m-1} p_t.
+p_t=\Pr(T>t)=a_t-f_t,\qquad \mathbb E[T]=\sum_{t=0}^{m-1} p_t.
 $$
 
-For fixed checkpoints $0=s_0<s_1<\cdots<s_j=m$, order $i+1$
+For fixed checkpoints $0=s_0<s_1<\cdots<s_j=m$, request $i+1$
 is issued exactly when $T>s_i$. Consequently
 
 $$
@@ -81,11 +110,12 @@ $$
 Here $L$ counts purchased units. For a constant test both costs are
 zero. At round $r$ the fixed late probability is $p_{s_r}$ and the
 timely approval probability is $f_{s_r}$, extending the checkpoints
-by $m$ after exhaustion. The [capacity ceiling](design.md#can-a-larger-allowance-overcome-limited-capacity)
+by $m$ after exhaustion. The [capacity ceiling](power.md#can-a-larger-allowance-overcome-limited-capacity)
 is $f_{\min(m,B_r)}$.
 
-The [external study](study.md) computes both baselines from these sums.
-For vote cutoffs let $u_i$ be the [fastest endpoints](theory.md#what-if-we-already-have-a-log-of-serial-stops).
+Here $B_r$ is the cumulative capacity through round $r$.
+The two sums give an independent check on the prefix counts.
+For vote cutoffs let $u_i$ be the [fastest endpoints](serial-logs.md#when-only-the-stop-is-known).
 With both sequences held at $m$ after exhaustion, summing the sharp
 tail bounds gives
 
@@ -98,24 +128,81 @@ Both extremes are possible given **only** the serial stopping law.
 Uniform ordered sampling adds information. We count paths under that
 law to get the actual adaptive mean and round distribution.
 
+If the verdict was also logged, apply the [guaranteed checkpoint](serial-logs.md#two-checkpoints-per-verdict)
+separately to approvals and retentions. With $g_i^+$ for approvals
+and $g_i^-$ for retentions, the sharp upper bound on the mean becomes
+
+$$
+\sum_{i\ge0}(a_{g_i^-}-f_{g_i^+}).
+$$
+
+Indeed, $f_t$ is the probability of approval by serial position $t$,
+and $1-a_t$ that of retention by $t$. Subtract the two guaranteed
+masses from one. The check for a single record needs no population.
+
+```python
+from bisect import bisect_left
+
+from benchmarks.deadlines import fastest, guaranteed
+from sameverdict import Rule, Schedule
+
+rule = Rule.sign_test(512, 64)
+schedule = Schedule((1,) * rule.size)
+q = rule.cutoffs[-1]
+assert bisect_left((0, *fastest(schedule, rule.minimum)), 60) == 4
+assert bisect_left((0, *guaranteed(schedule, q)), 60) == 23
+```
+
+### Where the saved rounds come from
+
+On each ordered draw let $F$ and $R$ be the fixed and adaptive round
+counts, and $V$ their common verdict. Since $R\le F$, the same saving
+can be counted by its size or by the deadlines it changes.
+
+$$
+\begin{aligned}
+\mathbb E[F-R]&=\sum_{k\ge1}\Pr(F-R\ge k),\\
+\mathbb E[(F-R)\mathbf 1\{V=v\}]
+&=\sum_{r\ge0}\bigl[\Pr(R\le r,V=v)-\Pr(F\le r,V=v)\bigr].
+\end{aligned}
+$$
+
+A draw with verdict $v$ contributes once at each deadline from $R$ to
+$F-1$. The approval and retention contributions add to the mean saving.
+The [report](experiments.md#explore-the-results) divides this sum by
+$\mathbb E[F]$ for the relative reduction. Computing the probability
+of saving at least $k$ rounds requires the two times **on the same
+draw**. The two marginal completion curves alone do not give it.
+
 ### Reading the results
 
-For a 512–511 majority the exact mean number of votes purchased at zero
-allowance is $512\cdot1024/513$. The [fixed schedule](rounds.md#fixed-checkpoints-and-a-counterexample)
-takes that many rounds minus 511. The adaptive mean is 11.60 rounds
-and the 99th percentile is 17. The [lower certificate](finite-rounds.md#finite-checks)
+For a shuffled 512–511 majority, the last required win appears at
+position $512\cdot1024/513$ on average. The [fixed schedule](rates.md#fixed-checkpoints-and-a-counterexample)
+saves 511 rounds against serial review. Adaptive review saves almost
+another 500 rounds with the same votes.
+
+| Schedule          | Mean votes bought | Mean rounds | Worst rounds |
+| ----------------- | ----------------: | ----------: | -----------: |
+| One at a time     |          1,022.00 |    1,022.00 |        1,023 |
+| Fixed checkpoints |          1,022.00 |      511.00 |          512 |
+| Adaptive batches  |          1,022.00 |       11.60 |          512 |
+| Whole panel       |          1,023.00 |        1.00 |            1 |
+
+The first three schedules have zero allowance. Buying the whole
+panel can exceed the serial bill. The adaptive 99th percentile is 17.
+The [lower certificate](finite-rounds.md#finite-checks)
 already rules out 16 without counting the entire round distribution.
 By [binary tail monotonicity](finite-rounds.md#the-exact-worst-binary-tallies),
 these are the largest adaptive mean and 99th percentile over every
 tally of 1,023 binary votes. The worst order still takes 512 rounds.
 For example, start with 511 wins, follow with 511 losses and end with
-a win. After the first order the approval gap stays at one.
+a win. After the first request the approval gap stays at one until the last win.
 
 At zero allowance the highest adaptive mean over sign-test histograms is
 $26941/2928\approx9.2012$ rounds at 4 wins, 60 ties and 0 losses. Every
 fixed population under uniform panel sampling mixes these conditional
 means, so its expected rounds are below 9.202. A particular order can
-still require [39 rounds](theory.md#one-word-makes-every-checkpoint-tight).
+still require [39 rounds](scheduling.md#one-word-makes-every-checkpoint-tight).
 
 | Extra labels allowed | Histograms with fewer mean rounds than fixed | Histograms with more mean labels than fixed |
 | -------------------: | -------------------------------------------: | ------------------------------------------: |
@@ -174,24 +261,24 @@ Maximize the ratios by integer comparison. The reported $r$ passes the
 [`Words.population`](../formal/SameVerdict/Counting/Words.lean) proves the
 suffix recurrence. [`Cutoff.draw_deadline`](../formal/SameVerdict/Counting/Blocks.lean)
 identifies the resulting ratio with the probability that the
-[path price](theory.md#the-price-of-a-deadline) exceeds the allowance.
+[path price](scheduling.md#the-price-of-a-deadline) exceeds the allowance.
 [`Decision.sample_minimax`](../formal/SameVerdict/Counting/Population.lean)
 shows why choosing different IDs cannot reduce the worst miss probability
 over assignments of a fixed population to those IDs.
 
 **For a six-round deadline**, allowance one fails even at seven rounds.
 Allowance two succeeds at six. Monotonicity makes two the minimum for
-99% coverage. The [worst-case guarantee](theory.md#from-a-single-word-to-a-worst-case-guarantee)
+99% coverage. The [worst-case guarantee](scheduling.md#from-a-single-word-to-a-worst-case-guarantee)
 requires six extra labels.
 
 ## What the randomization buys
 
-| Claim                                                     | Required randomization                                                         |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Full-panel verdict, serial spending cap and hard deadline | None                                                                           |
-| Test size and power                                       | Uniform subset of the frozen population. Order within the subset is arbitrary. |
-| Conditional round distribution at a fixed histogram       | Uniform placement of those votes                                               |
-| Population miss probabilities above                       | Uniform ordered sample                                                         |
+| Claim                                                     | Required randomization                                                        |
+| --------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Full-panel verdict, serial spending cap and hard deadline | None                                                                          |
+| Test size and power                                       | Uniform subset of the fixed population. Order within the subset is arbitrary. |
+| Conditional round distribution at a fixed histogram       | Uniform placement of those votes                                              |
+| Population miss probabilities above                       | Uniform ordered sample                                                        |
 
 `Plan.compare` uses a uniform sample in selection order. Preserve that
 order for the round calculations. Sorting by uncertainty or price may
@@ -199,9 +286,11 @@ change the law of votes at each position. Choosing the population or
 tuning the rule after seeing labels can invalidate even the test.
 Reordering a fixed uniform subset preserves the verdict, size and power.
 
-Within a committed request the answers can be reordered freely. Only
-the histogram of that block affects later requests. More generally, a
-scheduler reproduces the same round law if at every reachable history
+Permuting answers within a committed request preserves the round count
+and bill, since only the block histogram affects future requests. It
+can change where a serial reviewer would have stopped inside the block.
+More generally, a scheduler reproduces the same round law if at every
+reachable history
 its next **block counts** have the same conditional distribution as
 sampling without replacement. Induct over requests, using the count
 recurrence above. This condition on the sampler cannot be inferred
@@ -262,8 +351,8 @@ hard deadline.
 Keep $N=512$, $m=64$, zero margin, six rounds and two extra labels.
 Suppose the challenger saves at least 64 errors. The smallest probability
 of **approval by round six** is **22.7235%** at $(W,Z,L)=(281,14,217)$.
-Without the deadline the [minimum power](design.md) is **22.9234%**
-at $(282,12,218)$. A timely answer can still be inconclusive.
+Without the deadline the [minimum power](power.md) is **22.9234%**
+at $(282,12,218)$. A timely verdict can retain the incumbent.
 
 Let $A$ denote approval and $R$ the round count. If $\Pr(A)\ge\pi$
 and $\Pr(R>r)\le\eta$, then $\Pr(A,R\le r)\ge\pi-\eta$. Here this
@@ -273,7 +362,7 @@ assume independence.
 For the exact answer let $D_r(a,z,b)$ count length-$m$ vote words with
 $a$ wins, $z$ ties and $b$ losses that approve by round $r$. Each word
 can be filled by choosing and ordering distinct IDs within each sign.
-Write $(n)_j=n!/(n-j)!$, taken as zero when $j>n$. Then
+Using $(n)_j=0$ when $j>n$ gives
 
 $$
 \Pr(A,R\le r)=
@@ -310,11 +399,11 @@ It needs no independence between the verdict and round count.
 Here $\beta$ is about 96.0656%. The
 [calculation](../benchmarks/power.py) counts joint successes on the
 gain boundaries 64 and 65. At gains of 66 or more, ordinary power is
-at least 23.9645% by the [boundary comparison](design.md#one-sum-for-size-and-power).
+at least 23.9645% by the [boundary comparison](power.md#one-sum-for-size-and-power).
 Multiplying by $\beta$ gives at least 23.02%, above the minimum already
 found. All comparisons use exact counts.
 
-When the alternatives have no ties, [one population suffices](design.md#which-budget-buys-timely-approval)
+When the alternatives have no ties, [one population suffices](power.md#which-budget-buys-timely-approval)
 for the entire deadline calculation. The same counter can discard panel
 histograms that exceed the available counts of any sign.
 
@@ -324,8 +413,5 @@ If a run misses its deadline, continue until the verdict is forced.
 Treating a timeout as retention defines a different decision with
 different power.
 
-## External replay
-
-The [study protocol](study.md) covers the OpenML and WMT tracks,
-their shared design and independent review. The numerical examples
-on this page use no external outcomes.
+The [empirical study](experiments.md) applies the same counter to fixed
+classification, translation and preference data.

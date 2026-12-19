@@ -3,8 +3,6 @@ module
 public import SameVerdict.Rounds.Binary
 public import SameVerdict.Rounds.Dyadic
 
-import SameVerdict.Rounds.Layers
-
 /-!
 # Certificates for the deadline and mean of an odd majority
 
@@ -147,7 +145,8 @@ theorem majority_mean (side : v ≠ tie) (binary : x.val.count tie = 0)
     unfold g at high
     change j + f y + 35 * t < _
     exact_mod_cast (show j + (f y : ℝ) + 35 * t < c.rounds y e by linarith)
-  have bound := mean_of_geometric x.orbit g 0 (by norm_num) (by norm_num) tail
+  have bound := mean_of_geometric x.orbit g 0 (by norm_num) (by norm_num)
+    (by norm_num) (by norm_num) tail
   calc
     _ ≤ ∑ y ∈ x.orbit, (g y + (j + (r : ℝ)) + (f y - r : ℕ)) := by
       apply sum_le_sum

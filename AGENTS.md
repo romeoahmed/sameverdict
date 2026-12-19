@@ -1,56 +1,53 @@
 # Working on SameVerdict
 
-Reply in the user's language. Use English for the repository, figures
-and CLI. Preserve unrelated work. Keep study outputs out of version control.
+Reply in the user's language. Use English for repository text, figures
+and CLI output. Preserve unrelated changes and local data.
 
-## Keep the contracts separate
+## Boundaries
 
-- [Decision](src/sameverdict/decision.py) defines the terminal rule and
-  both gaps. For classifier comparisons use full coverage, 0–1 loss and
-  a margin in whole-batch error counts. Distinguish [conditional size](docs/sign-test.md)
-  from [overall size and power](docs/design.md).
-- [Schedule](src/sameverdict/schedule.py) takes the earliest possible
-  stop, prices, capacity and a single allowance for the entire run.
-  Check changes against the [deadline derivation](docs/theory.md).
-- [Audit](src/sameverdict/audit.py) freezes the draw and buys whole
-  requests using only paid answers. Charge both scores of a pair
-  together. Stop at the first decisive response and replay receipts
-  against trusted inputs and source values.
-- [Benchmarks](benchmarks/) can see complete histograms. Keep them,
-  training code and third-party dependencies out of the installed
-  dispatcher. [Freeze one signed design](docs/study.md) before scoring.
-  Keep raw inputs and receipts in `data/`. Share only track aggregates.
+- [Library](src/sameverdict/) uses the standard library. A rule decides,
+  a schedule sizes requests, and an audit sees only paid answers.
+  Keep paired scores in one purchase and apply the allowance once per run.
+- [Benchmarks](benchmarks/) count vote orders and samples from fixed
+  populations. Keep integers or fractions until export. Check new
+  identities on small independent examples near a decision boundary.
+- [Study](study/) collectors write population tables. Compare schedules
+  on the same ordered draw. Keep raw inputs and predictions in `data/`
+  and local results in `runs/`. The [report](report/) reads only
+  `runs/results.json`. Preview and export share a template.
+- [Lean](formal/) uses the pinned toolchain. Keep general decisions
+  separate from cutoff-specific arguments. Distinguish theorem
+  hypotheses from numerical checks supplied by Python.
 
-## Python
+## Focused checks
 
-Use [uv](https://docs.astral.sh/uv/) from the repository root. Treat
-warnings as errors. For changes to the mathematics, prefer a small
-independent count or an exhaustive example at a boundary.
+From the repository root, use [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv run --locked ruff check .
 uv run --locked ruff format --check .
-uv run --locked pytest
-uv run --locked --group cc18 ty check
+uv run --locked python -m pytest
+uv run --locked --all-groups ty check
 ```
 
-Use the [focused benchmark commands](docs/protocol.md#reproduce-the-mathematical-benchmark)
-for power or tail calculations.
+For packaging or README changes, see the [wheel check](.github/workflows/python.yml).
+For numerical work, choose the relevant [benchmark](docs/benchmarks.md).
 
-After packaging or README changes, follow the [Python workflow](.github/workflows/python.yml)
-to test the installed wheel and README examples outside the checkout.
+From `formal/`, build the affected module with `lake build`. Follow the
+Mathlib guides for [style](https://mathlib.org/contribute/style.html)
+and [documentation](https://mathlib.org/contribute/doc.html). Keep
+proofs free of placeholders and extra axioms. Update the [proof index](formal/README.md)
+for new public results. Leave sandboxed kernel replay to [Linux CI](.github/workflows/lean.yml).
 
-## Lean
+## Preview the report
 
-Use the pinned toolchain and manifest in `formal/`. Keep the decision
-and scheduling core independent of Mathlib. Separate symmetric decisions
-from vote-specific cutoffs. Export statements through [SameVerdict.lean](formal/SameVerdict.lean)
-and use private helpers for local arguments. Follow the Mathlib guides
-for [style](https://mathlib.org/contribute/style.html) and
-[documentation](https://mathlib.org/contribute/doc.html).
+From the repository root, run the following command and open
+[http://127.0.0.1:5000](http://127.0.0.1:5000).
 
-Build the affected target while editing. Check the hypotheses against
-the derivation and state which numerical inputs are supplied separately.
-Use the [proof guide](formal/README.md) for declaration review and local
-checks. Fix warnings at the source and keep proofs free of placeholders
-and extra axioms. Leave sandboxed kernel replay to [Linux CI](.github/workflows/lean.yml).
+```sh
+uv run --locked --group report flask --app report run
+```
+
+On macOS, use `open runs/report.html` to view an existing offline copy.
+After presentation changes, [export a fresh copy](docs/experiments.md#explore-the-results)
+and compare its charts with the [study results](docs/experiments.md).

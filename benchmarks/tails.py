@@ -1,5 +1,6 @@
 """Integer certificates for finite round bounds on odd majorities."""
 
+from bisect import bisect_left
 from collections.abc import Callable, Iterator
 from fractions import Fraction
 from functools import cache
@@ -71,6 +72,41 @@ def cases(extra: int) -> Iterator[tuple[int, int, Fraction]]:
             yield length, b, Fraction(2)
 
 
+def budget_bounds(
+    m: int, rounds: int, *, late: int = 6, early: int = 2
+) -> tuple[int, int]:
+    """Bracket the allowance for an odd majority at a positive deadline.
+
+    The default exponents certify 99% coverage. The tests in rates.md
+    use the same squared error at different exponents and scales.
+    """
+
+    def error_sq(z: int) -> Fraction:
+        root = Fraction(99, 70)  # Upper bound on √2.
+        return (1 + root) ** 2 * (z + 1 + root) / 2
+
+    upper = error_sq(late)
+    lower = 4 * error_sq(early + 1)
+
+    def center_sq(extra: int) -> Fraction:
+        return Fraction(m + 2 * extra, 2**rounds)
+
+    def clears(x: Fraction | int, y: Fraction | int, error: Fraction) -> bool:
+        # √x > √y + √error. Both squarings require a positive left side.
+        gap = x - y - error
+        return gap > 0 and gap**2 > 4 * y * error
+
+    # Search only below the deterministic guarantee. For a majority Z = 2z.
+    candidates = range((m - 1) // (2 * rounds))
+    lo = bisect_left(
+        candidates,
+        True,
+        key=lambda e: not clears(center_sq(e + 1), 2 * (e + 1 + early), lower),
+    )
+    hi = bisect_left(candidates, True, key=lambda e: clears(2 * e, center_sq(e), upper))
+    return lo, hi
+
+
 def report() -> None:
     # Compare squared bounds as fractions. Square roots are for display only.
     risk = Fraction()
@@ -91,11 +127,22 @@ def report() -> None:
     late = suffix_counter(0, lower=True)(1023, 512, 16)
     witness = Fraction(late, comb(1023, 512))
     assert witness > Fraction(1, 100)
+
+    m = 1_000_001
+    lo, hi = budget_bounds(m, 7)
+    # A tighter risk on each side certifies one exact round count.
+    _, by_seven = budget_bounds(m, 7, late=7)
+    after_six, _ = budget_bounds(m, 6, early=7)
+    assert lo <= hi <= by_seven <= 5000 < after_six
     print(
         "Odd majorities · likelihood-corrected suffix bounds (rounded)"
         f"\nMiss bound {sqrt(risk):.6%}, mean offset bound "
         f"{max(a + sqrt(d) for a, d in overhead.items()):.6f} before first-stage error."
         f"\n512–511 · lower bound on missing round 16 is {witness:.6%}."
+        f"\n{m:,} votes · minimum allowance for seven rounds at 99% lies in "
+        f"[{lo:,}, {hi:,}]."
+        "\n5,000 extra votes · exactly seven rounds on the central tally with"
+        " probability above 99.4%."
     )
 
 

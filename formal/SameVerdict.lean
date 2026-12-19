@@ -2,10 +2,13 @@ module
 
 public import SameVerdict.Commitment
 public import SameVerdict.Counting.Reorder
+public import SameVerdict.Counting.Replay
 public import SameVerdict.Example
+public import SameVerdict.Rounds.Budget
+public import SameVerdict.Rounds.Calendar
 public import SameVerdict.Rounds.Majority
 public import SameVerdict.Rounds.OpenPrefix
-public import SameVerdict.Rounds.Paths
+public import SameVerdict.Rounds.Quotas
 public import SameVerdict.Rounds.Sign
 public import SameVerdict.Sign.Capacity
 public import SameVerdict.Sign.Classification

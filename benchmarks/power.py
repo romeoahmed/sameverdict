@@ -7,15 +7,8 @@ from functools import cache
 from itertools import islice
 from math import comb
 
-from benchmarks import (
-    ALPHA,
-    DISAGREEMENTS,
-    PANEL_SIZE,
-    Histogram,
-    Profile,
-    ordered_probability,
-    profiles,
-)
+from benchmarks import ALPHA, DISAGREEMENTS, PANEL_SIZE
+from benchmarks.counting import Histogram, Profile, ordered_probability, profiles
 from sameverdict import Rule, Schedule
 
 

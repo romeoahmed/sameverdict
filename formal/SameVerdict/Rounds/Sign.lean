@@ -182,9 +182,9 @@ theorem sign_minimax (pos : 0 < α.num) (u : ℕ) (fit : k ≤ m) (budget : e < 
     let p := (k : ℝ) / (m + 1 : ℝ)
     let center := log ((m : ℝ) / (e + 1 : ℕ)) / -log ((1 + p) / 2)
     worstMean (panels m) (panels_nonempty m) (fun x => ((α.rule u k).rounds x e : ℝ)) ∈
-      Set.Icc (center - (log (Cutoff.factor δ 16) + 3 / (e + 1 : ℕ)) / δ)
-        (center + α.widthFactor / δ ^ 2 + 10 +
-          Cutoff.factor δ (2 + 4 * α.modulus) * 3 / (e + 1 : ℕ)) := by
+      Set.Icc (center - log (Cutoff.criticalFactor δ e meanExponent) / δ)
+        (center + α.widthFactor / δ ^ 2 + 4 +
+          Cutoff.roundOverhead δ α.modulus meanExponent / (e + 1 : ℕ)) := by
   intro p center
   have rate : δ ≤ (α.rule u k).rate m := by
     apply le_trans _ (α.rate_floor pos u fit room)

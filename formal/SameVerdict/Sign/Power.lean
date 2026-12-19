@@ -33,18 +33,14 @@ private theorem placed (size : w + l + z = N) :
   have dis : Disjoint (range w) (Ico (N - l) N) := by
     simp only [disjoint_left, mem_range, mem_Ico]
     omega
-  have rest : Disjoint (range w ∪ Ico (N - l) N) (Ico w (N - l)) := by
-    simp only [disjoint_left, mem_union, mem_range, mem_Ico]
-    omega
-  have all : range w ∪ Ico (N - l) N ∪ Ico w (N - l) = range N := by
-    ext
-    simp only [mem_union, mem_range, mem_Ico]
-    omega
-  have eq := c.approvals_eq (m := m) dis rest
-  rw [all, card_range, Nat.card_Ico, Nat.card_Ico,
-    show N - (N - l) = l by omega, show N - l - w = z by omega] at eq
+  have sub : range w ∪ Ico (N - l) N ⊆ range N :=
+    union_subset (range_mono (by omega)) (fun _ h => mem_range.mpr (mem_Ico.mp h).2)
+  have eq := c.approvals_eq (m := m) dis (disjoint_sdiff_self_right (y := range N))
+  rw [union_sdiff_of_subset sub, card_sdiff_of_subset sub, card_union_of_disjoint dis,
+    card_range, card_range, Nat.card_Ico, show N - (N - l) = l by omega,
+    show N - (w + l) = z by omega] at eq
   rw [← eq]
-  apply congrArg card
+  congr 1
   apply filter_congr
   intro s _
   rw [inter_union_distrib_left,
@@ -61,9 +57,8 @@ theorem approvals_mono {w' l' z' : ℕ} (size : w + l + z = w' + l' + z')
     c.approvals m w z l ≤ c.approvals m w' z' l' := by
   rw [c.placed size, c.placed rfl]
   apply card_le_card
-  intro s hs
-  obtain ⟨mem, approved⟩ := mem_filter.mp hs
-  refine mem_filter.mpr ⟨mem, ?_⟩
+  apply monotone_filter_right
+  intro s _ approved
   have win := card_le_card (inter_subset_inter_left (s := s) (range_mono wins))
   have loss := card_le_card (inter_subset_inter_left (s := s)
     (Ico_subset_Ico (Nat.sub_le_sub_left losses (w' + l' + z')) (le_refl (w' + l' + z'))))
@@ -95,17 +90,12 @@ theorem no_tie_count (m w l : ℕ) :
 /-- A threshold ignores the split between ties and losses. -/
 theorem threshold_count (a m w z l : ℕ) :
     (threshold a).approvals m w z l = Urn.tail w (l + z) m a := by
-  have dis : Disjoint (range w) (Ico w (w + l + z)) := by
-    simp only [disjoint_left, mem_range, mem_Ico]
-    omega
-  have all : range w ∪ Ico w (w + l + z) = range (w + l + z) := by
-    ext
-    simp only [mem_union, mem_range, mem_Ico]
-    omega
-  have eq := urn_count dis m a
-  rw [all, card_range, Nat.card_Ico, show w + l + z - w = l + z by omega] at eq
+  have sub : range w ⊆ range (w + l + z) := range_mono (by omega)
+  have eq := urn_count (disjoint_sdiff_self_right (x := range w) (y := range (w + l + z))) m a
+  rw [union_sdiff_of_subset sub, card_sdiff_of_subset sub, card_range, card_range,
+    show w + l + z - w = l + z by omega] at eq
   rw [(threshold a).placed rfl, ← eq]
-  apply congrArg card
+  congr 1
   apply filter_congr
   intro s _
   simp only [threshold]
@@ -174,23 +164,22 @@ theorem most_powerful (valid : ∀ h ≤ m, α.Valid u h (c.atCount h) k) (w z l
   exact (α.rule u k).approvals_anti
     (fun h hh _ => α.critical_le_iff.mpr (valid h hh)) w z l
 
-/-- Growing the panel at fixed population size can only increase the
-no-tie critical count, even though it can decrease power. -/
+/-- A valid win count still controls size if both the number drawn and
+the maximum possible number of non-ties decrease. A shorter urn than
+the original draw cannot contain enough wins to pass. -/
+theorem restrict_valid {v a : ℕ} (draws : m ≤ n) (total : m + u ≤ n + v)
+    (valid : α.Valid v n a k) : α.Valid u m a k := by
+  intro w l null _ size
+  by_cases few : w < a
+  · exact α.no_wins few
+  have := α.exceeds_margin valid
+  exact α.fewer_draws draws (by omega) (valid w l null (by omega) (by omega))
+
+/-- At fixed population size the no-tie critical count cannot decrease
+as the panel grows, even though power can. -/
 theorem no_tie_mono (le : m ≤ n) (fit : n ≤ N) (k : ℕ) :
-    α.critical (N - m) m k ≤ α.critical (N - n) n k := by
-  induction n, le using Nat.le_induction with
-  | base => exact le_rfl
-  | succ n _ ih =>
-    apply (ih (by omega)).trans
-    rw [critical_le_iff]
-    have valid := α.critical_valid (N - (n + 1)) (n + 1) k
-    generalize α.critical (N - (n + 1)) (n + 1) k = a at *
-    intro w l null lower upper
-    by_cases few : w < a
-    · exact α.no_wins few
-    have := α.exceeds_margin valid
-    have room : n + 1 ≤ w + l := by omega
-    exact α.fewer_draws (by omega) room (valid w l null room (by omega))
+    α.critical (N - m) m k ≤ α.critical (N - n) n k :=
+  α.critical_le_iff.mpr (α.restrict_valid le (by omega) (α.critical_valid _ _ k))
 
 /-- A single panel choice minimizes both sample size and the allowance
 needed for *every* hard deadline. The target is in approval counts and
