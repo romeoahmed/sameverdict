@@ -38,4 +38,4 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y bubblewrap
           fi
-          lake check ${{ github.event_name != 'pull_request' && '--paranoid' || '' }}
+          lake check

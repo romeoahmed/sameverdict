@@ -166,8 +166,8 @@ deadline is the minimum total. See [`Cutoff.reservations_iff` and
 In the example, protecting rounds 6 and 30 together costs **108 slots**.
 Keep the first six peaks (80 slots), then follow the round-30 plan
 from round 7 onward (28 more). Protecting every round recovers the
-peak plan because $K_r(r)=P_r$. [Lean verifies the four totals](../formal/SameVerdict/Example.lean)
-for 64 votes.
+peak plan because $K_r(r)=P_r$. The [reservation calculator](../benchmarks/deadlines.py)
+returns the slots for each round.
 
 ## Finish every review
 

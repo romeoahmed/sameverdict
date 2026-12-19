@@ -351,7 +351,7 @@ e_{\min}(r)&=\left\lceil\frac{m-d+1}{r}\right\rceil-1.
 \end{aligned}
 $$
 
-For the [64-label test](../formal/SameVerdict/Example.lean) on 512
+For the [64-label test](sign-test.md#dispatch-from-a-partial-panel) on 512
 disagreements at level 5% and zero margin, $c_{64}=39$. A sequence of
 39 wins forces approval, and 26 losses force retention. Thus $d=26$.
 A three-round guarantee costs 12 extra labels. At 11 the worst input
@@ -394,7 +394,7 @@ $$
 
 After 10 wins and 16 losses in the 64-label example, the nearest decision
 is 10 labels away. Thus $b=36$ and three further rounds require
-$29\le3(e+1)$, or [at least nine extra labels](../formal/SameVerdict/Example.lean).
+$29\le3(e+1)$, or at least nine extra labels.
 This is a check against the agreed allowance. If it is too small,
 continue past the deadline with the same rule.
 

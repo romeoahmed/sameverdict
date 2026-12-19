@@ -15,9 +15,8 @@ at least 99% of uniform ordered draws.
 The [default sign test](sign-test.md) controls **conditional size** at
 each possible count of sampled non-ties. **Overall size** applies the
 same 5% limit after averaging over that count, still separately for each
-null population. With ties allowed, the [smallest panels](../formal/SameVerdict/Sign/Panels.lean)
-all admit a simple rule. Approve when sampled wins minus losses reach
-the required lead.
+null population. With ties allowed, each minimum below is attained by
+a simple rule. Approve when sampled wins minus losses reach the required lead.
 
 | Null margin $k$ | Size control | Minimum panel | Required lead | Minimum power | Extra for six rounds |
 | --------------: | ------------ | ------------: | ------------: | ------------: | -------------------: |
@@ -44,8 +43,10 @@ is a separate objective.
 These optima cover deterministic tests of win, tie and loss counts
 that preserve approval when a loss becomes a tie or a tie becomes a win.
 Fix the test, margin and panel size before sampling uniformly without
-replacement. Run `uv run --locked python -W error -m benchmarks.power`
-to reproduce the results. Percentages are rounded from exact counts.
+replacement. [Lean](../formal/SameVerdict/Sign/Panels.lean) proves the
+optimality criteria for arbitrary panel sizes. The [Python benchmark](../benchmarks/power.py)
+checks the counts for this design and rounds percentages for display.
+Run `uv run --locked python -W error -m benchmarks.power` to reproduce them.
 
 ## One sum for size and power
 
@@ -89,13 +90,12 @@ until an alternative at higher gain reaches $g$. This proves
 **Equal gains can have very different power.** At $m=64,k=0$ the
 default test approves **25.12%** of panels at $(288,0,224)$ and
 **92.86%** at $(64,448,0)$. Both populations save 64 errors.
-The [minimum of **22.92%**](../formal/SameVerdict/Sign/Panels.lean)
-occurs at $(282,12,218)$.
+The minimum of **22.92%** occurs at $(282,12,218)$.
 
 ### Checking the counts
 
-The Python benchmark sums the binomial products directly. For the
-[Lean calculation](../formal/SameVerdict/Sign/Counts.lean), put
+The [benchmark](../benchmarks/power.py) updates one tail per row using
+the [recurrence proved in Lean](../formal/SameVerdict/Sign/Counts.lean). Put
 $t_h=T_{W,L}(h,c_h)$, $a=c_h$ and $M=\binom Wa\binom L{h+1-a}$.
 For $h<W+L$, each approving $h$-subset can be extended by a non-tie
 in $W+L-h$ ways.
@@ -112,18 +112,9 @@ $$
 Only the subsets with exactly $a$ wins need a correction. For a fixed
 cutoff, add back the marked wins whose deletion loses approval. For a
 rising cutoff, remove the marked losses whose deletion leaves an
-approving subset. This computes the whole panel sum in one pass.
-
-One comparison can also cover several populations. For $0\le x\le j\le y$
-and $2y+b\le N$, the same coupling on the gain-$b$ boundary gives
-
-$$
-P_c(x+b,N-x-y-b,y)\le P_c(H_j(b))\le P_c(y+b,N-x-y-b,x).
-$$
-
-Pairing the fewest wins with the most losses gives the lower bound.
-Reversing the pairing gives the upper bound. Either can certify an
-entire interval at a fixed panel size.
+approving subset. Start with $t_0=\mathbf 1\{c_0=0\}$. At each row
+add $t_h\binom Z{m-h}$ to the total. This evaluates the entire sum in
+one pass, with exact integer division at each step.
 
 ## Choosing a panel also prices its deadlines
 
@@ -166,6 +157,24 @@ and [`Level.design_optimal`](../formal/SameVerdict/Sign/Power.lean).
 
 ## What conditional control costs
 
+Start with the smallest possible approval region. If any sample can
+pass, then an all-win sample must pass. For $m=k+1<N$ and $k>0$, the
+[least level allowing any approval](../formal/SameVerdict/Sign/Panels.lean)
+is
+
+$$
+\alpha_{\rm overall}=
+\frac{\binom{\lfloor(N+k)/2\rfloor}{m}}{\binom Nm},
+\qquad
+\alpha_{\rm conditional}=\frac{1}{k+2}.
+$$
+
+Overall control counts all-win subsets in the null with the most wins.
+Conditional control must allow for [an urn with just one loss](sign-test.md#which-urn-maximizes-the-tail).
+At $N=512,k=16$, the first level is below $0.001\%$ and the second
+exceeds $5\%$. This comparison concerns the possibility of approval.
+It gives no guarantee of high power.
+
 At 64 labels we can enlarge the default approval region while keeping
 overall size below 5%.
 
@@ -176,8 +185,9 @@ overall size below 5%.
 |         16 | Conditional    |                1.1096% |       0.0233% |               0.0233% |       42 |
 |         16 | Overall        |                4.8929% |  **17.3044%** |              84.4414% |       40 |
 
-For $k=16$ and no sampled losses, conditional control requires 18 wins.
-The enlarged test needs six. In a null population of 16 wins and
+For $k=16$ and no sampled losses, the same $1/18$ obstruction applies
+to 17 wins and 47 ties. The conditional test needs 18 wins, while the
+enlarged test needs six. In a null population of 16 wins and
 496 ties, six sampled non-ties must all be wins. Yet drawing at least
 six non-ties has probability only **0.882%**. Overall control can use
 that information. Even its optimal minimum power of 17.3044% here is
@@ -207,7 +217,7 @@ adding $(4,1)$ alone gives size $1/33$ and adding $(5,2)$ alone gives
 $47/1001$. Their union reaches $151/3003>1/20$ at $(5,5,5)$. Optimal
 power requires a matching upper bound.
 
-## How to rule out a smaller budget
+## How to rule out a smaller panel
 
 A single cell $(a,b)$ can certify that no level test reaches the
 power target. Consider two extreme rules.
@@ -217,9 +227,32 @@ power target. Consider two extreme rules.
 - $C^-$ rejects the cell and everything worse, approving all other
   cells. Its cutoffs are $\min(a+1,\max(0,h+1-b))$.
 
-If $P_{C^+}>\alpha$ at one null population, every level test must
-reject the cell. Its power on any alternative is then
-[bounded by $P_{C^-}$](../formal/SameVerdict/Sign/Unconditional.lean).
+When must every admissible test reject $(a,b)$? There are two
+[exact criteria](../formal/SameVerdict/Sign/Panels.lean).
+
+- Under overall control, some null boundary population must have
+  $P_{C^+}>\alpha$. Otherwise $C^+$ itself is a valid test accepting the cell.
+- Under conditional control, $a$ wins must fail the row test at $h=a+b$.
+  Otherwise the calibrated test accepts the cell.
+
+In either case every admissible test $c$ has $P_c(V)\le P_{C^-}(V)$
+on every alternative $V$. A single alternative can settle two questions.
+
+1. **Can we rule out this panel size?** If $P_{C^-}(V)$ falls below
+   the target, no admissible test can meet it. To certify a minimum,
+   exhibit a feasible test and exclude each smaller size. The cell
+   and the alternative may vary with the size.
+2. **Can any test improve the minimum power?** If a valid test $c_\star$
+   guarantees at least $P_{C^-}(V)$ on every alternative, then for every admissible
+   $c$ and every alternative $H$,
+
+   $$
+   P_c(V)\le P_{C^-}(V)=P_{c_\star}(V)\le P_{c_\star}(H).
+   $$
+
+   This makes $(V,c_\star)$ a saddle point. The common value is the
+   largest guaranteed power. A single cell need not give a sharp bound
+   in every design.
 
 ### Two tails decide feasibility without ties
 
@@ -258,7 +291,7 @@ Indeed $\lceil(m+d)/2\rceil=q$ gives $d=2q-m-1$ or $d=2q-m$.
 
 Put $a=q-1$ and $b=m-q$. The cell $(a,b)$ has one tie. On a population
 with at most two ties, only three rows can occur. The two extreme
-rules from the [cell argument](#how-to-rule-out-a-smaller-budget)
+rules from the [cell argument](#how-to-rule-out-a-smaller-panel)
 have the following win cutoffs on those rows.
 
 | Rule                        | $h=m$ | $h=m-1$ | $h=m-2$ | Equivalent lead |
@@ -275,8 +308,21 @@ P_c(U)<P_d(U)\quad\Longrightarrow\quad P_c(V)\le P_{d+1}(V).
 $$
 
 Indeed, approving the cell would give at least $P_d(U)$. Rejecting it
-bounds approval by $P_{d+1}(V)$ on every such $V$. With more population
-ties, additional sample rows can break the identity in the table.
+bounds approval by $P_{d+1}(V)$ on every such $V$.
+
+The [general criterion](../formal/SameVerdict/Sign/Unconditional.lean)
+depends on which rows can occur. For any cell $(a,b)$ put $s=a+b$.
+If
+
+$$
+[\max(0,m-Z),\min(m,W+L)]\subseteq [s-1,s+1],
+$$
+
+then $C^+$ and $C^-$ agree with leads $a-b$ and $a-b+1$ on every
+possible draw. Substituting the three rows in the cutoff formulas
+proves this directly. Even with many ties, the condition can hold
+when sampling nearly the whole population. Outside these rows the
+identities can fail.
 
 Use the null $(255,2,255)$ at $k=0$ or $(263,2,247)$ at $k=16$ and the
 alternative $(287,2,223)$. The last column is a power ceiling whenever
@@ -307,10 +353,10 @@ that cell and attains the resulting power ceiling.
 At both sizes accepting the cell violates overall size and rejecting
 it misses the power target. At 303 a lead of 29 attains the ceiling.
 
-[`Example.panel_minima`](../formal/SameVerdict/Sign/Panels.lean)
-combines these exclusions with checks over **all** relevant populations.
-Each design gives a saddle point. At its worst alternative, no competing
-level test of the same size has higher power.
+The [benchmark](../benchmarks/power.py) checks each proposed rule on
+the full null and alternative boundaries. The three leads attain their
+respective ceilings, so [the saddle-point argument](#how-to-rule-out-a-smaller-panel)
+applies even when competitors need only control overall size.
 
 At each margin the smallest feasible overall design attains the no-tie
 cutoff floor. Nested draws from the same null urn show that this floor

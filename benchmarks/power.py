@@ -4,7 +4,7 @@ from bisect import bisect_left
 from collections.abc import Iterator
 from fractions import Fraction
 from functools import cache
-from itertools import islice
+from itertools import islice, pairwise
 from math import comb
 
 from benchmarks import ALPHA, DISAGREEMENTS, PANEL_SIZE
@@ -13,15 +13,19 @@ from sameverdict import Rule, Schedule
 
 
 def _count(rule: Rule, population: Histogram) -> int:
-    """Approving subsets, grouped by their number of non-ties."""
+    """Update the approving tail by one boundary mass per non-tie row."""
     w, z, l = population
     m = rule.size
-    wins = [comb(w, i) for i in range(min(w, m) + 1)]
-    losses = [comb(l, i) for i in range(min(l, m) + 1)]
-    count = 0
-    for h in range(max(0, m - z), min(m, w + l) + 1):
-        first = max(rule.cutoffs[h], h - l)
-        tail = sum(wins[i] * losses[h - i] for i in range(first, min(h, w) + 1))
+    tail = int(rule.cutoffs[0] == 0)
+    count = tail * comb(z, m)
+    for h, (a, b) in enumerate(pairwise(rule.cutoffs), 1):
+        if h > w + l:
+            break
+        # Extend every approving (h-1)-subset. Only h-subsets with exactly
+        # a wins need a correction. See Cutoff.panelCount_eq.
+        mass = comb(w, a) * comb(l, h - a)
+        correction = a if a == b else a - h
+        tail = ((w + l + 1 - h) * tail + correction * mass) // h
         count += tail * comb(z, m - h)
     return count
 

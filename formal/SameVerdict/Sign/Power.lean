@@ -101,11 +101,23 @@ theorem threshold_count (a m w z l : ℕ) :
   simp only [threshold]
   omega
 
+/-- Size and power are expressed in numbers of approving subsets out of
+`N.choose m`. The null allows a gain of at most `k`. -/
+@[expose] def ControlsSize (N m k limit : ℕ) : Prop :=
+  ∀ w z l, w + l + z = N → w ≤ l + k → c.approvals m w z l ≤ limit
+
+/-- Require at least `target` approvals at every gain of `g` or more. -/
+@[expose] def HasPower (N m g target : ℕ) : Prop :=
+  ∀ w z l, w + l + z = N → l + g ≤ w → target ≤ c.approvals m w z l
+
+/-- Approval count on the gain-`g` boundary, indexed by population losses. -/
+@[expose] def onBoundary (N m g j : ℕ) :=
+  c.approvals m (j + g) (N - (2 * j + g)) j
+
 /-- To certify a lower bound on power, check only populations with exactly
 `g` more wins than losses. The target counts approving subsets. -/
 theorem power_iff (N m g target : ℕ) :
-    (∀ w z l, w + l + z = N → l + g ≤ w → target ≤ c.approvals m w z l) ↔
-    ∀ j, 2 * j + g ≤ N → target ≤ c.approvals m (j + g) (N - (2 * j + g)) j := by
+    c.HasPower N m g target ↔ ∀ j, 2 * j + g ≤ N → target ≤ c.onBoundary N m g j := by
   constructor
   · exact fun bound j fit => bound _ _ _ (by omega) le_rfl
   · intro bound w z l size gain
@@ -113,8 +125,7 @@ theorem power_iff (N m g target : ℕ) :
 
 /-- The dual check for the maximum false approval rate. -/
 theorem size_iff (m limit : ℕ) (fit : k ≤ N) :
-    (∀ w z l, w + l + z = N → w ≤ l + k → c.approvals m w z l ≤ limit) ↔
-    ∀ j, 2 * j + k ≤ N → c.approvals m (j + k) (N - (2 * j + k)) j ≤ limit := by
+    c.ControlsSize N m k limit ↔ ∀ j, 2 * j + k ≤ N → c.onBoundary N m k j ≤ limit := by
   constructor
   · exact fun bound j feasible => bound _ _ _ (by omega) le_rfl
   · intro bound w z l size null
@@ -157,12 +168,25 @@ namespace Level
 
 variable (α : Level) {c : Cutoff}
 
+/-- Conditional control on every possible row of the panel. -/
+@[expose] def Conditional (u m k : ℕ) (c : Cutoff) : Prop :=
+  ∀ h ≤ m, α.Valid u h (c.atCount h) k
+
 /-- Among cutoffs satisfying every conditional null constraint, the
 calibrated rule accepts a superset of panels under every alternative. -/
-theorem most_powerful (valid : ∀ h ≤ m, α.Valid u h (c.atCount h) k) (w z l : ℕ) :
+theorem most_powerful (valid : α.Conditional u m k c) (w z l : ℕ) :
     c.approvals m w z l ≤ (α.rule u k).approvals m w z l := by
   exact (α.rule u k).approvals_anti
     (fun h hh _ => α.critical_le_iff.mpr (valid h hh)) w z l
+
+/-- Conditional control implies overall control at the same level. -/
+theorem Conditional.overall {α : Level} (valid : α.Conditional u m k c) :
+    c.ControlsSize (m + u) m k (α.num * (m + u).choose m / α.den) := by
+  intro w z l n null
+  have risk := α.size_control null n
+  rw [n] at risk
+  apply (α.most_powerful valid w z l).trans
+  exact (Nat.le_div_iff_mul_le (Nat.zero_lt_of_lt α.lt)).mpr ((Nat.mul_comm ..).trans_le risk)
 
 /-- A valid win count still controls size if both the number drawn and
 the maximum possible number of non-ties decrease. A shorter urn than
@@ -186,11 +210,10 @@ needed for *every* hard deadline. The target is in approval counts and
 can depend on panel size, e.g. a rounded-up fraction of `N.choose m`.
 Only the competing test needs to be nonconstant. -/
 theorem design_optimal {S : Schedule} {target : ℕ → ℕ}
-    (first : IsLeast {i | i ≤ N ∧ ∀ w z l, w + l + z = N → l + g ≤ w →
-      target i ≤ (α.rule (N - i) k).approvals i w z l} m)
+    (first : IsLeast {i | i ≤ N ∧ (α.rule (N - i) k).HasPower N i g (target i)} m)
     (fit : n ≤ N) (possible : c.atCount n ≤ n)
-    (valid : ∀ h ≤ n, α.Valid (N - n) h (c.atCount h) k)
-    (power : ∀ w z l, w + l + z = N → l + g ≤ w → target n ≤ c.approvals n w z l)
+    (valid : α.Conditional (N - n) n k c)
+    (power : c.HasPower N n g (target n))
     (sorted : S.Sorted n) (r e : ℕ) :
     m ≤ n ∧ ((∃ q, (c.audit S n e).Legal q ∧ ∀ x, c.stop x ≤ q r x) →
       let rule := α.rule (N - m) k

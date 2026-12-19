@@ -123,10 +123,13 @@ $\lfloor(m-1)/(2r)\rfloor$.
 
 At $e=3308$, the test with $z=1.17$ rules out 99% coverage on the
 critical tally. At $e=4386$, $z=5.76$ certifies it on every tally.
-[`Cutoff.million_budget`](../formal/SameVerdict/Rounds/MajorityBudget.lean)
-checks both comparisons and the exponential bounds with dyadic intervals.
-The same method identifies a [range of allowances](rates.md#planning-a-deadline)
-giving exactly seven rounds on almost every critical order.
+[`Cutoff.budget_bracket`](../formal/SameVerdict/Rounds/Budget.lean)
+proves the two implications. [Python](../benchmarks/tails.py) checks
+the numerical premises. It bounds $\exp(x)$ from below for $x>0$ by a
+finite Taylor sum, giving an upper bound on
+$2/[(1-1/\exp(1))\exp(z)]$ using only fractions.
+The same calculation gives a [range of allowances](rates.md#planning-a-deadline)
+for which almost every critical order takes exactly seven rounds.
 
 ## A finite bound with ties or other alphabets
 

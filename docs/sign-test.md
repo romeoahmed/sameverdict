@@ -154,7 +154,7 @@ their total credit differs from $b/2$ by [at most a constant times
 $\sqrt b$](regularity.md). The constant depends only on the level.
 
 For $N=512$, $m=64$, $k=0$ and $\alpha=1/20$,
-[`Example.cutoff`](../formal/SameVerdict/Example.lean) gives $c_{64}=39$.
+the [calibrated rule](../src/sameverdict/decision.py) gives $c_{64}=39$.
 After 10 wins and 16 losses the gaps are $39-10=29$ and $65-39-16=10$.
 With zero allowance and unlimited capacity, request ten labels next.
 The [remaining deadline](scheduling.md#check-the-remaining-deadline-during-a-run)
@@ -188,8 +188,13 @@ At zero margin this picks the largest balanced urn. A positive
 margin can move the maximum **inside** the range. For
 $h=8,U=18,k=4,a=7$ the largest urn $(15,11)$ gives
 $108/2185<5\%$, yet $(8,4)$ gives $1/15>5\%$. Testing only the largest
-urn would wrongly approve seven wins. The
-[cutoff is eight](../formal/SameVerdict/Example.lean).
+urn would wrongly approve seven wins. The [cutoff is eight](../tests/test_decision.py).
+
+A simple family shows why this matters at **every positive margin**.
+Let $h=a=k+1$ and $U>0$. Then $s=k$ and $r_\star=1$. The worst urn
+has $k+1$ wins and one loss, so just one of its $k+2$ possible samples
+wins every draw. [A sweep is enough](../formal/SameVerdict/Sign/Panels.lean)
+exactly when $1/(k+2)\le\alpha$, however large $U$ gets.
 
 ### Proof by inserting a pair
 

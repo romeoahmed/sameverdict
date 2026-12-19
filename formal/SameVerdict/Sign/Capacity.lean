@@ -188,8 +188,8 @@ end Cutoff
 /-- Padding preserves row-wise conditional validity. The shortened cutoff
 need not be the least valid cutoff on the shorter row. -/
 theorem Level.shorten_valid (α : Level) {c : Cutoff} (le : t ≤ m) (fit : m ≤ N)
-    (valid : ∀ h ≤ m, α.Valid (N - m) h (c.atCount h) k) :
-    ∀ h ≤ t, α.Valid (N - t) h ((c.given 0 (m - t)).atCount h) k := by
+    (valid : α.Conditional (N - m) m k c) :
+    α.Conditional (N - t) t k (c.given 0 (m - t)) := by
   intro h hh
   simp only [Cutoff.given, Nat.zero_add, Nat.sub_zero]
   exact α.restrict_valid (Nat.le_add_right h (m - t)) (by omega) (valid _ (by omega))

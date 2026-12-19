@@ -8,8 +8,8 @@ public import SameVerdict.Frontier
 
 Until the serial stop, the two quotas sum to one more than the unread length.
 The smaller quota can stay put or drop by one, subject only to that sum.
-Every admissible path has a tie-free witness. The fastest path even
-preserves the serial stop and the verdict simultaneously.
+For a fixed cutoff, every admissible path has a tie-free witness.
+Conversely, varying the cutoff realizes every path on ties alone.
 -/
 
 @[expose] public section
@@ -101,6 +101,69 @@ theorem StopPath.anchor_le (p : StopPath m d s b) {u w : Nat} (le : u ≤ s)
   · have := p.compare after ht
     omega
 
+private theorem StopPath.of_gap (p : StopPath m d s b) (x : Panel m)
+    (eq : ∀ t ≤ s, t + c.gap (x.val.take t) (m - t) = b t) :
+    c.stop x = s ∧ ∀ t ≤ s, (c.decision m).earliest x t = b t := by
+  have hit : c.stop x = s := by
+    apply Nat.le_antisymm
+    · rw [stop_le_iff, known_iff]
+      have := (eq s (Nat.le_refl s)).trans p.finish
+      omega
+    · apply Nat.le_of_not_gt
+      intro h
+      have done := c.known_iff.mp (c.stop_le_iff.mp (Nat.le_refl (c.stop x)))
+      have gap := eq _ (Nat.le_of_lt h)
+      have pending := p.pending _ h
+      omega
+  refine ⟨hit, fun t le => ?_⟩
+  by_cases done : t = s
+  · rw [done, (c.decision m).earliest_of_done (Nat.le_of_eq hit), p.finish]
+    exact hit
+  rw [c.earliest_eq (by omega), eq t le]
+
+/-- Shuffling alone cannot exclude any admissible path. On a panel of ties,
+set the retention gap after `t` observations to `b t - t`. The ceiling makes
+this the smaller gap. Once the path ends, reject every remaining row. -/
+theorem StopPath.on_ties (p : StopPath m d s b) :
+    let x : Panel m := ⟨List.replicate m tie, List.length_replicate⟩
+    ∃ c : Cutoff, c.minimum m = d ∧ c.approve x.val = false ∧ c.stop x = s ∧
+      ∀ t ≤ s, (c.decision m).earliest x t = b t := by
+  intro x
+  let rule : Cutoff := {
+    atCount := fun h => min (h + 1) (m + 1 - b (min s (m - h)))
+    slope := fun h => by
+      have := p.compare (i := min s (m - (h + 1))) (j := min s (m - h)) (by omega) (by omega)
+      omega
+  }
+  refine ⟨rule, ?_, ?_, p.of_gap rule x ?_⟩
+  · have init := p.ceiling 0 (Nat.zero_le _)
+    simp only [minimum_eq, rule, Nat.sub_self, Nat.min_zero, p.start] at init ⊢
+    omega
+  · have := p.fit
+    simp [approve, x, rule, List.count_replicate, Nat.min_eq_left p.fit, p.finish]
+    omega
+  intro t le
+  have fit := p.fit
+  have := p.bounds le
+  have := p.ceiling t le
+  simp [x, gap, distance, rule, List.take_replicate, List.count_replicate,
+    Nat.sub_sub_self (show t ≤ m by omega), Nat.min_eq_right le]
+  omega
+
+/-- For every feasible positive minimum there is a cutoff whose all-tie
+panel attains the hard deadline on every schedule (`Decision.tight_iff`). -/
+theorem tight_on_ties (pos : 0 < d) (bound : 2 * d ≤ m + 1) :
+    let x : Panel m := ⟨List.replicate m tie, List.length_replicate⟩
+    ∃ c : Cutoff, c.minimum m = d ∧ (c.decision m).Tight x d := by
+  have path : StopPath m d m (anchor d m d 0) :=
+    anchor_path (Nat.le_refl _) (by omega) (Nat.zero_le _) (Nat.le_refl _) (by omega)
+      bound (by omega)
+  obtain ⟨c, least, _, stop, follows⟩ := path.on_ties
+  refine ⟨c, least, stop, fun t lt => ?_⟩
+  rw [follows t (Nat.le_of_lt lt)]
+  unfold anchor
+  omega
+
 /-- A staircase of win counts is a binary word. Pad the suffix with losses. -/
 private theorem binary_word (fit : s ≤ m) (w : Nat → Nat) (zero : w 0 = 0)
     (step : ∀ t < s, w t ≤ w (t + 1) ∧ w (t + 1) ≤ w t + 1) :
@@ -182,27 +245,12 @@ theorem realize (p : StopPath m (c.minimum m) s b) (v : Bool)
     by_cases before : t < u <;> cases v <;>
       simp only [deciding, before, reduceCtorEq, ↓reduceIte, Bool.not_true, Bool.not_false]
         at turn after sum ⊢ <;> omega
-  have hit : c.stop x = s := by
-    apply Nat.le_antisymm
-    · rw [stop_le_iff, known_iff]
-      have := (eq s (Nat.le_refl s)).trans p.finish
-      omega
-    · apply Nat.le_of_not_gt
-      intro h
-      have done := c.known_iff.mp (c.stop_le_iff.mp (Nat.le_refl (c.stop x)))
-      have gap := eq _ (Nat.le_of_lt h)
-      have pending := p.pending _ h
-      omega
-  refine ⟨x, ?_, binary, hit, fun t le => ?_⟩
-  · have sum := Vote.counts x.val
-    rw [approve, show x.val.count win + x.val.count loss = m by rw [x.property] at sum; omega,
-      final]
-    have := enough s (Nat.le_refl s) le
-    cases v <;> simp [w, deciding, p.finish, Nat.not_lt.mpr le, le] at this ⊢ <;> omega
-  · by_cases done : t = s
-    · rw [done, (c.decision m).earliest_of_done (Nat.le_of_eq hit), p.finish]
-      exact hit
-    rw [c.earliest_eq (by omega), eq t le]
+  refine ⟨x, ?_, binary, p.of_gap c x eq⟩
+  have sum := Vote.counts x.val
+  rw [approve, show x.val.count win + x.val.count loss = m by rw [x.property] at sum; omega,
+    final]
+  have := enough s (Nat.le_refl s) le
+  cases v <;> simp [w, deciding, p.finish, Nat.not_lt.mpr le, le] at this ⊢ <;> omega
 
 /-- Every admissible path occurs for this cutoff. No ties are needed. -/
 theorem panel_of_path (p : StopPath m (c.minimum m) s b) :

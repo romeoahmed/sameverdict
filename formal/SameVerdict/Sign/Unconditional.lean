@@ -52,30 +52,29 @@ theorem avoid_iff (a b w l : ℕ) :
   simp only [avoid]
   omega
 
-/-- A sample with `a` wins, `b` losses and one tie separates two simple rules.
-With at most two population ties, only three sample rows have nonzero weight.
-On these rows the two extreme regions are exactly adjacent net-win tests. -/
-theorem one_tie_counts (a b w z l : ℕ) (few : z ≤ 2) :
-    let m := a + b + 1
+/-- If every possible row is within one of the chosen cell, the two extreme
+regions agree with adjacent net-win tests on the whole sample support. -/
+theorem lead_counts (a b m w z l : ℕ)
+    (lo : a + b ≤ m - z + 1) (hi : min m (w + l) ≤ a + b + 1) :
     let d := (a : ℤ) - b
     (above a b).approvals m w z l = (lead d).approvals m w z l ∧
     (avoid a b).approvals m w z l = (lead (d + 1)).approvals m w z l := by
-  have eq {p q : Cutoff} (agree : ∀ h ≤ a + b + 1, a + b + 1 - h ≤ z →
-      p.atCount h = q.atCount h) :
-      p.approvals (a + b + 1) w z l = q.approvals (a + b + 1) w z l := by
+  have eq {p q : Cutoff} (agree : ∀ h ≤ a + b + 1, a + b ≤ h + 1 → p.atCount h = q.atCount h) :
+      p.approvals m w z l = q.approvals m w z l := by
     apply Finset.sum_congr rfl
     intro h hh
-    by_cases support : a + b + 1 - h ≤ z
-    · rw [agree h (Finset.mem_range_succ_iff.mp hh) support]
-    · rw [Nat.choose_eq_zero_of_lt (by omega : z < a + b + 1 - h), mul_zero, mul_zero]
-  constructor
-  · apply eq
-    intro h hi lo
-    simp only [above, lead]
+    have := Finset.mem_range_succ_iff.mp hh
+    by_cases few : z < m - h
+    · simp [Nat.choose_eq_zero_of_lt few]
+    by_cases many : w + l < h
+    · have zero (i : ℕ) : Urn.tail w l h i = 0 :=
+        Nat.eq_zero_of_le_zero ((Urn.tail_le ..).trans_eq (Nat.choose_eq_zero_of_lt many))
+      simp [zero]
+    rw [agree h (by omega) (by omega)]
+  constructor <;> apply eq <;> intro h upper lower
+  · simp only [above, lead]
     omega
-  · apply eq
-    intro h hi lo
-    simp only [avoid, lead]
+  · simp only [avoid, lead]
     omega
 
 /-- A decision at one cell propagates to both sides of its row
@@ -85,6 +84,15 @@ private theorem cell_bounds (a b h : ℕ) :
     (a < c.atCount (a + b) → (avoid a b).atCount h ≤ c.atCount h) := by
   simp only [avoid]
   rcases le_total h (a + b) with le | le <;> have := c.bounds le <;> omega
+
+/-- Accepting a cell includes every better cell on every row. -/
+theorem accept_bound (accept : c.atCount (a + b) ≤ a) (m w z l : ℕ) :
+    (above a b).approvals m w z l ≤ c.approvals m w z l := by
+  apply c.approvals_anti
+  intro h _ possible
+  have := (c.cell_bounds a b h).1 accept
+  simp only [above] at possible ⊢
+  omega
 
 /-- Rejecting a cell excludes every worse cell on every row. -/
 theorem reject_bound (reject : a < c.atCount (a + b)) (m w z l : ℕ) :
@@ -97,15 +105,8 @@ bounds power at every alternative. Counts use the same panel size. -/
 theorem power_bound {w l z : ℕ} (level : c.approvals m w z l ≤ limit)
     (cost : limit < (above a b).approvals m w z l) (W Z L : ℕ) :
     c.approvals m W Z L ≤ (avoid a b).approvals m W Z L := by
-  have reject : a < c.atCount (a + b) := by
-    by_contra! accept
-    apply (not_le.mpr cost) (le_trans _ level)
-    apply c.approvals_anti
-    intro h _ possible
-    have := (c.cell_bounds a b h).1 accept
-    simp only [above] at possible ⊢
-    omega
-  exact c.reject_bound reject m W Z L
+  apply c.reject_bound
+  exact lt_of_not_ge fun accept => cost.not_ge ((c.accept_bound accept m w z l).trans level)
 
 /-- Suppose lead `d` is attainable with one sample tie. If a test falls short
 of that rule on one population with at most two ties, it cannot beat lead
@@ -118,8 +119,8 @@ theorem lead_ceiling {w z l : ℕ} {d : ℤ} (room : |d| < m)
   obtain ⟨a, b, rfl, rfl⟩ : ∃ a b : ℕ, m = a + b + 1 ∧ d = (a : ℤ) - b := by
     rw [abs_lt] at room
     exact ⟨(m + d).toNat / 2, ((m : ℤ) - d).toNat / 2, by omega, by omega⟩
-  rw [← (one_tie_counts a b w z l few).1] at lt
-  rw [← (one_tie_counts a b W Z L few').2]
+  rw [← (lead_counts a b _ w z l (by omega) (min_le_left ..)).1] at lt
+  rw [← (lead_counts a b _ W Z L (by omega) (min_le_left ..)).2]
   exact c.power_bound le_rfl lt W Z L
 
 /-- Add one approving pair of win and loss counts and all its improvements. -/
@@ -136,9 +137,8 @@ theorem relax_iff (a b w l : ℕ) :
 the size limit? It suffices to check the net-win boundary of `relax`. -/
 theorem relax_feasible (fit : k ≤ N) :
     (∃ d : Cutoff, d.atCount (a + b) ≤ a ∧ (∀ h ≤ m, d.atCount h ≤ c.atCount h) ∧
-        ∀ w z l, w + l + z = N → w ≤ l + k → d.approvals m w z l ≤ limit) ↔
-    ∀ j, 2 * j + k ≤ N →
-      (c.relax a b).approvals m (j + k) (N - (2 * j + k)) j ≤ limit := by
+        d.ControlsSize N m k limit) ↔
+    ∀ j, 2 * j + k ≤ N → (c.relax a b).onBoundary N m k j ≤ limit := by
   rw [← size_iff _ m limit fit]
   constructor
   · rintro ⟨d, accept, enlarge, size⟩ w z l total null
@@ -153,7 +153,7 @@ theorem relax_feasible (fit : k ≤ N) :
 /-- A pure win threshold is most likely to pass under the null with
 the most wins. That null can always be taken to have no ties. -/
 theorem threshold_size_iff (fit : k ≤ N) (a m limit : ℕ) :
-    (∀ w z l, w + l + z = N → w ≤ l + k → (threshold a).approvals m w z l ≤ limit) ↔
+    (threshold a).ControlsSize N m k limit ↔
     Urn.tail ((N + k) / 2) (N - (N + k) / 2) m a ≤ limit := by
   let u := (N + k) / 2
   rw [show Urn.tail u (N - u) m a = (threshold a).approvals m u 0 (N - u)
@@ -170,8 +170,7 @@ theorem threshold_size_iff (fit : k ≤ N) (a m limit : ℕ) :
 /-- The smallest attainable no-tie cutoff under unconditional size
 control is the critical count in a single urn. -/
 theorem no_tie_iff (fit : k ≤ N) (m a limit : ℕ) :
-    (∃ c : Cutoff, c.atCount m ≤ a ∧
-        ∀ w z l, w + l + z = N → w ≤ l + k → c.approvals m w z l ≤ limit) ↔
+    (∃ c : Cutoff, c.atCount m ≤ a ∧ c.ControlsSize N m k limit) ↔
     Urn.tail ((N + k) / 2) (N - (N + k) / 2) m a ≤ limit := by
   constructor
   · rintro ⟨d, le, size⟩
@@ -185,7 +184,7 @@ theorem no_tie_iff (fit : k ≤ N) (m a limit : ℕ) :
 Even allowing ties under the null costs nothing here. The win threshold
 attains both constraints. Targets and limits count subsets. -/
 theorem binary_design_iff {g : ℕ} (fit : k ≤ N) (gain : g ≤ N) (m limit target : ℕ) :
-    (∃ c : Cutoff, (∀ w z l, w + l + z = N → w ≤ l + k → c.approvals m w z l ≤ limit) ∧
+    (∃ c : Cutoff, c.ControlsSize N m k limit ∧
       ∀ w l, w + l = N → l + g ≤ w → target ≤ c.approvals m w 0 l) ↔
     ∃ a, Urn.tail ((N + k) / 2) (N - (N + k) / 2) m a ≤ limit ∧
       target ≤ Urn.tail ((N + g + 1) / 2) (N - (N + g + 1) / 2) m a := by
@@ -211,18 +210,15 @@ theorem optimal_deadlines {d : Cutoff} {n r e : ℕ} {S : Schedule} (α : Level)
     (high : m < 2 * d.atCount m)
     (sharp : ∀ a < d.atCount m, ¬ α.Pass ((N + k) / 2) (N - (N + k) / 2) m a)
     (possible : c.atCount n ≤ n)
-    (size : ∀ w z l, w + l + z = N → w ≤ l + k →
-      α.den * c.approvals n w z l ≤ α.num * N.choose n)
+    (size : c.ControlsSize N n k (α.num * N.choose n / α.den))
     (done : ∃ q, (c.audit S n e).Legal q ∧ ∀ x, c.stop x ≤ q r x) :
     ∃ q, (d.audit S m e).Legal q ∧ ∀ x, d.stop x ≤ q r x := by
   apply deadline_of_larger sorted le high _ possible done
   by_contra! low
   apply sharp _ low
-  let w := (N + k) / 2
-  have row := size w 0 (N - w) (by omega) (by omega)
-  rw [no_tie_count] at row
   apply α.fewer_draws le (by omega)
-  rw [Level.Pass, Nat.add_sub_of_le (by omega : w ≤ N)]
-  exact row
+  rw [Level.Pass, Nat.add_sub_of_le (by omega : (N + k) / 2 ≤ N), Nat.mul_comm α.den,
+    ← Nat.le_div_iff_mul_le (Nat.zero_lt_of_lt α.lt)]
+  exact (no_tie_iff fit ..).mp ⟨c, le_rfl, size⟩
 
 end SameVerdict.Cutoff

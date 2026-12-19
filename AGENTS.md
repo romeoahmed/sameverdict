@@ -16,8 +16,8 @@ and CLI output. Preserve unrelated changes and local data.
   and local results in `runs/`. The [report](report/) reads only
   `runs/results.json`. Preview and export share a template.
 - In [Lean](formal/), use the pinned toolchain and separate general
-  decisions from cutoff arguments. Identify which numerical results
-  Lean proves and which rely on Python.
+  decisions from cutoff arguments. Keep finite certificates needed for
+  general theorems in Lean and evaluate example designs in Python.
 
 ## Focused checks
 

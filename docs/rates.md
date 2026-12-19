@@ -165,7 +165,7 @@ at both endpoints.
 
 Except on a single set of orders of probability at most
 $2\kappa\exp(-40)<3\times10^{-17}$, **all 286 allowances** in this
-[interval](../formal/SameVerdict/Rounds/MajorityBudget.lean) give
+[interval](../benchmarks/tails.py) give
 exactly seven rounds. The interval may extend further.
 
 **Small allowances.** At $e=0$ the threshold $F$ is nonpositive.
@@ -597,11 +597,24 @@ $\lceil(T-d+1)/E\rceil$. Its mean is linear in $m/E$ under the stated
 quota assumption. At zero allowance the second displayed expression
 is exact.
 
-**Why the tie condition matters.** On $m=2n+1$ items,
-approve if there is at least one win and at most $n$ losses. This has
-$c_h=1+[h-n-1]_+$ and $d=n+1$. On all ties, the first $n$ ties reduce
-the approval gap to one. It stays at one until the last tie settles
-the verdict. Every shuffle of this histogram therefore takes exactly
-$\lceil(n+1)/E\rceil$ adaptive rounds. The table obeys the slope rule
-but has no uniform square-root modulus. See
-[`Example.all_ties`](../formal/SameVerdict/Example.lean).
+**Why the tie condition matters.** If we can choose the cutoff table,
+[every admissible path](../formal/SameVerdict/Rounds/Paths.lean) of
+earliest stops can occur on **ties alone**. Every shuffle then follows
+that same path. To see this, take a [path](serial-logs.md#which-paths-can-a-vote-cutoff-follow)
+$b_t$ ending at $s$. For $0\le t\le s$ set
+
+$$
+c_{m-t}=m+1-b_t.
+$$
+
+The path steps are zero or one, so the cutoffs obey the slope rule.
+After $t$ ties the retention gap is $b_t-t$. It is the smaller gap
+because $2b_t\le m+1+t$, and first reaches zero at $s$. Set $c_h=h+1$
+on the remaining rows $h<m-s$.
+
+In particular, for any $0<2d\le m+1$ take $s=m$ and
+$b_t=\max(d,t+1)$ for $t<m$. This is a
+[worst-case path for every schedule](../formal/SameVerdict/Frontier.lean).
+Even with equal initial quotas ($m=2n+1$, $d=n+1$), every shuffle takes
+the full $\lceil(n+1)/E\rceil$ rounds at unit prices with unlimited
+capacity. The slope rule alone cannot give logarithmic round bounds.

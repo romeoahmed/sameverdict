@@ -207,7 +207,7 @@ The same binary population is worst for the entire curve. A single
 win threshold suffices, even when the null can contain ties. -/
 theorem timely_design_iff {k : ℕ} (fit : k ≤ N) (gain : g ≤ N)
     (sorted : S.Sorted m) (limit : ℕ) (target : ℕ → ℕ → ℕ) :
-    (∃ d : Cutoff, (∀ w z l, w + l + z = N → w ≤ l + k → d.approvals m w z l ≤ limit) ∧
+    (∃ d : Cutoff, d.ControlsSize N m k limit ∧
       ∀ e r w l, w + l = N → l + g ≤ w →
         target e r ≤ draws (d.timely S m e r) m w 0 l) ↔
     ∃ a, Urn.tail ((N + k) / 2) (N - (N + k) / 2) m a ≤ limit ∧
