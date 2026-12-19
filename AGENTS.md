@@ -5,9 +5,9 @@ and CLI output. Preserve unrelated changes and local data.
 
 ## Boundaries
 
-- [Library](src/sameverdict/) uses the standard library. A rule decides,
-  a schedule sizes requests, and an audit sees only paid answers.
-  Keep paired scores in one purchase and apply the allowance once per run.
+- Keep the [library](src/sameverdict/) standard-library only. Rules
+  determine verdicts, schedules set batch sizes, and audits see only
+  paid answers. Buy paired scores together. Apply the allowance once per run.
 - [Benchmarks](benchmarks/) count vote orders and samples from fixed
   populations. Keep integers or fractions until export. Check new
   identities on small independent examples near a decision boundary.
@@ -15,9 +15,9 @@ and CLI output. Preserve unrelated changes and local data.
   on the same ordered draw. Keep raw inputs and predictions in `data/`
   and local results in `runs/`. The [report](report/) reads only
   `runs/results.json`. Preview and export share a template.
-- [Lean](formal/) uses the pinned toolchain. Keep general decisions
-  separate from cutoff-specific arguments. Distinguish theorem
-  hypotheses from numerical checks supplied by Python.
+- In [Lean](formal/), use the pinned toolchain and separate general
+  decisions from cutoff arguments. Identify which numerical results
+  Lean proves and which rely on Python.
 
 ## Focused checks
 
@@ -41,8 +41,8 @@ for new public results. Leave sandboxed kernel replay to [Linux CI](.github/work
 
 ## Preview the report
 
-From the repository root, run the following command and open
-[http://127.0.0.1:5000](http://127.0.0.1:5000).
+With [the report set up](docs/experiments.md#explore-the-results),
+run this from the repository root and open [http://127.0.0.1:5000](http://127.0.0.1:5000).
 
 ```sh
 uv run --locked --group report flask --app report run

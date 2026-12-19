@@ -50,6 +50,19 @@ class Rule:
         return cls(tuple(min(required, h + 1) for h in range(size + 1)))
 
     @classmethod
+    def lead(cls, size: int, required: int) -> Rule:
+        """Approve when wins minus losses reach required. Ties contribute zero."""
+        if type(size) is not int or type(required) is not int:
+            raise TypeError("Size and required lead must be integers.")
+        if size < 0 or not -size <= required <= size + 1:
+            raise ValueError(
+                "Expected a nonnegative size and a lead in [-size, size + 1]."
+            )
+        return cls(
+            tuple(min(h + 1, max(0, (h + required + 1) // 2)) for h in range(size + 1))
+        )
+
+    @classmethod
     def sign_test(
         cls,
         population: int,
@@ -68,7 +81,7 @@ class Rule:
         if type(margin) is not int or margin < 0:
             raise ValueError("The net-win margin must be a nonnegative integer.")
         if size == population:
-            return cls(tuple((h + min(h, margin)) // 2 + 1 for h in range(size + 1)))
+            return cls.lead(size, min(margin, size) + 1)
         return cls(_sign_cutoffs(population - size, size, alpha, margin))
 
 

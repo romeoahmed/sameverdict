@@ -8,16 +8,15 @@ spending, fixed review takes 35 rounds. Adaptive review can take
 **anywhere from 4 to 23**. The log certifies at least 12 rounds saved
 without telling us the original order.
 
-Why a range? Consider two orders of the [seven-vote majority](../README.md#try-it).
-Both approve on vote six.
+Both orders of this [seven-vote majority](../README.md#try-it)
+approve on vote six, but their first requests reveal different splits.
 
 | Vote order | First four | Adaptive batches | Rounds |
 | ---------- | ---------- | ---------------- | -----: |
 | `++--++-`  | 2–2        | 4 + 2            |      2 |
 | `+++--+-`  | 3–1        | 4 + 1 + 1        |      3 |
 
-The first split permits two more votes at once. In the second, a
-single win could decide. Logging only the final stop loses that distinction.
+After a 2–2 split, two more votes are safe. After 3–1, one win could decide.
 
 | What survives in the log?                                                      | What can we recover?                                                                          |
 | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
@@ -32,11 +31,10 @@ panel size $m$, public order, prices, positive round capacities and
 allowance. A constant rule needs no purchases. Otherwise put $n=m+1$
 and $d=\min(c_m,n-c_m)>0$.
 
-**Compatibility** keeps the recorded fields and the rule fixed.
-It allows unrecorded answers and even the final tally to change.
-When we refer to probabilities from logs, take the recorded distribution
-as given. No assumption on order is needed until we ask for a
-[conditional law](#when-the-log-determines-a-probability).
+**Compatibility** fixes the recorded fields and rule but allows
+unrecorded answers and the final tally to vary. We take the log
+distribution as given. Only the [conditional law](#when-the-log-determines-a-probability)
+requires an assumption about order.
 
 ## When only the stop is known
 
@@ -140,13 +138,12 @@ applies while open. The resulting path has unit steps and meets the
 ceiling constraint since $a+w_a\le n$. It reduces to $B_-$ when
 $a=q=d$. This is also the [capacity construction](capacity.md#why-a-missing-slot-matters).
 
-Every path with the recorded verdict dominates one of these paths
-and lies below the fast path. By the [timing order](scheduling.md#when-is-one-review-faster-on-every-schedule)
-the same witnesses work across **all** schedules. For example, to
-test whether several schedules can all miss their respective deadlines
-on the same order, check those deadlines on each single candidate.
-This works for any event preserved by increasing the round counts.
-See [`Cutoff.delay_iff`](../formal/SameVerdict/Rounds/Serial.lean).
+Every compatible path lies below the fast path and above one of these
+slow paths. By the [timing order](scheduling.md#when-is-one-review-faster-on-every-schedule),
+the same candidates work across **all** schedules. Several schedules
+can miss their deadlines on the same order exactly when one candidate
+makes them all late. [`Cutoff.delay_iff`](../formal/SameVerdict/Rounds/Serial.lean)
+covers any event preserved by increasing the round counts.
 
 ### Two checkpoints per verdict
 
@@ -273,18 +270,17 @@ The two bounds still hold.
 
 ## Which completion curves are possible?
 
-The band in the [offline report](experiments.md#explore-the-results)
-gives the sharp range at each round. A proposed curve can lie inside
-the band yet be impossible. The same records must account for every
-point on the curve.
+A curve can lie inside the [report’s band](experiments.md#explore-the-results)
+at every round and still be impossible. The same records must account
+for the entire curve.
 
 Keep the stop and verdict. Write $G(r)$ for a proposed cumulative
 distribution on rounds $1,\ldots,m$.
 
-- For an equally weighted log propose one slot per record and match
-  each record to a distinct slot. Several slots can name the same round.
-- With probability weights, a record may split its mass across
-  compatible orders. The weights can be arbitrary real numbers.
+- For equally weighted records, assign each to a distinct slot in the
+  proposed distribution. Several slots can name the same round.
+- With arbitrary probability weights, each record can split its mass
+  across compatible orders.
 
 Under either no-gap condition the [same criterion](../formal/SameVerdict/Counting/Replay.lean)
 answers both questions. For all $0\le a<b\le m$, require
@@ -457,16 +453,15 @@ $N$ IDs. Here $(n)_i$ denotes a falling factorial. This common
 factor cancels. [Lean](../formal/SameVerdict/Counting/Replay.lean)
 proves the identity for any nonnegative integer weight on $(R,J)$.
 
-Average the conditional laws within each design using the frequencies
-of the entries. Finite logs estimate those frequencies. Selection by
-order or censoring slow reviews can bias the mixture. No formula
-recovers the particular order that occurred.
+Within each design, average these laws using the observed entry
+frequencies. Selection by order or censoring slow reviews can bias
+the estimate. The original order can remain unknown.
 
 ### A larger allowance can lower the bill
 
-For binary four-of-seven majority conditional on approval at six,
-the sixth answer is a win. Three of the first five votes are wins. Six of the
-ten possible placements split the first four evenly.
+In binary four-of-seven majority, approval at six requires three wins
+in the first five votes and a win on the sixth. Six of the ten possible
+placements split the first four evenly.
 
 | Extra votes allowed | Batches          | Votes bought |
 | ------------------- | ---------------- | -----------: |
@@ -580,9 +575,8 @@ $$
   \binom{W}{a}\binom{Z}{z}\binom{L}{b}}{\binom{N}{d}}.
 $$
 
-No simulation or further batches are needed. More generally, for
-integer $k\ge0$ the **first $\min(m,d+2k)$ answers** determine whether
-$S>k$.
+More generally, for integer $k\ge0$ the **first $\min(m,d+2k)$ answers**
+determine whether $S>k$.
 Before the first request certifying this, at most $k$ rounds have
 been saved. Every preceding follow-up request must have width at least
 two, since a singleton rules out all future savings. Those requests

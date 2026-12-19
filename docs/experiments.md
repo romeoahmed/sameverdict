@@ -2,22 +2,19 @@
 
 [Offline report](#explore-the-results) · [Study design](#populations-and-costs) · [Exact counting](benchmarks.md#counting-orders-without-simulating-them) · [Code](../study/)
 
-Each time a reviewer sends a request, the next decision must wait for
-the reply. How many of those waits can we remove while paying for
-exactly the same answers?
-
 We replayed 158 model comparisons across classification, translation
-and human preferences. At a panel limit of 64, the seven group means
-ranged from **4.53 to 22.50 fewer rounds**. A round is one request
-and its reply. The study measures neither elapsed time nor how people
-would respond to a different batch.
+and human preferences. With panels of up to 64 units, mean savings
+from adaptive batching ranged from **4.53 to 22.50 rounds** across seven
+groups. Both schedules bought the same answers on each draw.
+
+One round is one request and reply. The replay cannot tell us how long
+replies take or how batch size affects human judgments.
 
 ## What changes on a single draw?
 
-Draw eligible units uniformly without replacement and keep their order.
-Fix a [one-sided sign test](sign-test.md) at the 5% level with zero
-margin. Use the whole eligible population if it fits in the panel.
-Compare two schedules on **that same ordered panel**.
+Fix a [one-sided sign test](sign-test.md) at level 5% and zero margin.
+Sample up to the panel limit uniformly without replacement. Compare
+both schedules on **the same draw in selection order**.
 
 - **Fixed checkpoints** start with the shortest prefix that could
   decide the test, then request one more unit at a time. These are the
@@ -27,20 +24,18 @@ Compare two schedules on **that same ordered panel**.
   continuation that could decide the test. All units up to that point
   can be bought together.
 
-Both stop on the same unit and return the full panel verdict. The
-difference in rounds on that draw is the saving, including zero.
-We count all possible ordered draws from each recorded population
-[exactly](benchmarks.md#counting-orders-without-simulating-them).
-The randomness comes from the proposed review design. We do not
-reconstruct the chronological order of the original evaluations.
+Both schedules stop on the same unit and return the full panel verdict.
+We [count every ordered draw](benchmarks.md#counting-orders-without-simulating-them)
+from each recorded population. The saving is fixed rounds minus adaptive
+rounds on that draw. The replay uses the sampled order, independent of
+the original chronology.
 
 ## Results at a panel budget of 64
 
-Each task, translation direction or Arena archive gets equal weight
-within its group, shared equally among its included pairs. A census
-means all eligible units fit in the panel. The review can still stop
-early. The last three columns are means per draw. All reported figures are
-rounded independently.
+Within each group, we weight tasks, translation directions or Arena
+archives equally and split each source’s weight evenly across its pairs.
+A census includes every eligible unit, though review may stop early.
+The last three columns give independently rounded means per draw.
 
 | Group                            | Pairs | Census | Fixed rounds | Adaptive rounds | Rounds saved |
 | -------------------------------- | ----: | -----: | -----------: | --------------: | -----------: |
@@ -69,7 +64,6 @@ gains. To plan a test for a specified gain, use the [power analysis](power.md).
 ### Which decisions arrive by round six?
 
 On Arena, **22.40%** of draws eventually approve the challenger.
-Three different questions use that same set of draws.
 
 | By round six                   |   Fixed | Adaptive | Denominator        |
 | ------------------------------ | ------: | -------: | ------------------ |
@@ -102,17 +96,16 @@ They describe ambiguity in the missing answers. A finite sample of
 log entries would have additional estimation error.
 
 On Arena, the logs put the mean saving between **2.30 and 23.43 rounds**.
-For a specific target, the width of the range depends on the group.
 
 | Chance of saving at least ten rounds | Compatible with logs | Uniform draws |
 | ------------------------------------ | -------------------: | ------------: |
 | Arena preferences                    |     20.29% to 98.05% |        95.72% |
 | Multiclass classification            |     65.27% to 68.28% |        66.92% |
 
-The multiclass logs alone locate this probability within about three
-percentage points. The Arena estimate depends much more on what we know about the
-order and the tally. Each bound is sharp at the selected threshold. A proposed
-**whole curve** must also pass the [interval tests](serial-logs.md#which-completion-curves-are-possible).
+For a saving of ten or more rounds, the multiclass logs narrow the
+probability to a range of 3 percentage points. The Arena range spans
+nearly 78 points. Each bound is sharp at that threshold. A **whole
+curve** must also pass the [interval tests](serial-logs.md#which-completion-curves-are-possible).
 
 On Arena, by round 26 even the slowest compatible adaptive orders
 finish **63.15%** of reviews. Fixed checkpoints finish **46.40%**.
@@ -154,10 +147,10 @@ savings rise from 2.37 to 50.89 rounds on WMT22. On the six smaller
 binary tasks they peak at 4.53 rounds at 64. Five comparisons already
 fit a census there. Changing the panel can change the decision rule.
 
-**Direction.** At 64, swap incumbent and challenger in every group,
-preserving ties. Reversing forest to boosting changes approval from
-12.09% to 46.43%, while mean savings move from 18.44 to 18.28 rounds.
-Reversals reuse the same observations. These checks are exploratory.
+**Direction.** At a panel limit of 64, reversing the comparison between
+forest and boosting raises approval from 12.09% to 46.43%. Mean savings
+change little, from 18.44 to 18.28 rounds. These exploratory reversals
+reuse the same observations and preserve ties in every group.
 
 ## Populations and costs
 
@@ -203,12 +196,12 @@ guarantee across model pairs.
 
 ## Reproduce
 
-Skip collection if you already have the population tables. If you have
-`runs/results.json`, [go straight to the report](#explore-the-results).
-Run the commands from the repository root with [uv](https://docs.astral.sh/uv/).
+Run from the repository root with [uv](https://docs.astral.sh/uv/).
+Start at step 2 if you have the population tables. With `runs/results.json`,
+[skip to the report](#explore-the-results).
 
-1. **From source data**, check the terms of each dataset and run
-   the three independent collectors. Only OpenML trains models.
+1. Check the dataset terms and run the three independent collectors.
+   Only OpenML trains models.
 
    ```sh
    uv run --locked --group openml python -W error -m study.openml
@@ -216,8 +209,7 @@ Run the commands from the repository root with [uv](https://docs.astral.sh/uv/).
    uv run --locked python -W error -m study.arena
    ```
 
-2. **From the three population tables** in `runs/populations/`, compute
-   every summary without training or downloading data.
+2. Compute the summaries from the three tables in `runs/populations/`.
 
    ```sh
    uv run --locked python -W error -m study
@@ -232,22 +224,21 @@ Run the commands from the repository root with [uv](https://docs.astral.sh/uv/).
 
 ### Explore the results
 
-With **`runs/results.json` alone**, install the report dependencies
-and export a self-contained HTML file. The local `data/` and `runs/`
-directories are excluded from version control.
+The [report](../report/) needs only `runs/results.json` from the study.
+Install the chart dependency and export a self-contained HTML file.
 
 ```sh
 pnpm --dir report install --frozen-lockfile
 uv run --locked --group report flask --app report export
 ```
 
-Open `runs/report.html` offline or preview the same page with
-`uv run --locked --group report flask --app report run`. The
-[report](../report/) contains group statistics, with no pair IDs,
-predictions or individual votes.
+Open `runs/report.html` offline or preview it with
+`uv run --locked --group report flask --app report run`.
+The report contains group statistics and omits pair IDs, predictions
+and individual votes.
 
-Start with Arena preferences at round six. Switch from **Finish** to
-**Approve** to see how many decisions favored the challenger. Return
-to **Finish** and choose **Largest lead from logs** to inspect round 26. Under **Save**, choose ten rounds to compare the paired saving
-with the range allowed by the log. The [capacity view](capacity.md)
-prices reservations across all possible inputs for the selected rule.
+On Arena, compare **Finish** and **Approve** at round six. In **Finish**,
+choose **Largest lead from logs** to inspect round 26. In **Save**, set
+the threshold to ten rounds to compare the measured saving probability
+with its log bounds. The [capacity view](capacity.md) shows the slots
+needed to cover every input for a selected rule.

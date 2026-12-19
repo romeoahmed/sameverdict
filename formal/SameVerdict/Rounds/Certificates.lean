@@ -7,8 +7,8 @@ public import SameVerdict.Rounds.Suffix
 
 A check bounds two scores on fair bit strings. Both inequalities are
 integer comparisons. Decreasing the length, increasing the allowance or
-decreasing the likelihood ratio preserves a check. `MajorityTable` lists
-the resulting finite set of numerical hypotheses.
+decreasing the likelihood ratio preserves a check. `MajorityTable` collects
+the 27 checks proved in `Rounds.Table`.
 -/
 
 @[expose] public section

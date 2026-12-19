@@ -1,43 +1,51 @@
 # How many labels give the test enough power?
 
-[Classifier comparison](sign-test.md) · [Deadlines](scheduling.md) · [Exact calculation](../benchmarks/power.py) · [Lean](../formal/SameVerdict/Sign/Power.lean)
+[Classifier comparison](sign-test.md) · [Deadlines](scheduling.md) · [Exact calculation](../benchmarks/power.py) · [Lean](../formal/SameVerdict/Sign/Panels.lean)
 
 Two classifiers disagree on **512 rows**. We want at least 80% power
 whenever the challenger saves 64 or more errors on the whole batch.
-Under each null population, the chance of a false approval must stay
-at or below 5%. How many labels should we budget?
+How small can the panel be if the false approval rate must stay at
+or below 5% for every null population?
 
-For the default test at zero margin, a panel of 64
-[finishes within six rounds](benchmarks.md#pricing-a-deadline) on at
-least 99% of uniform ordered draws with two extra labels available,
-unit prices and unlimited capacity. Its minimum power is just **22.92%**.
-On some populations most reviews retain the incumbent even when the
-challenger saves 64 errors.
+At zero margin the default 64-label test has just **22.92%** minimum
+power. Yet with two extra labels, unit prices and unlimited capacity,
+it [finishes within six rounds](benchmarks.md#pricing-a-deadline) on
+at least 99% of uniform ordered draws.
 
-The [default sign test](sign-test.md) controls **conditional size**.
-For every null population it bounds the false approval probability
-at each possible number of sampled non-ties. **Overall size** applies
-the same limit after averaging over that count, still separately for
-each null population. The table gives the smallest feasible panels
-when ties are possible. A panel limit counts the labels available to
-the test. Early stopping can leave some of them unused.
+The [default sign test](sign-test.md) controls **conditional size** at
+each possible count of sampled non-ties. **Overall size** applies the
+same 5% limit after averaging over that count, still separately for each
+null population. With ties allowed, the [smallest panels](../formal/SameVerdict/Sign/Panels.lean)
+all admit a simple rule. Approve when sampled wins minus losses reach
+the required lead.
 
-| Null hypothesis         | Conditional panel | Overall panel | Minimum power, overall | Extra for six rounds |
-| ----------------------- | ----------------: | ------------: | ---------------------: | -------------------: |
-| Saves at most 0 errors  |               232 |       **228** |               80.2755% |                   20 |
-| Saves at most 16 errors |               303 |       **303** |               80.2818% |                   27 |
+| Null margin $k$ | Size control | Minimum panel | Required lead | Minimum power | Extra for six rounds |
+| --------------: | ------------ | ------------: | ------------: | ------------: | -------------------: |
+|               0 | Overall      |       **228** |            19 |      80.2755% |                   20 |
+|               0 | Conditional  |       **232** |            20 |      80.2680% |                   20 |
+|              16 | Either       |       **303** |            29 |      80.2818% |                   27 |
+
+The null allows the challenger to save up to $k$ errors on the **whole
+batch**. The lead counts net wins in the **sample**. For example,
+`Rule.lead(228, 19)` controls overall size at zero margin here.
+The same lead can exceed the 5% limit in other designs.
+
+At each of these sizes the rule maximizes the minimum power even
+among tests subject only to the overall size limit. The default
+conditional test at 232 or 303 has the same minimum and can do better
+on individual populations. With 15 non-ties at $k=0,m=232$ it needs
+12 wins. A lead of 20 is impossible on that row.
 
 The last column gives the least allowance above the [serial bill](scheduling.md#the-last-safe-endpoint)
-for the overall design to guarantee **either verdict** on every order,
-with unit prices and unlimited capacity. [Approval by round six](#which-budget-buys-timely-approval)
-is a different objective.
+that guarantees **either verdict** by round six on every order, at unit
+prices and unlimited capacity. [Approval by round six](#which-budget-buys-timely-approval)
+is a separate objective.
 
-We compare deterministic tests of win, tie and loss counts that
-preserve approval when a loss becomes a tie or a tie becomes a win.
-Choose the test, margin and panel size before drawing a uniform
-sample without replacement. Every legal schedule preserves the verdict.
-Run `uv run --locked python -W error -m benchmarks.power` to reproduce
-the calculations. Percentages are rounded from exact counts.
+These optima cover deterministic tests of win, tie and loss counts
+that preserve approval when a loss becomes a tie or a tie becomes a win.
+Fix the test, margin and panel size before sampling uniformly without
+replacement. Run `uv run --locked python -W error -m benchmarks.power`
+to reproduce the results. Percentages are rounded from exact counts.
 
 ## One sum for size and power
 
@@ -81,19 +89,53 @@ until an alternative at higher gain reaches $g$. This proves
 **Equal gains can have very different power.** At $m=64,k=0$ the
 default test approves **25.12%** of panels at $(288,0,224)$ and
 **92.86%** at $(64,448,0)$. Both populations save 64 errors.
-The minimum, **22.92%**, occurs at $(282,12,218)$.
+The [minimum of **22.92%**](../formal/SameVerdict/Sign/Panels.lean)
+occurs at $(282,12,218)$.
+
+### Checking the counts
+
+The Python benchmark sums the binomial products directly. For the
+[Lean calculation](../formal/SameVerdict/Sign/Counts.lean), put
+$t_h=T_{W,L}(h,c_h)$, $a=c_h$ and $M=\binom Wa\binom L{h+1-a}$.
+For $h<W+L$, each approving $h$-subset can be extended by a non-tie
+in $W+L-h$ ways.
+Count the extensions by marking the new item in the larger subset.
+
+$$
+(h+1)t_{h+1}=(W+L-h)t_h+
+\begin{cases}
+aM & c_{h+1}=a,\\
+-(h+1-a)M & c_{h+1}=a+1.
+\end{cases}
+$$
+
+Only the subsets with exactly $a$ wins need a correction. For a fixed
+cutoff, add back the marked wins whose deletion loses approval. For a
+rising cutoff, remove the marked losses whose deletion leaves an
+approving subset. This computes the whole panel sum in one pass.
+
+One comparison can also cover several populations. For $0\le x\le j\le y$
+and $2y+b\le N$, the same coupling on the gain-$b$ boundary gives
+
+$$
+P_c(x+b,N-x-y-b,y)\le P_c(H_j(b))\le P_c(y+b,N-x-y-b,x).
+$$
+
+Pairing the fewest wins with the most losses gives the lower bound.
+Reversing the pairing gives the upper bound. Either can certify an
+entire interval at a fixed panel size.
 
 ## Choosing a panel also prices its deadlines
 
-At fixed $m$ the default test uses the smallest conditionally valid
-cutoff on every row. It approves every panel that any conditionally
-valid test in this class can approve. Scan $m$ in increasing order,
-eliminating a size as soon as one alternative misses the target.
+The default test uses the smallest conditionally valid cutoff on each
+row, so it maximizes power at fixed $m$. Scan $m$ in increasing order,
+discarding a size as soon as one alternative misses the target.
 A census passes every alternative.
 
 A larger panel can **reduce** power because the cutoff moves in whole wins.
-At $k=0$, moving from 232 to 233 raises the no-tie cutoff from 126 to 127. Minimum power falls from
-80.2680% to 79.2831%, so binary search can miss the first solution.
+At $k=0$, moving from 232 to 233 raises the no-tie cutoff from 126 to 127.
+Minimum power falls from 80.2680% to 79.2831%, so binary search can
+miss the first solution.
 
 The default no-tie cutoff $q_m=c_m$ is nondecreasing in $m$ at fixed
 $N,k,\alpha$. Here $h=m$ and $h+U=N$, with $U=N-m$ disagreements
@@ -160,10 +202,10 @@ $\binom Wa\binom Lb\binom Z{m-a-b}$ additional approving subsets.
 Keep the cell if every count stays within $\lfloor\alpha\binom Nm\rfloor$.
 
 The result is maximal by inclusion. A rejected cell stays unaffordable
-and blocks every worse cell. The order of additions can matter. For $N=15,m=10,k=0,\alpha=1/20$, adding $(4,1)$ to the
-default gives size $1/33$, and adding $(5,2)$ alone gives $47/1001$.
-Their union reaches $151/3003>1/20$ at $(5,5,5)$. We claim optimal
-power only when a separate upper bound matches the construction.
+and blocks every worse cell. Order matters. For $N=15,m=10,k=0,\alpha=1/20$,
+adding $(4,1)$ alone gives size $1/33$ and adding $(5,2)$ alone gives
+$47/1001$. Their union reaches $151/3003>1/20$ at $(5,5,5)$. Optimal
+power requires a matching upper bound.
 
 ## How to rule out a smaller budget
 
@@ -209,40 +251,75 @@ panel is then **299**. Make this restriction before sampling.
 
 ### A single panel tie can change the answer
 
-With ties allowed, the binary calculation still bounds minimum power
-from above. At $k=0$ it rules out every $m<228$. The enlargement at
-228 attains the bound. Below 232 only 228 and 230 survive the binary
-check. At $(287,2,223)$ their default conditional tests reach just
-**79.0430%** and **79.6606%**, explaining the four extra labels.
+With ties allowed, the binary calculation still gives a ceiling.
+For $1\le q\le m$, a net-win rule with no-tie cutoff $q$ has exactly
+[two possible leads](../formal/SameVerdict/Sign/Unconditional.lean).
+Indeed $\lceil(m+d)/2\rceil=q$ gives $d=2q-m-1$ or $d=2q-m$.
 
-At $k=16$ the binary check rules out every $m<303$ except 299 and 301.
-Test the single-tie cell $(q-1,m-q)$ against the null $(263,2,247)$
-and alternative $(287,2,223)$.
+Put $a=q-1$ and $b=m-q$. The cell $(a,b)$ has one tie. On a population
+with at most two ties, only three rows can occur. The two extreme
+rules from the [cell argument](#how-to-rule-out-a-smaller-budget)
+have the following win cutoffs on those rows.
 
-| $m$ | $q$ | No-tie power ceiling | Size witness for $C^+$ | Power ceiling from $C^-$ |
-| --: | --: | -------------------: | ---------------------: | -----------------------: |
-| 299 | 164 |             80.1502% |                5.1375% |             **78.9242%** |
-| 301 | 165 |             80.8074% |                5.1719% |             **79.6079%** |
-| 303 | 166 |             81.4545% |                5.2054% |             **80.2818%** |
+| Rule                        | $h=m$ | $h=m-1$ | $h=m-2$ | Equivalent lead |
+| --------------------------- | ----: | ------: | ------: | --------------: |
+| $C^+$, forced by acceptance |   $q$ |   $q-1$ |   $q-1$ |        $2q-m-1$ |
+| $C^-$, allowed by rejection |   $q$ |     $q$ |   $q-1$ |          $2q-m$ |
 
-The cell costs too much to approve in all three rows. The power
-ceiling after rejecting it eliminates 299 and 301. At 303 the
-conditional test attains the ceiling. Allowing ties raises the minimum
-from **299 to 303**. A panel with one tie and populations with two
-are enough to prove the difference.
+Write $P_d$ for the approval probability at lead $d=2q-m-1$.
+For any two populations $U,V$ with at most two ties each,
+[every monotone test](../formal/SameVerdict/Sign/Unconditional.lean) satisfies
 
-Both the enlargement at $(k,m)=(0,228)$ and the default at $(16,303)$
-attain the no-tie cutoff floor. That floor cannot decrease as $m$
-grows, by nested draws from the same null urn. The
-[hard deadline comparison](../formal/SameVerdict/Sign/Unconditional.lean)
-therefore extends to all monotone overall level tests meeting the
-target in these examples. Lean proves the implications. Python checks
-the finite searches and numerical equalities.
+$$
+P_c(U)<P_d(U)\quad\Longrightarrow\quad P_c(V)\le P_{d+1}(V).
+$$
+
+Indeed, approving the cell would give at least $P_d(U)$. Rejecting it
+bounds approval by $P_{d+1}(V)$ on every such $V$. With more population
+ties, additional sample rows can break the identity in the table.
+
+Use the null $(255,2,255)$ at $k=0$ or $(263,2,247)$ at $k=16$ and the
+alternative $(287,2,223)$. The last column is a power ceiling whenever
+the test must reject the cell. All comparisons use exact counts.
+
+| $k$ | $m$ | $q$ | No-tie ceiling | Null approval, $C^+$ | Alternative approval, $C^-$ |
+| --: | --: | --: | -------------: | -------------------: | --------------------------: |
+|   0 | 228 | 124 |       80.2755% |            4.971962% |                    79.0430% |
+|   0 | 230 | 125 |       80.8714% |            4.986846% |                    79.6606% |
+|   0 | 232 | 126 |       81.4566% |        **5.000626%** |                **80.2680%** |
+|  16 | 299 | 164 |       80.1502% |            5.137489% |                    78.9242% |
+|  16 | 301 | 165 |       80.8074% |            5.171883% |                    79.6079% |
+|  16 | 303 | 166 |       81.4545% |            5.205368% |                **80.2818%** |
+
+**Zero margin.** Below 232, only 228 and 230 pass the binary check.
+At 228, a lead of 19 controls overall size and attains the no-tie
+ceiling at $(288,0,224)$. Under conditional control, consider panels
+with one tie drawn from $(255,2,255)$. Accepting the one-tie cell
+gives a minimum conditional false approval rate of 5.4331% at 228 and
+5.4480% at 230. Rejecting it puts both below 80% power.
+
+At 232, approving 125 wins, one tie and 106 losses raises the minimum
+overall false approval rate at $(255,2,255)$ to **5.000626%**.
+Rounding to two decimals hides the violation. A lead of 20 rejects
+that cell and attains the resulting power ceiling.
+
+**Margin 16.** Below 303, only 299 and 301 pass the binary check.
+At both sizes accepting the cell violates overall size and rejecting
+it misses the power target. At 303 a lead of 29 attains the ceiling.
+
+[`Example.panel_minima`](../formal/SameVerdict/Sign/Panels.lean)
+combines these exclusions with checks over **all** relevant populations.
+Each design gives a saddle point. At its worst alternative, no competing
+level test of the same size has higher power.
+
+At each margin the smallest feasible overall design attains the no-tie
+cutoff floor. Nested draws from the same null urn show that this floor
+cannot decrease with $m$. The [hard deadline comparison](../formal/SameVerdict/Sign/Unconditional.lean)
+therefore extends to all monotone overall level tests meeting the target.
 
 ## Which budget buys timely approval?
 
-Let $A$ be approval and $R$ the completion round. A deadline leads to
-three probabilities, each answering a different planning question.
+Let $A$ denote approval and $R$ the completion round.
 
 | Quantity          | Planning question                                          |
 | ----------------- | ---------------------------------------------------------- |

@@ -2,11 +2,10 @@
 
 [Overview](../README.md) · [Test design](power.md) · [Scheduling](scheduling.md) · [Evaluator](../benchmarks/)
 
-The [empirical study](experiments.md) fixes observed populations. Here
-we ask what can happen on **any** population. Use the default
-[sign test](sign-test.md) on 64 of 512 disagreements at level 5% and
-zero margin. At unit prices, unlimited capacity and zero extra spending,
-three different guarantees give three deadlines.
+The [empirical study](experiments.md) uses recorded populations. Here
+we bound rounds over **all populations** of 512 disagreements. Take
+the default [sign test](sign-test.md) with panel size 64, level 5%,
+zero margin, unit prices, unlimited capacity and no extra spending.
 
 | What must the deadline cover?                        | Rounds needed |
 | ---------------------------------------------------- | ------------: |
@@ -14,9 +13,9 @@ three different guarantees give three deadlines.
 | At least 99% of shuffles of each panel tally         |            14 |
 | At least 99% of ordered samples from each population |            12 |
 
-The [calculation](#pricing-a-deadline) also prices a tighter deadline.
-For a review that must finish within six rounds, the [order sensitivity](#how-much-ordering-bias-can-a-deadline-tolerate)
-shows how easily the 99% guarantee can be lost.
+Allowing [two extra labels](#pricing-a-deadline) brings the last
+deadline down to six rounds. [Ordering bias](#how-much-ordering-bias-can-a-deadline-tolerate)
+can erase that guarantee.
 
 ## Reproduce the mathematical benchmark
 
@@ -107,16 +106,14 @@ $$
 \mathbb E[L_{\rm fixed}]=\sum_{i<j}(s_{i+1}-s_i)p_{s_i}.
 $$
 
-Here $L$ counts purchased units. For a constant test both costs are
-zero. At round $r$ the fixed late probability is $p_{s_r}$ and the
-timely approval probability is $f_{s_r}$, extending the checkpoints
-by $m$ after exhaustion. The [capacity ceiling](power.md#can-a-larger-allowance-overcome-limited-capacity)
+Here $L$ counts purchased units. Both costs vanish for a constant test.
+Hold $s_r$ at $m$ after exhaustion. At round $r$, fixed review has
+miss probability $p_{s_r}$ and timely approval probability $f_{s_r}$.
+With cumulative capacity $B_r$, the [capacity ceiling](power.md#can-a-larger-allowance-overcome-limited-capacity)
 is $f_{\min(m,B_r)}$.
 
-Here $B_r$ is the cumulative capacity through round $r$.
-The two sums give an independent check on the prefix counts.
 For vote cutoffs let $u_i$ be the [fastest endpoints](serial-logs.md#when-only-the-stop-is-known).
-With both sequences held at $m$ after exhaustion, summing the sharp
+Holding both sequences at $m$ after exhaustion and summing the sharp
 tail bounds gives
 
 $$
@@ -217,21 +214,15 @@ four rounds costs two labels.
 
 ## Pricing a deadline
 
-For the 64-label sign test at zero allowance, the 99% deadline depends
-on what is fixed **before** the randomization.
-
-- **14 rounds** cover at least 99% of orders within each possible panel
-  histogram.
-- **12 rounds** cover at least 99% of ordered samples from each possible
-  population of 512. Sampling determines the weights of the panel
-  histograms. No population concentrates enough probability on slow
-  orders to push its 99th percentile above 12.
+At zero allowance, some fixed panel tallies need **14 rounds** for 99%
+coverage. A uniform ordered draw of 64 from 512 disagreements mixes
+these tallies. No population puts enough weight on slow orders to push
+its 99th percentile above **12 rounds**.
 
 The [calculation](../benchmarks/deadlines.py) covers all
-$\binom{514}{2}=131{,}841$ population histograms. The hard limit covers
-every order. The 99% deadline $r$ is the first round for which the
-maximum miss probability is at most 1%. Each probability column takes
-its own maximum and rounds only for display.
+$\binom{514}{2}=131{,}841$ population histograms. The 99% deadline $r$
+is the first round with a maximum miss probability of at most 1%.
+Each probability column is maximized separately and rounded for display.
 
 | Allowance | Hard limit | 99% deadline $r$ | Max probability of missing $r$ | Max probability of missing $r-1$ |
 | --------: | ---------: | ---------------: | -----------------------------: | -------------------------------: |
@@ -280,21 +271,19 @@ requires six extra labels.
 | Conditional round distribution at a fixed histogram       | Uniform placement of those votes                                              |
 | Population miss probabilities above                       | Uniform ordered sample                                                        |
 
-`Plan.compare` uses a uniform sample in selection order. Preserve that
-order for the round calculations. Sorting by uncertainty or price may
-change the law of votes at each position. Choosing the population or
-tuning the rule after seeing labels can invalidate even the test.
-Reordering a fixed uniform subset preserves the verdict, size and power.
+Keep the selection order from `Plan.compare` for round calculations.
+Sorting the same sample preserves the verdict, size and power, but
+can change the deadline probability. Choosing the population or
+tuning the test after seeing labels can invalidate size control.
 
 Permuting answers within a committed request preserves the round count
 and bill, since only the block histogram affects future requests. It
 can change where a serial reviewer would have stopped inside the block.
-More generally, a scheduler reproduces the same round law if at every
-reachable history
-its next **block counts** have the same conditional distribution as
-sampling without replacement. Induct over requests, using the count
-recurrence above. This condition on the sampler cannot be inferred
-from one realized order.
+More generally, the round law is unchanged if, at every reachable
+history, the next batch has the same conditional distribution of
+**vote counts** as sampling without replacement. This follows by
+induction over requests. One observed order cannot establish that
+property of the sampler.
 
 ### How much ordering bias can a deadline tolerate?
 
@@ -400,8 +389,7 @@ Here $\beta$ is about 96.0656%. The
 [calculation](../benchmarks/power.py) counts joint successes on the
 gain boundaries 64 and 65. At gains of 66 or more, ordinary power is
 at least 23.9645% by the [boundary comparison](power.md#one-sum-for-size-and-power).
-Multiplying by $\beta$ gives at least 23.02%, above the minimum already
-found. All comparisons use exact counts.
+Multiplying by $\beta$ gives at least 23.02%, above the minimum.
 
 When the alternatives have no ties, [one population suffices](power.md#which-budget-buys-timely-approval)
 for the entire deadline calculation. The same counter can discard panel
@@ -412,6 +400,3 @@ For the same test and spending cap, no choice of IDs improves the
 If a run misses its deadline, continue until the verdict is forced.
 Treating a timeout as retention defines a different decision with
 different power.
-
-The [empirical study](experiments.md) applies the same counter to fixed
-classification, translation and preference data.

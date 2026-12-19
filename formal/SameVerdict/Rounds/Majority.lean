@@ -2,6 +2,7 @@ module
 
 public import SameVerdict.Rounds.Binary
 public import SameVerdict.Rounds.Dyadic
+public import SameVerdict.Rounds.Table
 
 /-!
 # Certificates for the deadline and mean of an odd majority
@@ -10,8 +11,8 @@ Start at a boundary tally with one more mark than non-mark. An analytic
 envelope pays for the first `j` rounds. The remaining cost is a score on
 a fixed suffix plus an overrun. `majority_tail` and `majority_mean`
 combine the two bounds without conditioning the suffix law on success.
-`majority_bounds` uses only the finite inequalities in `MajorityTable`
-as numerical hypotheses. It applies to every binary tally.
+`majority_bounds` applies to every binary tally. `majority_offset_iff`
+shows that the deadline correction cannot be reduced.
 -/
 
 public section
@@ -159,13 +160,13 @@ theorem majority_mean (side : v ≠ tie) (binary : x.val.count tie = 0)
       rw [sum_add_distrib, sum_add_distrib, sum_const, nsmul_eq_mul]
       linarith only [bound, excess]
 
-private theorem central_bounds (table : MajorityTable) {L : ℕ}
+private theorem central_bounds {L : ℕ}
     (size : m ≤ 2 ^ L * (e + 1)) (pos : 1 ≤ L)
     (side : v ≠ tie) (binary : x.val.count tie = 0)
     (exactly : x.val.count v = c.quota m v) (central : 2 * x.val.count v = m + 1) :
     100 * #{y ∈ x.orbit | L + 7 < c.rounds y e} < #x.orbit ∧
     2 * ∑ y ∈ x.orbit, c.rounds y e < #x.orbit * (2 * L + 5) := by
-  obtain ⟨j, b, h, hj, le, fit, cover, a, ha, risk, mean⟩ := hasSuffix table pos size
+  obtain ⟨j, b, h, hj, le, fit, cover, a, ha, risk, mean⟩ := hasSuffix majorityTable pos size
   have reps : (0 : ℝ) < #x.orbit := by exact_mod_cast card_pos.mpr x.orbit_nonempty
   unfold FairBound at risk mean
   rw [← fair_sign side e h (fun n => if b + 7 < n then 1 else 0)] at risk
@@ -190,9 +191,8 @@ private theorem central_bounds (table : MajorityTable) {L : ℕ}
 
 /-- With unit prices and no binding capacity, any `L` with `m ≤ 2^L (e+1)`
 gives a mean below `L + 5/2` and less than a one percent chance of needing
-more than `L + 7` rounds. These inequalities count distinct orders.
-The only numerical input is the finite set of checks in `MajorityTable`. -/
-theorem majority_bounds (table : MajorityTable) {L : ℕ}
+more than `L + 7` rounds. These inequalities count distinct orders. -/
+theorem majority_bounds {L : ℕ}
     (size : m ≤ 2 ^ L * (e + 1)) (majority : 2 * c.atCount m = m + 1)
     (binary : x.val.count tie = 0) :
     100 * #{y ∈ x.orbit | L + 7 < c.rounds y e} < #x.orbit ∧
@@ -214,7 +214,7 @@ theorem majority_bounds (table : MajorityTable) {L : ℕ}
     omega
   have side : win ≠ tie := by decide
   obtain ⟨z, count, noTies⟩ := exists_binary side (show c.atCount m ≤ m by omega)
-  obtain ⟨tail, mean⟩ := c.central_bounds (x := z) table size (by omega) side
+  obtain ⟨tail, mean⟩ := c.central_bounds (x := z) size (by omega) side
     noTies count (by rwa [count])
   have move (f : ℕ → ℕ) (mono : Monotone f) (p q : ℕ)
       (bound : q * ∑ y ∈ z.orbit, f (c.rounds y e) < #z.orbit * p) :
@@ -226,5 +226,43 @@ theorem majority_bounds (table : MajorityTable) {L : ℕ}
       (by intro i j le; dsimp only; split_ifs <;> omega) 1 100
     simpa only [sum_boole, Nat.cast_id, mul_one] using cmp (by simpa using tail)
   · exact move id monotone_id (2 * L + 5) 2 mean
+
+/-- A single tally gives a necessary condition on the deadline. -/
+private theorem deadline_obstruction {p k : ℕ} (eq : c.atCount m = p) (fit : p ≤ m)
+    (ratio : b ≤ a * 100) (witness : a * m.choose p < b * binaryTotal win m p
+      (fun xs => if r < suffixRounds win e xs then 1 else 0))
+    (all : ∀ x : Panel m, x.val.count tie = 0 →
+      100 * #{y ∈ x.orbit | k < c.rounds y e} ≤ #x.orbit) : r < k := by
+  by_contra! le
+  have side : win ≠ tie := by decide
+  obtain ⟨x, count, binary⟩ := exists_binary side fit
+  have exactly : x.val.count win = c.quota m win := count.trans eq.symm
+  have good : 100 * ∑ y ∈ x.orbit, (if r < c.rounds y e then 1 else 0) ≤ #x.orbit := by
+    rw [sum_boole, Nat.cast_id]
+    refine le_trans (Nat.mul_le_mul_left _ (card_le_card ?_)) (all x binary)
+    exact monotone_filter_right _ (fun _ _ h => le.trans_lt h)
+  rw [c.boundary_sum side binary exactly e (fun t => if r < t then 1 else 0),
+    x.binary_card side binary, count, ← exactly, count] at good
+  apply witness.not_ge
+  refine le_trans (Nat.mul_le_mul_right _ ratio) ?_
+  rw [Nat.mul_assoc]
+  exact Nat.mul_le_mul_left _ good
+
+/-- Seven is the least uniform correction at 99% coverage. At zero allowance
+the central tally on 1023 votes is already too slow for six. -/
+theorem majority_offset_iff (k : ℕ) :
+    (∀ (m e L : ℕ) (c : Cutoff) (x : Panel m), m ≤ 2 ^ L * (e + 1) →
+      2 * c.atCount m = m + 1 → x.val.count tie = 0 →
+      100 * #{y ∈ x.orbit | L + k < c.rounds y e} ≤ #x.orbit) ↔ 7 ≤ k := by
+  constructor
+  · intro all
+    have late := (threshold 512).deadline_obstruction (k := 10 + k)
+      (by rfl) (by decide) (by decide) central_miss
+      (fun x => all 1023 0 10 _ x (by decide) (by decide))
+    omega
+  · intro le m e L c x size maj binary
+    refine le_trans (Nat.mul_le_mul_left _ (card_le_card ?_))
+      (c.majority_bounds size maj binary).1.le
+    exact monotone_filter_right _ (fun _ _ h => by omega)
 
 end SameVerdict.Cutoff

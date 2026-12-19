@@ -17,16 +17,14 @@ $$
 \qquad(h\ge k,\ b\ge0).}
 $$
 
-The left side is the discrepancy in tie credit as the maximum number
-of non-ties falls from $h+b$ to $h$. The constant depends only on the
-level. The restriction $h\ge k$ matters. Below the margin, $c_h=h+1$ and every
-step has slope one. Those rows already force retention. The [round proof](rates.md#the-result)
-needs the estimate only while both decisions are possible.
+As the maximum possible number of non-ties falls from $h+b$ to $h$,
+the ties earn $c_{h+b}-c_h$ units of approval credit. The error bound
+depends only on the test level and $b$. For exact credit use the
+[cutoff recurrence](sign-test.md#computing-the-whole-table).
 
-The result is uniform in the number of unsampled units and the
-margin. The constant is a proof bound. For a specific panel, use the
-[cutoff recurrence](sign-test.md#computing-the-whole-table) to find
-the actual credit.
+Below the margin, $c_h=h+1$ already forces retention. The
+[round proof](rates.md#the-result) needs the estimate only while
+both verdicts remain possible.
 
 The proof controls $D=2c_h-h-k$, the excess of the required gain
 over the margin. First bound $D$ globally. Next show that shifting

@@ -9,8 +9,9 @@ public import SameVerdict.Rounds.Saving
 At zero allowance, a calendar preserves every round count precisely when
 it accommodates every unconstrained request. For vote cutoffs the largest
 request in each round depends only on panel size and the initial minimum.
-Preserving just one deadline can require fewer slots. When all words
-must finish, the only constraint is on total capacity in the early rounds.
+For several protected deadlines only the next one matters in each round.
+When all words must finish, the only constraint is on total capacity in
+the early rounds.
 
 With unit prices and a positive allowance, the sorted residual capacities
 give a family of linear inequalities for the cost of a hard deadline.
@@ -356,6 +357,72 @@ theorem no_delay_iff :
   · intro room
     simp only [rounds_eq, Decision.no_delay_iff _ _ strict]
     exact fun i x => Nat.le_trans (c.request_le_peak x i) (Nat.add_le_add_left (room i) _)
+
+/-- The smallest positive capacity at index `i` for a list of deadlines.
+Only deadlines after `i` can constrain this purchase. -/
+def reserved (m : Nat) (deadlines : List Nat) (i : Nat) :=
+  (1 :: deadlines.map (fun h => if i < h then c.slots m h i else 0)).max (by simp)
+
+private theorem reserved_le {deadlines : List Nat} {k : Nat} :
+    c.reserved m deadlines i ≤ k ↔ 1 ≤ k ∧ ∀ h ∈ deadlines, i < h → c.slots m h i ≤ k := by
+  simp only [reserved, List.max_le_iff, List.forall_mem_cons, List.forall_mem_map]
+  grind
+
+include strict in
+/-- Covering a collection of deadlines is equivalent to meeting one
+pointwise capacity floor, regardless of the order in which they are given. -/
+theorem reservations_iff {deadlines : List Nat}
+    (fit : ∀ h ∈ deadlines, h ≤ m + 1 - c.minimum m) :
+    (∀ h ∈ deadlines, ∀ x : Panel m, c.rounds x 0 ≤ h ↔ c.rounds x 0 S ≤ h) ↔
+      ∀ i, c.reserved m deadlines i ≤ S.width i := by
+  constructor
+  · intro keep i
+    exact c.reserved_le.mpr ⟨S.pos i, fun h mem =>
+      (c.by_deadline_iff S strict (fit h mem)).mp (keep h mem) i⟩
+  · intro room h mem
+    exact (c.by_deadline_iff S strict (fit h mem)).mpr fun i =>
+      (c.reserved_le.mp (room i)).2 h mem
+
+/-- The next protected deadline sets the maximum for this round. -/
+theorem reserved_eq {deadlines : List Nat} (mem : H ∈ deadlines) (after : i < H)
+    (first : ∀ h ∈ deadlines, i < h → H ≤ h) :
+    c.reserved m deadlines i = max 1 (c.slots m H i) := by
+  apply Nat.le_antisymm
+  · refine c.reserved_le.mpr ⟨by omega, fun h hh hi => ?_⟩
+    have le := Nat.div_le_div_right (Nat.sub_le_sub_left (first h hh hi) (m + 1 - c.minimum m))
+      (c := i)
+    unfold slots
+    split <;> omega
+  · have bounds := c.reserved_le.mp (Nat.le_refl (c.reserved m deadlines i))
+    exact Nat.max_le.mpr ⟨bounds.1, bounds.2 H mem after⟩
+
+/-- Minimum total capacity through the last protected deadline. -/
+def reservation (m : Nat) (deadlines : List Nat) :=
+  ((List.range (deadlines.max?.getD 0)).map (fun i => c.reserved m deadlines i)).sum
+
+/-- The coordinatewise minima are jointly attainable at unit prices.
+With positive unit costs no schedule can use fewer slots. -/
+theorem reservation_le_iff {deadlines : List Nat}
+    (fit : ∀ h ∈ deadlines, h ≤ m + 1 - c.minimum m) (budget : Nat) :
+    c.reservation m deadlines ≤ budget ↔ ∃ T : Schedule,
+      (∀ a b, a < b → b ≤ m → T.price a < T.price b) ∧
+      (∀ h ∈ deadlines, ∀ x : Panel m, c.rounds x 0 ≤ h ↔ c.rounds x 0 T ≤ h) ∧
+      ((List.range (deadlines.max?.getD 0)).map T.width).sum ≤ budget := by
+  constructor
+  · intro cap
+    have pos (i : Nat) : 0 < c.reserved m deadlines i :=
+      (c.reserved_le.mp (Nat.le_refl _)).1
+    let T := { Schedule.unit m with width := c.reserved m deadlines, pos }
+    have inc : ∀ a b, a < b → b ≤ m → T.price a < T.price b := fun _ _ lt _ => lt
+    exact ⟨T, inc, (c.reservations_iff T inc fit).mpr fun _ => Nat.le_refl _, cap⟩
+  · rintro ⟨T, inc, keep, cap⟩
+    have le := (c.reservations_iff T inc fit).mp keep
+    refine Nat.le_trans ?_ cap
+    unfold reservation
+    generalize List.range _ = xs
+    induction xs with
+    | nil => exact Nat.le_refl _
+    | cons i xs ih => exact Nat.add_le_add (le i) ih
 
 end Cutoff
 

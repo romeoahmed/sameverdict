@@ -73,7 +73,11 @@ def cases(extra: int) -> Iterator[tuple[int, int, Fraction]]:
 
 
 def budget_bounds(
-    m: int, rounds: int, *, late: int = 6, early: int = 2
+    m: int,
+    rounds: int,
+    *,
+    late: Fraction | int = Fraction("5.76"),
+    early: Fraction | int = Fraction("1.17"),
 ) -> tuple[int, int]:
     """Bracket the allowance for an odd majority at a positive deadline.
 
@@ -81,7 +85,7 @@ def budget_bounds(
     use the same squared error at different exponents and scales.
     """
 
-    def error_sq(z: int) -> Fraction:
+    def error_sq(z: Fraction | int) -> Fraction:
         root = Fraction(99, 70)  # Upper bound on √2.
         return (1 + root) ** 2 * (z + 1 + root) / 2
 
@@ -130,9 +134,9 @@ def report() -> None:
 
     m = 1_000_001
     lo, hi = budget_bounds(m, 7)
-    # A tighter risk on each side certifies one exact round count.
-    _, by_seven = budget_bounds(m, 7, late=7)
-    after_six, _ = budget_bounds(m, 6, early=7)
+    # The endpoint tests use the same orders. Monotonicity covers the interval.
+    _, by_seven = budget_bounds(m, 7, late=40)
+    after_six, _ = budget_bounds(m, 6, early=40)
     assert lo <= hi <= by_seven <= 5000 < after_six
     print(
         "Odd majorities · likelihood-corrected suffix bounds (rounded)"
@@ -141,8 +145,8 @@ def report() -> None:
         f"\n512–511 · lower bound on missing round 16 is {witness:.6%}."
         f"\n{m:,} votes · minimum allowance for seven rounds at 99% lies in "
         f"[{lo:,}, {hi:,}]."
-        "\n5,000 extra votes · exactly seven rounds on the central tally with"
-        " probability above 99.4%."
+        f"\nEvery allowance in [{by_seven:,}, {after_six - 1:,}] · exactly seven rounds"
+        "\nexcept on a fraction below 3e-17 of central orders."
     )
 
 

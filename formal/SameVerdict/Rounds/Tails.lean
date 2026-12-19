@@ -2,6 +2,8 @@ module
 
 public import SameVerdict.Rounds.Trajectory
 
+import SameVerdict.Price
+
 /-!
 # Deadline and allowance certificates
 
@@ -106,15 +108,17 @@ theorem early_finish (pos : 0 < c.minimum m) (closed : PermutationClosed s)
   rw [← mul_assoc, mul_self_sqrt (Nat.cast_nonneg _)] at no
   linarith only [no, le]
 
-/-- A precomputed integer window at the critical tally. If both endpoints
-coincide, this certifies the probability of one exact round count. -/
+open scoped Classical in
+/-- At a critical tally, test early completion at allowance `f` and
+late completion at `e`. If `e ≤ f`, the same good orders stay in the
+round window at every allowance in between. -/
 theorem critical_window (pos : 0 < c.minimum m) (closed : PermutationClosed s)
-    (crit : ∀ x ∈ s, c.Critical x) (hz : 0 ≤ z) {k : ℕ}
-    (first : k = 0 ∨ c.pendingThreshold m e z < c.residualCenter m (k - 1) (c.shift m (e + 1)))
+    (crit : ∀ x ∈ s, c.Critical x) (hz : 0 ≤ z) {k f : ℕ}
+    (first : k = 0 ∨ c.pendingThreshold m f z < c.residualCenter m (k - 1) (c.shift m (f + 1)))
     (last : c.residualCenter m r (c.shift m e) < c.finishThreshold m e 0 z) :
-    (#{x ∈ s | c.rounds x e < k ∨ r < c.rounds x e} : ℝ) ≤
+    (#{x ∈ s | ∃ b ∈ Set.Icc e f, c.rounds x b < k ∨ r < c.rounds x b} : ℝ) ≤
       s.card * (2 * envelopeFactor * exp (-z)) := by
-  have early : (#{x ∈ s | c.rounds x e < k} : ℝ) ≤
+  have early : (#{x ∈ s | c.rounds x f < k} : ℝ) ≤
       s.card * (envelopeFactor * exp (-z)) := by
     cases k with
     | zero =>
@@ -126,8 +130,15 @@ theorem critical_window (pos : 0 < c.minimum m) (closed : PermutationClosed s)
         c.early_finish pos closed crit hz (first.resolve_left (Nat.succ_ne_zero _))
   have late := c.finish_by pos closed (by simp : (0 : ℝ) ∈ Set.Icc 0 1) le_rfl
     (fun x hx => c.binary_regular (crit x hx).1) hz last
-  rw [filter_or]
-  refine (Nat.cast_le.mpr (card_union_le ..)).trans ?_
+  have cover : {x ∈ s | ∃ b ∈ Set.Icc e f, c.rounds x b < k ∨ r < c.rounds x b} ⊆
+      {x ∈ s | c.rounds x f < k ∨ r < c.rounds x e} := by
+    apply monotone_filter_right
+    rintro x _ ⟨b, ⟨lo, hi⟩, miss⟩
+    simp only [rounds_eq] at miss ⊢
+    have mono := (c.decision m).rounds_antitone (Schedule.unit m) x
+    exact miss.imp (lt_of_le_of_lt (mono hi)) (lt_of_lt_of_le · (mono lo))
+  rw [filter_or] at cover
+  refine (Nat.cast_le.mpr ((card_le_card cover).trans (card_union_le ..))).trans ?_
   rw [Nat.cast_add]
   linarith only [early, late]
 
@@ -153,16 +164,20 @@ theorem two_rounds (pos : 0 < c.minimum m) (closed : PermutationClosed s)
       (by positivity : 0 < c.pendingThreshold m e z / √(m + H)) (c.ratio_lt pos)
     exact ⟨i, ((lt_div_iff₀ (by positivity)).mp hi).le⟩
   let k := Nat.find some
-  refine ⟨k, c.critical_window pos closed crit hz ?_ ?_⟩
-  · by_cases zero : k = 0
+  have first : k = 0 ∨ c.pendingThreshold m e z < c.residualCenter m (k - 1) H := by
+    by_cases zero : k = 0
     · exact Or.inl zero
     exact Or.inr (lt_of_not_ge (Nat.find_min some (by omega : k - 1 < k)))
-  · refine lt_of_le_of_lt ?_ gap
+  have last : c.residualCenter m (k + 1) (c.shift m e) < c.finishThreshold m e 0 z := by
+    refine lt_of_le_of_lt ?_ gap
     rw [residualCenter, pow_succ', mul_assoc]
     have le : c.shift m e ≤ H :=
       div_le_div_of_nonneg_right (Nat.cast_le.mpr (Nat.le_succ _)) ρ.le
     apply mul_le_mul_of_nonneg_left _ a.le
     refine le_trans ?_ (Nat.find_spec some)
     exact mul_le_mul_of_nonneg_left (sqrt_le_sqrt (add_le_add_right le _)) (by positivity)
+  refine ⟨k, ?_⟩
+  simpa only [Set.Icc_self, Set.mem_singleton_iff, exists_eq_left] using
+    c.critical_window pos closed crit hz first last
 
 end SameVerdict.Cutoff

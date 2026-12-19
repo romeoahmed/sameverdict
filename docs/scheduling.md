@@ -2,20 +2,17 @@
 
 [Overview](../README.md) · [Lean proofs](../formal/README.md) · [Test design](power.md) · [Exact benchmark](benchmarks.md)
 
-Fix the panel, its order and the decision rule. Imagine a reviewer
-asking for one answer at a time and stopping as soon as the verdict
-cannot change. We want that verdict with fewer rounds of feedback.
+A serial reviewer stops as soon as the remaining answers cannot
+change the verdict. How many answers can we buy together without
+ever paying more than that reviewer?
 
-**How far can we go without ever buying an extra label?** If the
-batch has room, we can reach the earliest stop still possible. In a
-four-of-seven vote, two wins and two losses leave both sides two votes
-short. The earliest stop is vote six. Buying votes five and six together
-is safe. Buying vote seven would waste a vote on some continuations.
+In a four-of-seven vote, two wins and two losses leave both sides
+two votes short. Buying votes five and six together is safe. Buying
+vote seven could waste a label.
 
-This local choice also minimizes the number of rounds on **each input**
-among policies that buy consecutive prefixes. The result holds for
-any fixed order. Randomness enters only when we ask how often a
-particular input or order occurs.
+For a fixed order, taking the largest safe batch minimizes rounds on
+**each input** among policies that buy consecutive prefixes. The result
+requires no sampling assumptions.
 
 | What is fixed?                   | What can we infer?                                                                                   |
 | -------------------------------- | ---------------------------------------------------------------------------------------------------- |
@@ -24,9 +21,8 @@ particular input or order occurs.
 | Two inputs under symmetric rules | [Timing comparison](#when-is-one-review-faster-on-every-schedule) across schedules                   |
 | A symmetric rule on all inputs   | [Exact worst case](#one-number-determines-the-hard-deadline) from a single shortest certificate size |
 
-The prefix restriction matters. If a reviewer can choose which IDs
-to buy next, [separate arguments](query-order.md) give the conditions
-for the same guarantees.
+If the buyer can [choose the next IDs](query-order.md), the guarantees
+also depend on prices and capacity.
 
 ## The last safe endpoint
 
@@ -95,9 +91,8 @@ For fixed $x$ and $i$, the endpoint $J_i(x,t)$ is nondecreasing in $t$
 while the prefix stays open. The capacity bound advances, and observing
 more answers only removes candidate completions from the minimum for $b$.
 
-This monotonicity is the key to the proof. Getting farther in one
-round can only improve the options in the next. To certify that
-**every** legal prefix buyer misses round $r$, exhibit a chain
+By monotonicity, a single chain can certify that **every** legal
+prefix buyer misses round $r$. It suffices to exhibit
 
 $$
 0=s_0<s_1<\cdots<s_r<T(x),\qquad
@@ -223,10 +218,8 @@ allow the whole panel in a round. Skip the opening request when $t=0$.
    the surcharge, the remaining units together cost at most $m$.
 
 Thus if $T_x\le T_y$ but the path inequality fails at $t$, take
-$k=b_x(t)$. Both stops exceed $k$. Only $y$ finishes on the next
-request. These are comparison schedules for a proof. The allowance
-in the actual review stays fixed. See [`Decision.rounds_le_all_iff`
-and `Decision.probes_iff`](../formal/SameVerdict/Rounds/Timing.lean).
+$k=b_x(t)$. Both stops exceed $k$, so only $y$ finishes on the next
+request. See [`Decision.rounds_le_all_iff` and `Decision.probes_iff`](../formal/SameVerdict/Rounds/Timing.lean).
 
 **At a common stop $s$**, the criterion reduces to $b_x\ge b_y$.
 There is a direct check using unit prices and zero allowance. Buy
@@ -406,8 +399,6 @@ This is a check against the agreed allowance. If it is too small,
 continue past the deadline with the same rule.
 
 ## Capacity, logs and random order
-
-Choose the next step by the information available before dispatch.
 
 - A [capacity calendar](capacity.md) limits each request. It can protect
   every finish, just selected deadlines, or the worst-case finish.

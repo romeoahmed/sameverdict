@@ -2,9 +2,8 @@
 
 [Scheduling](scheduling.md) · [Serial logs](serial-logs.md) · [Offline report](experiments.md#explore-the-results) · [Lean proofs](../formal/SameVerdict/Rounds/Calendar.lean)
 
-A slot is room for one unit in a particular round. We reserve slots
-before the review and decide how many to use after each reply. Unused
-slots add nothing to the label bill.
+Each slot holds one unit in one round. Reserve slots before the review
+and pay only for the units requested.
 
 A review has $m$ units in a fixed order. Let $d>0$ be the shortest
 prefix that can force a verdict and put $M=m+1-d$. With **zero extra
@@ -21,12 +20,11 @@ requires 78 slots. Keeping every earlier finish as well requires 128.
 | Keep the same reviews on time at this deadline |        80 slots |         78 slots |
 | Finish every review                            |      Impossible |       Impossible |
 
-These are minimum **reservations** summed over rounds. No review buys
-more than 64 votes. Different inputs can need the largest batches in
-different rounds. In a paired-score review each slot holds both scores.
-In the [interactive report](experiments.md#explore-the-results), choose
-an Arena panel with minimum 26 and protect round 30 to inspect the
-reservations in this example.
+Different inputs can need their largest batches in different rounds.
+That is why reservations can exceed the 64 votes any review can buy.
+A paired comparison needs one slot for both scores. To inspect the
+example in the [report](experiments.md#explore-the-results), select an
+Arena panel with minimum 26 and protect round 30.
 
 ## What the guarantees cover
 
@@ -42,14 +40,13 @@ $\min(b(t),t+k_r)$. Both stay put once decided. Since $b$ is
 nondecreasing, the limited buyer can never get ahead. In particular,
 $R_k\ge R$.
 
-The guarantees cover **all possible words**, including orders and
-tallies absent from the study. For a known population they can be conservative.
-For example, unrestricted four-of-seven majority on an all-win
-population finishes in one round. A positive allowance or a free next unit can permit
-a purchase past $b(t)$. For instance, with one extra vote allowed,
-unlimited four-of-seven majority buys five at once. A first capacity
-of four delays an input deciding at five. See
-[the general endpoint](scheduling.md#the-last-safe-endpoint).
+These guarantees cover **all words**. A known population can be easier.
+For instance, a four-of-seven majority on all wins takes one round.
+
+A positive allowance or a free unit can move the [safe endpoint](scheduling.md#the-last-safe-endpoint)
+past $b(t)$. With one extra vote, unrestricted four-of-seven majority
+buys five votes at once. A first-round capacity of four delays an input
+that decides at five.
 
 ## Keep every finish time
 
@@ -159,16 +156,18 @@ the deadline, even with unlimited capacity in every other round.
 
 ### Combining deadlines
 
-Suppose several deadlines up to $M$ matter. In each round $r$, use
-the slots for the **next protected deadline** at or after $r$.
-Indeed, protecting all the deadlines requires the maximum of their
-individual bounds. For fixed $r$, $K_r(H)$ never increases with
-$H\ge r$. The next deadline therefore sets that maximum.
+For deadlines up to $M$, reserve the slots for the **next protected
+deadline** at or after round $r$. This gives the largest requirement
+in that round because $K_r(H)$ is nonincreasing for $H\ge r$.
+These minima hold simultaneously, so their sum through the last
+deadline is the minimum total. See [`Cutoff.reservations_iff` and
+`Cutoff.reservation_le_iff`](../formal/SameVerdict/Rounds/Calendar.lean).
 
 In the example, protecting rounds 6 and 30 together costs **108 slots**.
 Keep the first six peaks (80 slots), then follow the round-30 plan
 from round 7 onward (28 more). Protecting every round recovers the
-peak plan because $K_r(r)=P_r$.
+peak plan because $K_r(r)=P_r$. [Lean verifies the four totals](../formal/SameVerdict/Example.lean)
+for 64 votes.
 
 ## Finish every review
 

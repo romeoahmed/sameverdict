@@ -32,6 +32,15 @@ def test_cutoffs_match_every_null_urn_including_equality(margin: int):
             assert rule.cutoffs == tuple(sum(p > alpha for p in row) for row in tails)
 
 
+def test_lead_matches_signed_votes():
+    for required in range(-4, 6):
+        rule = Rule.lead(4, required)
+        for votes in product((-1, 0, 1), repeat=4):
+            assert (votes.count(1) >= rule.cutoffs[4 - votes.count(0)]) == (
+                sum(votes) >= required
+            )
+
+
 def test_worst_null_can_be_an_interior_urn():
     # Seven wins in eight draws. The largest null urn gives 108/2185 < 5%,
     # but a compatible urn with 8 wins and 4 losses gives 1/15.

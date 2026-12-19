@@ -112,22 +112,18 @@ def binary_ceiling(n: int, m: int, gain: int, q: int) -> Fraction:
     return approval(Rule.threshold(m, q), (wins, 0, n - wins))
 
 
-def cell_limits(
-    m: int, a: int, b: int, null: Histogram, alternative: Histogram
-) -> tuple[Fraction, Fraction]:
-    """Size needed to accept (a, b) and power ceiling if it must be rejected."""
-    above = Rule(tuple(min(h + 1, max(a, h - b)) for h in range(m + 1)))
-    avoid = Rule(tuple(min(a + 1, max(0, h + 1 - b)) for h in range(m + 1)))
-    return approval(above, null), approval(avoid, alternative)
-
-
 def _one_tie_limits(
     n: int, m: int, gain: int, margin: int, q: int
 ) -> tuple[Fraction, Fraction]:
     """Test q-1 wins and one tie against populations with two ties."""
     u = (n - 2 + margin) // 2
     v = (n - 2 + gain + 1) // 2
-    return cell_limits(m, q - 1, m - q, (u, 2, n - 2 - u), (v, 2, n - 2 - v))
+    # Only rows m, m-1 and m-2 can occur. On those rows these adjacent
+    # leads give the smallest accepting and largest rejecting regions.
+    d = 2 * q - m - 1
+    return approval(Rule.lead(m, d), (u, 2, n - 2 - u)), approval(
+        Rule.lead(m, d + 1), (v, 2, n - 2 - v)
+    )
 
 
 def power_bound(n: int, m: int, gain: int, margin: int, alpha: Fraction) -> Fraction:
@@ -235,16 +231,26 @@ def report() -> None:
             ceiling = power_bound(n, m, gain, k, alpha)
             rule = Rule.sign_test(n, m, alpha, margin=k)
             cases = {"conditional": rule}
-            if m == PANEL_SIZE or lower == m < first.size:
+            if m == PANEL_SIZE:
                 cases["overall"] = enlarge(n, m, margin=k, alpha=alpha)
+            elif m in (lower, first.size):
+                # The no-tie row leaves two possible leads. The one-tie
+                # cell decides which candidate to check on all populations.
+                q = no_tie_cutoff(n, m, k, alpha)
+                cost, _ = _one_tie_limits(n, m, gain, k, q)
+                d = 2 * q - m - 1 if cost <= alpha else 2 * q - m
+                net = Rule.lead(m, d)
+                if m == first.size:
+                    assert all(a <= b for a, b in zip(rule.cutoffs, net.cutoffs))
+                cases[f"lead {d}"] = net
             for name, test in cases.items():
                 size = max(approval(test, h) for h in boundary(n, k))
                 power, witness = min((approval(test, h), h) for h in boundary(n, gain))
                 assert size <= alpha and power <= ceiling
-                if m == first.size or (name == "overall" and m == lower):
-                    assert power >= target
-                if name == "overall" or lower == m == first.size:
+                if m == first.size or name != "conditional":
                     assert power == ceiling
+                    if m != PANEL_SIZE:
+                        assert power >= target
                     assert test.cutoffs[-1] == no_tie_cutoff(n, m, k, alpha)
                 no_losses = approval(test, (gain, n - gain, 0))
                 extra = Schedule((1,) * m).extra_for(test.minimum, rounds=deadline)
@@ -254,17 +260,23 @@ def report() -> None:
                     f" {ceiling:10.4%} {no_losses:10.4%} {extra:6}"
                 )
 
-        if binary_first < lower:
-            print(f"\nMargin {k} · effect of one panel tie")
-            print("   m    q   binary cap    size if accepted   power if rejected")
-            for m in range(binary_first, lower + 1):
-                q = no_tie_cutoff(n, m, k, alpha)
-                binary = binary_ceiling(n, m, gain, q)
-                if binary < target:
-                    continue
-                size, cap = _one_tie_limits(n, m, gain, k, q)
-                assert size > alpha and cap == power_bound(n, m, gain, k, alpha)
-                print(f"{m:4} {q:4} {binary:12.4%} {size:19.4%} {cap:19.4%}")
+        print(f"\nMargin {k} · one panel tie, two population ties")
+        print(
+            "   m    q   binary cap   null if accepted   given one tie   power if rejected"
+        )
+        u = (n - 2 + k) // 2
+        for m in range(binary_first, first.size + 1):
+            q = no_tie_cutoff(n, m, k, alpha)
+            binary = binary_ceiling(n, m, gain, q)
+            if binary < target:
+                continue
+            risk, cap = _one_tie_limits(n, m, gain, k, q)
+            row = approval(Rule.threshold(m - 1, q - 1), (u, 0, n - 2 - u))
+            if m < lower:
+                assert risk > alpha and cap < target
+            if m < first.size:
+                assert row > alpha and cap < target
+            print(f"{m:4} {q:4} {binary:12.4%} {risk:18.6%} {row:15.4%} {cap:19.4%}")
 
         minima = (binary_first, lower, first.size)
         capacities = tuple((m + deadline - 1) // deadline for m in minima)

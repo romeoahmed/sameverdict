@@ -1,5 +1,6 @@
 module
 
+public import SameVerdict.Rounds.Calendar
 public import SameVerdict.Sign.Calibration
 public import SameVerdict.Sign.Power
 
@@ -34,6 +35,15 @@ theorem interior_peak :
 theorem minimum : rule.minimum 64 = 26 := by
   rw [Cutoff.minimum_eq, cutoff]
   decide
+
+/-- The 64-vote test needs 78 slots to protect round 30, 108 to protect
+rounds 6 and 30, and 128 to protect every deadline through 30. -/
+theorem reservations :
+    rule.reservation 64 [6] = 80 ∧ rule.reservation 64 (List.range' 1 6) = 80 ∧
+    rule.reservation 64 [30] = 78 ∧ rule.reservation 64 [6, 30] = 108 ∧
+    rule.reservation 64 (List.range' 1 30) = 128 := by
+  simp only [Cutoff.reservation, Cutoff.reserved, Cutoff.slots, Cutoff.peak, minimum]
+  decide +kernel
 
 /-- Here the approval and retention gaps start at 39 and 26. With unit
 prices and unlimited capacity the worst case therefore needs

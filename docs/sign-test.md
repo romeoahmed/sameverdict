@@ -2,15 +2,12 @@
 
 [Overview](../README.md) · [Design and power](power.md) · [Tie credit](regularity.md) · [Lean proofs](../formal/README.md) · [Python](../src/sameverdict/decision.py)
 
-Before sampling, choose the improvement that would justify a switch
-and the number of labels available to test for it. During review,
-ask how many more answers it would take to force the full panel verdict.
-
-Fix the predictions and true labels on $B>0$ rows. The truth can be
-unknown to the reviewer. Wherever the classifiers agree, their 0–1
-losses cancel. Among the $N$ disagreements, count a win ($W$) when
-only the challenger is correct, a loss ($L$) when only the incumbent
-is correct, and a tie ($Z$) when both are wrong. Then
+Treat predictions and true labels on $B>0$ rows as fixed, even when
+the labels are unknown. Under 0–1 loss, rows where the classifiers
+agree cancel. Among the $N$ disagreements,
+count a win ($W$) when only the challenger is correct, a loss ($L$)
+when only the incumbent is correct, and a tie ($Z$) when both are
+wrong. Then
 
 $$
 \operatorname{loss}_{\rm old}-\operatorname{loss}_{\rm new}=\frac{W-L}{B}.
@@ -25,11 +22,11 @@ $$
 
 For a reduction strictly above a fraction $\delta$ of all rows,
 use $k=\lfloor B\delta\rfloor$. For at least $d$ fewer errors,
-use $k=d-1$ with $d\ge1$. On 10,000 rows, requiring **more than**
-half a percentage point of improvement means $k=50$. Requiring
-**at least** half a point means $k=49$. Agreement cancellation is specific to the
-loss. A [selective metric](references.md#early-decisions-and-certificates)
-may weight the same mistake differently for each system.
+use $k=d-1$ with $d\ge1$. On 10,000 rows, improving by **more than**
+half a percentage point requires $k=50$. For **at least** half a point
+use $k=49$. A [selective metric](references.md#early-decisions-and-certificates)
+may weight the same mistake differently for each system, so agreements
+need not cancel.
 
 Before sampling, fix $k$, a [panel size](power.md) $m\le N$ and a
 rational level $0<\alpha<1$. [`Plan.compare`](../src/sameverdict/audit.py)
@@ -87,16 +84,15 @@ contains at most as many wins. A smaller null urn cannot contain enough
 wins to pass, since adding losses up to size $h$ would give a null
 census that passes with certainty.
 
-Early stopping returns the same terminal decision for every ordering
-of the sample. The receipt need not reveal the final $h$, $a$ or p-value.
-In particular, the stopping rule never asks whether a test on the
-current partial sample is significant.
+Early stopping checks whether every completion gives the same
+full-panel verdict. It never retests significance on a partial sample.
+The receipt need not reveal the final $h$, $a$ or p-value.
 
 ## How two gaps determine the next request
 
-An incomplete panel leaves the final number of non-ties unknown.
-We can still plan the next request from two counts because substituting
-a tie for a loss or a win for a tie can only help the challenger.
+We can plan the next request before knowing the final number of
+non-ties. The key is that changing a loss to a tie or a tie to a win
+can only help the challenger.
 
 At fixed $U$ and $k$, adjacent rows satisfy the interlacing inequalities
 
@@ -166,9 +162,8 @@ depends only on these counts.
 
 ## Which urn maximizes the tail?
 
-The remaining sections derive the cutoff table used by
-[`Rule.sign_test`](../src/sameverdict/decision.py). The main difficulty
-is that some null populations have far more ties than others.
+[`Rule.sign_test`](../src/sameverdict/decision.py) must account for
+every compatible number of population ties.
 
 The sentinel $a=h+1$ passes automatically. For $0\le a\le h$,
 a null census $(a,h-a)$ gives tail one if $2a\le h+k$.

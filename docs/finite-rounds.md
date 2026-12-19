@@ -2,26 +2,21 @@
 
 [Scheduling](scheduling.md) · [Exact benchmark](benchmarks.md) · [Rounds and spending](rates.md) · [Lean](../formal/README.md)
 
-With 1,023 binary votes, equal prices, unlimited capacity and zero
-allowance, a majority can take **512** adaptive rounds. Under a uniform
-shuffle, **17** rounds cover at least 99% of orders for every tally.
-The largest mean is **11.60** rounds, rounded. Both statistics come
-from one tally, 512 against 511. We explain why that tally suffices
-and how to bound the same quantities on much larger panels.
+A majority of 1,023 binary votes can take **512 rounds** at unit prices,
+unlimited capacity and zero extra spending. Under a uniform shuffle,
+**17 rounds** cover at least 99% of orders at every tally. The 512–511
+split attains both the worst 99th percentile and the largest mean
+(**11.60 rounds**).
 
-There are two ways to use this result.
+For a nonconstant binary threshold, check just [one tally on each side
+of the cutoff](#the-exact-worst-binary-tallies). For large odd majorities
+we can [price a deadline](#pricing-seven-rounds) or [bound the round count](#finite-bounds-for-every-odd-majority)
+without enumerating orders.
 
-- For a fixed binary threshold, the [two boundary tallies](#the-exact-worst-binary-tallies)
-  reduce an exact deadline calculation to the shuffle laws of just two
-  multisets, one on each side of the cutoff.
-- For an odd majority of any size, the [finite bounds](#finite-bounds-for-every-odd-majority)
-  give a formula without enumerating orders. The [budget calculation](#pricing-seven-rounds)
-  runs the deadline question backwards.
-
-Use greedy batches with a fixed allowance above the serial bill.
+We use greedy batching with a fixed allowance above the serial bill.
 The insertion and tally arguments allow nondecreasing prices by position
-and any positive capacities fixed in advance. The numerical examples
-use unit prices and unlimited capacity.
+and any positive capacities fixed in advance. Numerical examples use
+unit prices and unlimited capacity.
 
 ## A missed deadline survives insertion
 
@@ -110,7 +105,7 @@ Turning a loss into a win can slow a particular order.
 For an odd majority with unit prices and unlimited capacity, the
 [deadline tests](rates.md#pricing-a-deadline) bound the minimum allowance
 for 99% coverage. On **1,000,001 votes** the minimum for seven rounds
-lies between **3,256 and 4,393**. Here $\rho=1/2$, $A=0$ and
+lies between **3,309 and 4,386**. Here $\rho=1/2$, $A=0$ and
 
 $$
 Y_r(e)^2=\frac{m+2e}{2^r},\qquad Z=2z,\qquad
@@ -126,12 +121,12 @@ value at most once as the allowance grows. The search ends at the
 [hard price](scheduling.md#from-a-single-word-to-a-worst-case-guarantee)
 $\lfloor(m-1)/(2r)\rfloor$.
 
-Use $z=6$ to certify 4,393 and $z=2$ to rule out 3,255. To certify
-**exactly seven** rounds at the central tally with $e=5000$, use
-$z=7$ in both tests, one at round six and one at round seven.
-The combined risk is below 0.578%. All three probability estimates
-can be checked with rational numbers using
-$\exp(1)>\sum_{i=0}^8 1/i!$ in $\kappa\exp(-z)$.
+At $e=3308$, the test with $z=1.17$ rules out 99% coverage on the
+critical tally. At $e=4386$, $z=5.76$ certifies it on every tally.
+[`Cutoff.million_budget`](../formal/SameVerdict/Rounds/MajorityBudget.lean)
+checks both comparisons and the exponential bounds with dyadic intervals.
+The same method identifies a [range of allowances](rates.md#planning-a-deadline)
+giving exactly seven rounds on almost every critical order.
 
 ## A finite bound with ties or other alphabets
 
@@ -349,12 +344,37 @@ prefixes. The average over fair bits is $2^{-u}\sum_y C_\phi(u,y)$.
 At $r=0$, the excess on each nonempty path is one plus the excess
 on the shorter suffix. This avoids summing many individual tails.
 
-The [counter](../benchmarks/tails.py) can stop expanding a branch early.
-For an upper bound it charges every word there the maximum score allowed
-by $f_e(u)\le\lceil u/E\rceil$. For a lower bound it charges zero.
-These deterministic bounds remain valid regardless of which branches
-are shortened. The same recursion started at $(1023,512)$, divided by
-$\binom{1023}{512}$, gives the lower bound for round 16.
+### Checking many tallies with one multiplication
+
+Let $y(x)$ count the marks in a binary word $x$. For a nonnegative
+integer score $g$ on length-$u$ words, encode the totals by tally as
+
+$$
+A_g(B)=\sum_x g(x)B^{y(x)},\qquad B=2^s.
+$$
+
+Choose $s$ so that $B-1>u\,2^u$. All scores used at this length lie
+between zero and $u$, so their entire sum fits below $B-1$. No digit
+can carry. Divide by $B^y$ using integer division and reduce modulo $B$
+to read the total at tally $y$. Reducing the whole integer modulo $B-1$
+gives the sum over all tallies, since $B\equiv1\pmod{B-1}$.
+
+Prepending $d$ free bits multiplies the encoding by $(1+B)^d$.
+The digit at $y$ is precisely the binomial convolution above.
+The actual prefix length depends on $y$. To reuse a product, group
+tallies whose unread lengths lie in $[v_0,v_1]$. On the **same word**,
+the suffix round count is nondecreasing in suffix length. Evaluating
+the remaining score at $v_1$ therefore gives an upper bound throughout
+the group, and $v_0$ gives a lower bound. Keep just the group's digits.
+At the outermost tallies one may instead charge $u$ for excess or one
+for a miss, or zero for a lower bound.
+
+[`Words.Packed`](../formal/SameVerdict/Counting/Packed.lean) proves the
+digit identities. The [planner](../formal/SameVerdict/Rounds/Table.lean)
+groups tallies and reuses shorter rows. [`Words.Query.step`](../formal/SameVerdict/Rounds/Bands.lean)
+checks the direction of each bound at both ends of the group.
+The digit at $(u,y)=(1023,512)$ divided by $\binom{1023}{512}$ gives
+the lower bound on missing round 16.
 
 ### Finite checks
 
@@ -413,16 +433,14 @@ If $b<k$, then $j=1$ and $2^b E\le64$.
 $(\sqrt E+5.8)^2<3E$, subtracting $e=E-1$ gives $H\le2E$.
 Two rounds suffice on the suffix.
 
-Running `uv run --locked python -W error -m benchmarks.tails` gives upper bounds
-below 0.920% for $\sqrt Q P$ and below 2.395 for $a+\sqrt Q D$.
-Equation (2) yields a miss probability below $0.0093+0.0005<0.01$
-and a mean below $L+2.45+0.035<L+2.5$.
+[`Words.majorityTable`](../formal/SameVerdict/Rounds/Table.lean) proves
+all 27 pairs of inequalities. With the [parameter split](../formal/SameVerdict/Rounds/Dyadic.lean),
+(2) gives a miss probability at most $0.0093+0.0005<0.01$ and a mean
+at most $L+2.45+0.035<L+2.5$. [`Cutoff.majority_bounds` and
+`Cutoff.majority_offset_iff`](../formal/SameVerdict/Rounds/Majority.lean)
+give the bounds and the sharp integer correction for the deadline.
 
-[`Cutoff.majority_bounds`](../formal/SameVerdict/Rounds/Majority.lean)
-proves the two bounds for any $L\ge0$ with $m\le2^L E$, assuming the
-[27 pairs of integer inequalities](../formal/SameVerdict/Rounds/Certificates.lean)
-in the five rows. Lean covers the [parameter split](../formal/SameVerdict/Rounds/Dyadic.lean),
-the [recurrence](../formal/SameVerdict/Rounds/Suffix.lean) and the
-reduction of a proposed bound to a single tally (`majority_score_iff`).
-Python checks the inequalities and the separate counterexample to
-$L+6$, including the bounds used to shorten the recursion.
+For an independent calculation run `uv run --locked python -W error -m benchmarks.tails`.
+The [Python counter](../benchmarks/tails.py) uses the exact unread length
+on each expanded row and bounds the scores of pruned branches. It gives
+$\sqrt Q P<0.920\%$ and $a+\sqrt Q D<2.395$ before the first-stage error.

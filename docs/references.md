@@ -2,22 +2,11 @@
 
 [Scheduling](scheduling.md) · [Serial logs](serial-logs.md) · [Power](power.md) · [Experiments and data](experiments.md)
 
-[Curtailed inspection](#early-decisions-and-certificates) supplies the
-serial baseline. Given a fixed terminal decision, stop as soon as
-every possible completion gives that decision. SameVerdict asks how
-far we can **batch** those purchases. Every request is paid for in full.
-The cap is the serial bill on **that input** plus one allowance for the
-whole run.
-
-Three distinctions help when comparing the results below.
-
-- The [test design](power.md) chooses what counts as evidence.
-  [Scheduling](scheduling.md) preserves the chosen verdict on every input.
-- A [certificate](query-order.md#the-minimum-price-of-an-exact-decision)
-  describes enough answers to determine a decision. Finding those
-  answers can require more purchases.
-- A [log](serial-logs.md) can rule out a proposed timing distribution.
-  Recovering a specific probability generally requires an order law.
+In [curtailed inspection](#early-decisions-and-certificates), a serial
+reviewer stops when every completion gives the same verdict. SameVerdict
+asks how many answers we can request together while preserving that
+verdict. Each request is paid in full. The spending cap is the serial
+bill on the same input plus one allowance for the entire run.
 
 ## Early decisions and certificates
 
@@ -32,7 +21,7 @@ Three distinctions help when comparing the results below.
   asks how many observations can be requested together before the next reply.
 - Liu and Mande (2026), [Instance complexity of Boolean functions](https://dmtcs.episciences.org/articles/18512),
   separate certificate size from the work of finding a certificate.
-  The [public-order comparison](query-order.md) uses the purchases of
+  The [public-order comparison](query-order.md#the-minimum-price-of-an-exact-decision) uses the purchases of
   a serial reviewer as the spending reference.
 - Kuboyama (2026), [How Many Labels Does Model Choice Need? Certificates and Budgets for Selective Prediction](https://arxiv.org/abs/2609.18622), shows why ranks can make agreement
   labels informative in selective prediction. Our [cancellation](sign-test.md)

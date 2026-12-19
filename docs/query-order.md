@@ -2,9 +2,7 @@
 
 [Public order](scheduling.md) · [Shuffled orders](rates.md) · [Lean](../formal/README.md)
 
-Suppose some cases look more informative than others. Can we label
-them first and use fewer labels? The answer depends on what the
-spending guarantee must cover.
+Can a reviewer save labels by querying promising cases first?
 
 - With **no extra spending on any input**, every exact buyer purchases
   the same set of IDs as serial review. The order can differ.
@@ -46,7 +44,7 @@ bijection within each histogram. See [`Order.bijective` and
 
 Let $b(y,t)$ be the earliest serial stop among continuations of the first
 $t$ queried answers, and let $d=b(y,0)$ be the size of a shortest
-certificate. The following argument connects query order to public cost.
+certificate.
 
 ## Forcing a public prefix
 
@@ -137,16 +135,13 @@ earlier purchases form a public prefix.
 
 ## Zero allowance forces the same IDs
 
-**Dichotomy.** An exact buyer either buys the serial set $[T(z)]$ on
-every assignment $z$, or buys a strict superset of it on some assignment.
-Thus every strictly increasing set cost gives the same zero-allowance
-contract, including positive prices in any order.
+An exact buyer either buys the serial set $[T(z)]$ on every assignment
+$z$ or buys a strict superset on some assignment. Thus whenever adding
+an ID raises the cost, **zero allowance forces the serial set**.
 
-Strict increase here means that adding any fresh ID raises the cost.
-The contract has a local form. After $t$ purchases at an open history,
-compute $b=b(y,t)$ in **query order**. Request any nonempty subset of
-the unpurchased IDs in $[b]$ that fits capacity. Stop at the first
-decisive response.
+After $t$ purchases at an open history, compute $b=b(y,t)$ in
+**query order**. Request any nonempty subset of the unpurchased IDs
+in $[b]$ that fits capacity. Stop at the first decisive response.
 
 **Why this is necessary.** Consider the first batch containing an
 ID outside the current $[b]$. All earlier IDs lie inside because $b$
@@ -266,11 +261,11 @@ on $(0,1)$ and costs one more on $(1,0)$.
 
 ## The minimum price of an exact decision
 
-Keep prices sorted and remove the spending cap. The lower bound
-$P(T(y))$ still holds. Under uniform placements it has the same distribution as the
-public serial bill. Zero-allowance batching therefore minimizes the mean and every cost
-quantile. This accounts for the work of **locating** a certificate when
-its positions are unknown. See also [instance complexity](references.md#early-decisions-and-certificates).
+With nondecreasing prices, the lower bound $P(T(y))$ holds even
+without a spending cap. Under uniform placements it has the same law
+as the public serial bill. Zero-allowance batching therefore minimizes
+the mean and every cost quantile, including the cost of [locating a
+certificate](references.md#early-decisions-and-certificates).
 
 Under an exchangeable law giving positive mass to every word, the
 nonnegative excess over $P(T(y))$ can have mean zero only if it vanishes
@@ -300,14 +295,11 @@ $$
 \ge \mathbb E_Z L_{\rm greedy}(Z)=L_{\rm greedy}(z_0).
 $$
 
-The same comparison holds if success means obtaining a verdict in a
-chosen set by round $r$. The coupling pairs two permutations of the
-same answers, so it preserves the verdict as well as the implication
-about finishing times. Count a late response or a verdict outside
-the set as a failure. [`Decision.sample_minimax`](../formal/SameVerdict/Counting/Population.lean)
-proves this for any alphabet and symmetric decision. It covers
-[approval by a deadline](benchmarks.md#will-the-challenger-pass-by-the-deadline)
-by taking approval as the only desired verdict.
+The coupling preserves the verdict, so the same comparison applies
+to any required set of verdicts. Count a late response or a verdict
+outside the set as failure. [`Decision.sample_minimax`](../formal/SameVerdict/Counting/Population.lean)
+covers any alphabet and symmetric decision, including
+[approval by a deadline](benchmarks.md#will-the-challenger-pass-by-the-deadline).
 
 **Limits.** With prices $(1,3,1,1)$, capacity two, $e=2$ and an OR,
 prefix buyers need three rounds on all zeros. Querying IDs 1 and 3, then

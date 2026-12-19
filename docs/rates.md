@@ -2,27 +2,25 @@
 
 [Finite deadlines](finite-rounds.md) · [Scheduling](scheduling.md) · [Cutoff estimates](regularity.md) · [Lean](../formal/README.md)
 
-Consider a majority of **1,000,001 binary votes**. How much spending
-above serial stopping reserves a decision within **seven rounds**?
-Assume unit prices and unlimited capacity.
+How many extra votes does a majority of **1,000,001 binary votes**
+need to finish within **seven rounds** at unit prices and unlimited
+capacity?
 
 | Required coverage                              |                            Minimum extra allowance for the whole run |
 | ---------------------------------------------- | -------------------------------------------------------------------: |
 | Every vote order                               | [71,428](scheduling.md#from-a-single-word-to-a-worst-case-guarantee) |
-| At least 99% of uniform shuffles at each tally |                       [Between 3,256 and 4,393](#pricing-a-deadline) |
+| At least 99% of uniform shuffles at each tally |                       [Between 3,309 and 4,386](#pricing-a-deadline) |
 
-For comparison, the [leading estimate](#the-result) is 3,937. The
-interval gives proved bounds on the **unknown integer minimum**.
-An allowance of 5,000 illustrates the difference between timing
-guarantees. On a one-vote majority the decision takes **exactly seven
-rounds** with probability above 99.42%, while some orders require 100.
+The [leading estimate](#the-result) for 99% coverage is 3,937.
+The exact minimum is unknown. Even at a **single tally** of 500,001
+wins and 500,000 losses, the guarantees differ sharply. With 5,000
+extra votes one order takes 100 rounds. Under a uniform shuffle the
+chance of taking anything other than seven rounds is below $3\times10^{-17}$.
 
-The calculation works in both directions. Given an allowance, we
-[bound the round count](#planning-a-deadline). Given a deadline, we
-[solve for the allowance](#pricing-a-deadline). The [proof](#one-contraction-for-both-directions)
-shifts the remaining distance before taking its square root. That
-shift absorbs the allowance and leaves a geometric trajectory with
-bounded errors.
+The [proof](#one-contraction-for-both-directions) shifts the remaining
+distance before taking its square root. The resulting geometric decay
+with bounded error lets us [bound rounds](#planning-a-deadline) for
+a given allowance or [price a deadline](#pricing-a-deadline).
 
 ## The result
 
@@ -79,11 +77,10 @@ for fixed $\delta,A$. Individual tallies can be faster. An all-win majority
 finishes in one request.
 
 **The inverse question.** For a positive integer deadline $r$ and
-$0<\eta<1$, let $e_r^\star$ be the least allowance under which a buyer
-finishes by $r$ with
-probability at least $1-\eta$ on **each** histogram in this family.
-The same comparison applies to the indicator of missing $r$, so
-greedy attains this minimum too. Define
+$0<\eta<1$, let $e_r^\star$ be the least allowance that lets a buyer
+finish by $r$ with probability at least $1-\eta$ on **each** histogram
+in the family. Applying the same comparison to the indicator of missing
+$r$ shows that greedy attains this minimum. Define
 
 $$
 \pi_r=\frac{\rho m q^r}{1-q^r}=\frac{m}{\sum_{i=1}^r q^{-i}}.
@@ -136,13 +133,15 @@ $$
 The first test covers **every regular histogram**. The second
 uses the **critical histogram**. Both comparisons are strict.
 
-- **A window of rounds.** At $H_\star$ use $A=0$. For $k\ge1$,
-  if $Y_{k-1}(E)>P$ and
-  $Y_r(e)<F$, then $k\le R\le r$ except with probability at most
-  $2\kappa\exp(-z)$. For the million-vote example, take $e=5000$,
-  $z=7$. We get $Y_6(E)\approx125.62>P\approx111.10$ and
-  $Y_7(e)\approx88.83<F\approx94.76$. Each tail has probability below
-  0.289%.
+- **A window of rounds and allowances.** On $H_\star$ use $A=0$.
+  Take allowances $e_0\le e_1$. Test for finishing by round $r$ at
+  $e_0$ and for still being open after round $k-1$ at $e_1$, where $k\ge1$.
+  If both tests pass, then
+  $k\le R(e)\le r$ **simultaneously for every** $e_0\le e\le e_1$
+  except on a fraction at most $2\kappa\exp(-z)$ of orders. On the
+  same order, increasing the allowance can only decrease the round count.
+  Thus only the two endpoints contribute to the failure bound.
+  See [`Cutoff.critical_window`](../formal/SameVerdict/Rounds/Tails.lean).
 - **Two adjacent counts.** Still on $H_\star$, if $aP<F$,
   take the first $k\ge0$ with
   $Y_k(E)\le P$. Then $Y_{k+1}(e)\le aY_k(E)\le aP<F$, giving the window $\{k,k+1\}$
@@ -155,6 +154,19 @@ uses the **critical histogram**. Both comparisons are strict.
   Thus 18 rounds suffice with probability above 99% on every tally.
   The [hard deadline](scheduling.md#from-a-single-word-to-a-worst-case-guarantee)
   is $\lceil(m-d+1)/E\rceil=192$.
+
+**Exactly seven rounds.** For the million-vote example use $z=40$
+at both endpoints.
+
+| Allowance | Test on the critical tally  | Comparison                                    |
+| --------: | --------------------------- | --------------------------------------------- |
+|     4,995 | Finish by round seven       | $Y_7(4995)\approx88.8288 < F\approx88.8323$   |
+|     5,280 | Stay open through round six | $Y_6(5281)\approx125.6585 > P\approx125.6561$ |
+
+Except on a single set of orders of probability at most
+$2\kappa\exp(-40)<3\times10^{-17}$, **all 286 allowances** in this
+[interval](../formal/SameVerdict/Rounds/MajorityBudget.lean) give
+exactly seven rounds. The interval may extend further.
 
 **Small allowances.** At $e=0$ the threshold $F$ is nonpositive.
 Use the more general upper test. For any $0\le w\le h$ and integers
@@ -228,13 +240,16 @@ $\ell-1$ (or $\ell=0$), then $\ell\le e_r^\star\le u$.
 uses monotonicity in the allowance to show that exactly the budgets
 $e\ge e_r^\star$ meet the target on every histogram in the family.
 
-For the million-vote majority, $\pi_7\approx3937$. At 3,255 extra
-votes, $z_-=2$ gives at most a 42.82% chance of finishing by round
-seven on the critical tally. At 4,393, $z_+=6$ gives at most a 0.785%
-risk of missing that round on every tally. This gives the [integer
-bracket](finite-rounds.md#pricing-seven-rounds) in the opening example.
-The [price for every order](scheduling.md#from-a-single-word-to-a-worst-case-guarantee)
-is $\lceil(m-d+1)/7\rceil-1=71{,}428$.
+For the million-vote majority, $\pi_7\approx3937$. At 3,308 extra
+votes, $z_-=1.17$ bounds the chance of finishing by round seven on
+$H_\star$ by less than 98.20%. At 4,386, $z_+=5.76$ bounds the risk
+of missing that round by less than 0.997% at **every** binary tally.
+This gives the [integer bracket](finite-rounds.md#pricing-seven-rounds).
+
+The [hard price](scheduling.md#from-a-single-word-to-a-worst-case-guarantee)
+is $\lceil(m-d+1)/7\rceil-1=71{,}428$. A [single order in $H_\star$](../formal/SameVerdict/Rounds/Budget.lean)
+attains the hard deadline for every allowance. In particular it takes
+$\lceil500001/5001\rceil=100$ rounds at $e=5000$.
 
 **Why the price law is uniform.** Put $X=B_t(m,0)=\sqrt{\pi_r/\rho}$.
 We have $f_m(X)=0$, $f_m(\sqrt h)=\sqrt h-Y_r(e)$ and likewise
@@ -283,9 +298,7 @@ $$
 \le2\exp(-2y^2/u),\qquad y\ge0.
 $$
 
-Here is a finite-sum proof that also works for mixtures of words.
-In the first step we fix a single word. In the second we average over
-the random order.
+The finite-sum proof also works for mixtures of words.
 
 1. **One word.** For the sum $M(t)=\sum_i\exp(tX_i)$,
    $\log M(t)-\log M(0)\le t^2/8$. One can integrate the variance

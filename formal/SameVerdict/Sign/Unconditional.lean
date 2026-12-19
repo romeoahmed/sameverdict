@@ -16,6 +16,22 @@ namespace SameVerdict.Cutoff
 
 variable (c : Cutoff) {N m k a b limit : ℕ}
 
+/-- Approve at a prescribed difference between sampled wins and losses. -/
+def lead (d : ℤ) : Cutoff where
+  atCount h := min (h + 1) (((h : ℤ) + d + 1).toNat / 2)
+  slope _ := by omega
+
+theorem lead_iff (d : ℤ) (w l : ℕ) :
+    (lead d).atCount (w + l) ≤ w ↔ d ≤ (w : ℤ) - l := by
+  simp only [lead]
+  omega
+
+/-- A no-tie cutoff between one and the panel size allows just two adjacent leads. -/
+theorem lead_choices {m q : ℕ} (pos : 0 < q) (fit : q ≤ m) (d : ℤ) :
+    (lead d).atCount m = q ↔ d = 2 * (q : ℤ) - m - 1 ∨ d = 2 * (q : ℤ) - m := by
+  simp only [lead]
+  omega
+
 /-- Accept a cell and everything better than it. -/
 def above (a b : ℕ) : Cutoff where
   atCount h := min (h + 1) (max a (h - b))
@@ -36,6 +52,32 @@ theorem avoid_iff (a b w l : ℕ) :
   simp only [avoid]
   omega
 
+/-- A sample with `a` wins, `b` losses and one tie separates two simple rules.
+With at most two population ties, only three sample rows have nonzero weight.
+On these rows the two extreme regions are exactly adjacent net-win tests. -/
+theorem one_tie_counts (a b w z l : ℕ) (few : z ≤ 2) :
+    let m := a + b + 1
+    let d := (a : ℤ) - b
+    (above a b).approvals m w z l = (lead d).approvals m w z l ∧
+    (avoid a b).approvals m w z l = (lead (d + 1)).approvals m w z l := by
+  have eq {p q : Cutoff} (agree : ∀ h ≤ a + b + 1, a + b + 1 - h ≤ z →
+      p.atCount h = q.atCount h) :
+      p.approvals (a + b + 1) w z l = q.approvals (a + b + 1) w z l := by
+    apply Finset.sum_congr rfl
+    intro h hh
+    by_cases support : a + b + 1 - h ≤ z
+    · rw [agree h (Finset.mem_range_succ_iff.mp hh) support]
+    · rw [Nat.choose_eq_zero_of_lt (by omega : z < a + b + 1 - h), mul_zero, mul_zero]
+  constructor
+  · apply eq
+    intro h hi lo
+    simp only [above, lead]
+    omega
+  · apply eq
+    intro h hi lo
+    simp only [avoid, lead]
+    omega
+
 /-- A decision at one cell propagates to both sides of its row
 by the same unit-slope bound. -/
 private theorem cell_bounds (a b h : ℕ) :
@@ -43,6 +85,11 @@ private theorem cell_bounds (a b h : ℕ) :
     (a < c.atCount (a + b) → (avoid a b).atCount h ≤ c.atCount h) := by
   simp only [avoid]
   rcases le_total h (a + b) with le | le <;> have := c.bounds le <;> omega
+
+/-- Rejecting a cell excludes every worse cell on every row. -/
+theorem reject_bound (reject : a < c.atCount (a + b)) (m w z l : ℕ) :
+    c.approvals m w z l ≤ (avoid a b).approvals m w z l :=
+  (avoid a b).approvals_anti (fun h _ _ => (c.cell_bounds a b h).2 reject) w z l
 
 /-- A single cell separates an error constraint from a power target.
 If accepting it would overspend on one null population, rejecting it
@@ -58,7 +105,22 @@ theorem power_bound {w l z : ℕ} (level : c.approvals m w z l ≤ limit)
     have := (c.cell_bounds a b h).1 accept
     simp only [above] at possible ⊢
     omega
-  exact (avoid a b).approvals_anti (fun h _ _ => (c.cell_bounds a b h).2 reject) W Z L
+  exact c.reject_bound reject m W Z L
+
+/-- Suppose lead `d` is attainable with one sample tie. If a test falls short
+of that rule on one population with at most two ties, it cannot beat lead
+`d + 1` on any population with at most two ties. -/
+theorem lead_ceiling {w z l : ℕ} {d : ℤ} (room : |d| < m)
+    (parity : (m + d) % 2 = 1) (few : z ≤ 2)
+    (lt : c.approvals m w z l < (lead d).approvals m w z l)
+    (W Z L : ℕ) (few' : Z ≤ 2) :
+    c.approvals m W Z L ≤ (lead (d + 1)).approvals m W Z L := by
+  obtain ⟨a, b, rfl, rfl⟩ : ∃ a b : ℕ, m = a + b + 1 ∧ d = (a : ℤ) - b := by
+    rw [abs_lt] at room
+    exact ⟨(m + d).toNat / 2, ((m : ℤ) - d).toNat / 2, by omega, by omega⟩
+  rw [← (one_tie_counts a b w z l few).1] at lt
+  rw [← (one_tie_counts a b W Z L few').2]
+  exact c.power_bound le_rfl lt W Z L
 
 /-- Add one approving pair of win and loss counts and all its improvements. -/
 def relax (a b : ℕ) : Cutoff where

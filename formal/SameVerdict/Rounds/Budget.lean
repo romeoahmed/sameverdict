@@ -3,6 +3,8 @@ module
 public import SameVerdict.Counting.Population
 public import SameVerdict.Rounds.Tails
 
+import SameVerdict.Rounds.Paths
+
 /-!
 # Pricing a deadline under a uniform shuffle
 
@@ -79,6 +81,35 @@ theorem budgetRoot_compare (ht : 0 ≤ t) (lt : t < 1) (hM : 0 ≤ M) (x d : ℝ
   simp [lt_sub_iff_add_lt, sub_lt_iff_lt_add, add_comm d]
 
 namespace Cutoff
+
+/-- A critical order can attain the hard deadline on every schedule at once. -/
+theorem critical_hard (c : Cutoff) {m : ℕ} (pos : 0 < c.minimum m) :
+    ∃ x ∈ c.criticalSet m, ∀ (S : Schedule) (e r : ℕ),
+      c.rounds x e S ≤ r ↔ m ≤ S.checkpoint m (c.minimum m) e r := by
+  have fit := c.minimum_le_size m
+  have path := anchor_path (w := 0) (d := c.minimum m) (s := m) le_rfl
+    (by omega) (Nat.zero_le _) le_rfl fit (by rw [minimum_eq]; omega) (by omega)
+  let yes := decide (c.atCount m ≤ m + 1 - c.atCount m)
+  obtain ⟨x, side, binary, last, eq⟩ := c.realize path yes (.inl (by
+    simp only [yes, deciding, decide_eq_true_eq]
+    split <;> omega))
+  have count := c.wins_at_stop x (by omega)
+  simp only [last, List.take_of_length_le x.property.le, binary, side, Nat.sub_zero, yes,
+    decide_eq_true_eq] at count
+  have crit : c.Critical x := by
+    refine ⟨binary, ?_⟩
+    have := Vote.counts x.val
+    rw [x.property] at this
+    rw [minimum_eq, mark]
+    split <;> split at count <;> omega
+  have tight : (c.decision m).Tight x (c.minimum m) := by
+    refine ⟨last, fun t lt => ?_⟩
+    rw [eq t lt.le]
+    unfold anchor
+    omega
+  refine ⟨x, (c.mem_criticalSet x).mpr crit, fun S e r => ?_⟩
+  rw [c.rounds_eq, Decision.rounds_le_iff, Decision.greedy_iff,
+    (c.decision m).tight_iff S pos tight]
 
 variable (c : Cutoff) {m r : ℕ} {s : Finset (Panel m)} {θ A : ℝ}
 
