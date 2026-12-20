@@ -1,5 +1,4 @@
-\section{Why feedback cannot improve the worst case}
-\label{sec:feedback}
+\section[label=sec:feedback]{Why feedback cannot improve the worst case}
 
 In a fixed schedule, the only reply that triggers a new request is
 “continue.” When the first eight votes leave the decision open,
@@ -56,7 +55,7 @@ the winning vote. Without the replacement, the reviewer stays one
 plus short until the last answer.
 
 \begin{theorem}[note=Fixed checkpoints,label=thm:fixed]
-  For every price list, capacity calendar and allowance, the best fixed
+  For every price list, capacity calendar, and allowance, the best fixed
   checkpoints start at $f_0=0$ and advance by
   \begin{equation}
     f_i=\min\{f_{i-1}+k_i,F_e(\max\{d,f_{i-1}+1\})\}
@@ -66,7 +65,7 @@ plus short until the last answer.
   Hold $f_i$ at $m$ once reached. These checkpoints finish as early as
   any legal fixed schedule on each input and minimize worst-case rounds
   even among adaptive prefix policies. One input attains this worst
-  case for all prices, capacities and allowances.
+  case for all prices, capacities, and allowances.
 \end{theorem}
 \begin{proof}
   A continuation signal at $t$ implies $T\ge\max\{d,t+1\}$.
@@ -89,10 +88,9 @@ $E$, clipped at $m$. Writing $R$ for the greedy round count gives
 At an open prefix, apply the same theorem to the unread suffix.
 Its length is $m-t$ and its smallest certificate has size $b_x(t)-t$.
 Hence $r$ further rounds suffice on every continuation exactly when
-$m+1-b_x(t)\le rE$. An evaluator can check this during a run.
+$m+1-b_x(t)\le rE$. The scheduler can check this during a run.
 
 \subsection{Would choosing the voters help?}
-\label{sec:ids}
 
 Give each unit a distinct identifier (ID), its position in the public
 order. Now let the reviewer choose any previously unqueried IDs in
@@ -111,14 +109,14 @@ inputs while respecting the cap on all of them?
   precisely $[T(x)]$ on every input. With zero allowance and unlimited
   capacity, prefix greedy also finishes no later on each input.
 
-  For nondecreasing prices, any allowance and any capacities, suppose
+  For nondecreasing prices, any allowance, and any capacities, suppose
   answers are placed uniformly given their counts. Prefix greedy
   maximizes the probability of finishing by every deadline among all
   reviewers who can choose IDs. This holds separately for each
   multiset of answers.
 \end{theorem}
 
-The proof in \zcref{app:order} uses the single replacement in
+The proof in \zcref{app:ordering} uses the single replacement in
 \zcref{lem:pivot} to force purchases, then pairs each public order
 with the stream in which a reviewer sees its replies. The distinction
 between individual inputs and distributions is necessary. On the five votes

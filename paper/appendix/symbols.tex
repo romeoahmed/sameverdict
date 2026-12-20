@@ -1,0 +1,44 @@
+Three positions matter at an open prefix of length $t$.
+The scheduler knows the earliest possible stop $b_x(t)$ and chooses
+an endpoint $J_i(x,t)$. The actual serial stop $T(x)$ is still unknown
+in general. Only the last batch can take the paid count $J$ past $T(x)$.
+
+\begin{center}
+  \small
+  \begin{widetabular}{llr}
+    \toprule
+    Symbol & Meaning & Definition\\
+    \midrule
+    \multicolumn{3}{@{}l}{\textbf{Panel and decision}}\\
+    $m,x,D(x)$ & Panel size, ordered answers, and verdict & \zcref{sec:batching}\\
+    $T(x)$ & First prefix length forcing the verdict & \zcref{eq:stop}\\
+    $b_x(t)$ & Earliest possible stop after $t$ answers & \zcref{eq:endpoint}\\
+    $d$ & Smallest certificate size for a symmetric rule & \zcref{eq:union}\\
+    $c_h$ & Wins required when the panel has $h$ non-ties & \zcref{sec:cutoffs}\\
+    $g_+,g_-$ & Remaining approval and retention quotas & \zcref{eq:gaps}\\
+    \addlinespace
+    \multicolumn{3}{@{}l}{\textbf{Purchases and deadlines}}\\
+    $P(t),e$ & Price of the first $t$ units and total allowance & \zcref{eq:bill}\\
+    $F_e(s)$ & Last position affordable with $P(s)+e$ & \zcref{eq:jump}\\
+    $k_i,J_i(x,t)$ & Capacity and greedy endpoint in round $i$ & \zcref{eq:jump}\\
+    $f_i$ & Optimal fixed checkpoint in round $i$ & \zcref{eq:fixed}\\
+    $R,R_{\fixed}$ & Greedy and fixed round counts & \zcref{eq:worst}\\
+    $E,M$ & $e+1$ and $m+1-d$ for unit prices & \zcref{eq:worst}\\
+    $e_r(x)$ & Least allowance to finish on $x$ by round $r$ & \zcref{eq:chain}\\
+    \addlinespace
+    \multicolumn{3}{@{}l}{\textbf{Serial logs and paired tests}}\\
+    $s,v,z$ & Recorded stop, verdict, and ties through the stop & \zcref{eq:hist}\\
+    $J$ & Total number of units purchased & \zcref{eq:replay}\\
+    $N,W,Z,L$ & Population size, wins, ties, and losses & \zcref{sec:test}\\
+    $k,g$ & Null margin and target gain in errors saved & \zcref{sec:test}\\
+    $H_{w,\ell}(h,a)$ & Count of $h$-subsets with at least $a$ wins & \zcref{eq:sign}\\
+    $P_c$ & Approval probability under cutoff table $c$ & \zcref{eq:power}\\
+    $B_r$ & Total slots through round $r$ & \zcref{thm:timely}\\
+    \bottomrule
+  \end{widetabular}
+\end{center}
+
+Some symbols are local to a proof. In particular, $q$ is the
+contraction factor in \zcref{thm:rate}, the recorded verdict's
+initial quota in \zcref{thm:log}, and a lower bound on the no-tie
+cutoff in \zcref{app:design}.

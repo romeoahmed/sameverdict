@@ -1,21 +1,21 @@
-\begin{tikzpicture}[chart,x=6.75mm,y=7.7mm]
+\begin{tikzpicture}[x=5.7mm,y=7.7mm]
   \node at (4,1.92) {First request};
   \node at (11.5,1.92) {Later requests};
-  \foreach \y/\score/\rounds/\batches in {
-    1/4--4/4/{8/12,12/14,14/15},
-  0/7--1/8/{8/9,9/10,10/11,11/12,12/13,13/14,14/15}}{
-    \node[left] at (-.1,\y) {\score};
-    \node[right,heading] at (15.15,\y) {\rounds\ rounds};
-    \draw[slate!70,fill=slate!10,rounded corners=2pt]
-    (.07,\y-.38) rectangle (7.93,\y+.38);
-    \foreach \a/\b in \batches
+  \node[heading] at (19.8,2.6) {Rounds};
+  \foreach \x/\policy in {16.8/Adaptive,20/Fixed,22.5/Serial}
+  \node at (\x,1.92) {\policy};
+  \foreach \wins/\rounds/\ends [count=\panel from 0] in \voteexamples{
+    \edef\y{\inteval{1-\panel}}
+    \node[left] at (-.1,\y) {\wins--\inteval{8-\wins}};
+    \node[ink,heading] at (16.8,\y) {\rounds};
+    \node at (20,\y) {8};
+    \node at (22.5,\y) {15};
+    \fill[slate!10,rounded corners=2pt] (.07,\y-.38) rectangle (7.93,\y+.38);
+    \foreach \b [remember=\b as \a (initially 0)] in \ends
     \draw[slate!70,rounded corners=2pt] (\a+.07,\y-.38) rectangle (\b-.07,\y+.38);
   }
-  \foreach \i in {1,...,15}{
-    \ifodd\i \fill[ink] (\i-.5,1) circle[radius=3.55pt];
-    \else \draw[copper,line width=1pt] (\i-.5,1) circle[radius=3.05pt];\fi
-    \ifnum\i<8 \fill[ink] (\i-.5,0) circle[radius=3.55pt];
-    \else\ifnum\i=15 \fill[ink] (\i-.5,0) circle[radius=3.55pt];
-    \else \draw[copper,line width=1pt] (\i-.5,0) circle[radius=3.05pt];\fi\fi
-  }
+  \foreach \i in {1,3,...,15} \fill[ink] (\i-.5,1) circle[radius=3.55pt];
+  \foreach \i in {2,4,...,14} \draw[copper,line width=1pt] (\i-.5,1) circle[radius=3.05pt];
+  \foreach \i in {1,...,7,15} \fill[ink] (\i-.5,0) circle[radius=3.55pt];
+  \foreach \i in {8,...,14} \draw[copper,line width=1pt] (\i-.5,0) circle[radius=3.05pt];
 \end{tikzpicture}

@@ -1,5 +1,4 @@
-\section{Replay on 158 model comparisons}
-\label{sec:study}
+\section[label=sec:study]{Replay on 158 model comparisons}
 
 How often does feedback save rounds, and which verdicts arrive
 sooner? We replay each draw under both schedules with answers fixed.
@@ -7,7 +6,7 @@ sooner? We replay each draw under both schedules with answers fixed.
 \subsection{What is sampled and what is purchased?}
 
 Each comparison gives a fixed population of $N$ outcomes (wins,
-ties and losses). We average over all ordered samples of $m=\min(64,N)$
+ties, and losses). We average over all ordered samples of $m=\min\{64,N\}$
 units drawn uniformly without replacement. We use the conditional
 5\% sign test at zero margin.
 
@@ -16,7 +15,7 @@ buys $d$ units and then one at a time. Greedy batching uses the smaller
 gap in \zcref{eq:gaps}. Both schedules buy the same units on every draw.
 We weight sources equally within each group and pairs equally within
 each source. A source is a task, a translation direction in a given
-year or the preference archive.
+year, or the preference archive.
 
 \paragraph{Classification.}
 For each of 19 OpenML-CC18 tasks~\cite{bischl2021}, we use the first
@@ -46,60 +45,60 @@ translation, we designate the system whose name comes first in
 lexicographic order as the incumbent. This fixes the direction of
 comparison independently of the scores (\zcref{app:evidence}).
 
-\begin{table}[!htb]
-  \centering
+\begin{table}
   \caption{Replay with up to 64 units per panel. Census counts pairs
-    with at most 64 eligible units. Approval is the probability of
-  eventually replacing the incumbent. RF denotes random forest.}
+    with at most 64 eligible units. Both schedules buy the same units
+    and approve on the same draws. Means are rounded independently.
+  RF denotes random forest.}
   \label{tab:study}
-  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+  \begin{widetabular}{lrrrrrrr}
     \toprule
-    & \multicolumn{2}{c}{Comparisons} & \multicolumn{2}{c}{Mean per draw} & \\
-    \cmidrule(lr){2-3}\cmidrule(lr){4-5}
-    Group & Pairs & Census & Units bought & Rounds saved & Approval\\
+    & \multicolumn{2}{c}{Comparisons} & Mean units & \multicolumn{3}{c}{Mean rounds} & \\
+    \cmidrule(lr){2-3}\cmidrule(lr){5-7}
+    Group & Pairs & Census & bought & Fixed & Adaptive & Saved & Approval\\
     \midrule
-    Binary & 6 & 5 & 18.15 & 4.53 & 83.33\%\\
-    Multiclass & 6 & 2 & 39.71 & 13.40 & 99.12\%\\
+    Binary & 6 & 5 & 18.15 & 7.65 & 3.12 & 4.53 & 83.33\%\\
+    Multiclass & 6 & 2 & 39.71 & 16.71 & 3.32 & 13.40 & 99.12\%\\
     \addlinespace
-    Logistic to RF & 7 & 1 & 49.78 & 18.78 & 48.78\%\\
-    RF to boosting & 7 & 2 & 48.20 & 18.44 & 12.09\%\\
+    Logistic to RF & 7 & 1 & 49.78 & 23.78 & 5.01 & 18.78 & 48.78\%\\
+    RF to boosting & 7 & 2 & 48.20 & 23.92 & 5.48 & 18.44 & 12.09\%\\
     \addlinespace
-    WMT22 & 18 & 0 & 53.74 & 22.50 & 20.58\%\\
-    WMT23 & 19 & 0 & 49.88 & 19.63 & 33.71\%\\
+    WMT22 & 18 & 0 & 53.74 & 28.74 & 6.24 & 22.50 & 20.58\%\\
+    WMT23 & 19 & 0 & 49.88 & 24.88 & 5.25 & 19.63 & 33.71\%\\
     \addlinespace
-    Arena & 95 & 0 & 52.43 & 21.12 & 22.40\%\\
+    Arena & 95 & 0 & 52.43 & 26.86 & 5.74 & 21.12 & 22.40\%\\
     \bottomrule
-  \end{tabular*}
+  \end{widetabular}
 \end{table}
-
-\begin{figure}[tb]
-  \centering
-  \input{figures/groups}
-  \caption{Mean rounds (left) and the probability of saving at
-    least ten rounds (right). We average sharp bounds across comparisons,
-    keeping each rule and its joint distribution of serial stops and
-  verdicts. Dots on the right show probabilities under uniform sampling.}
-  \label{fig:groups}
-\end{figure}
 
 \subsection{How large are the savings?}
 
 Feedback saves at least one round exactly when both gaps exceed one
-after the first batch. Neither gap can grow, so a singleton forces
-all later batches to be singletons (\zcref{app:paths}). In 157 of
-158 comparisons, the probability of saving at least one round ranges
+after the first batch. Neither gap can grow, so a singleton rules out
+further savings (\zcref{app:swaps}). In 157 of 158 comparisons,
+the probability of saving at least one round ranges
 from 89.98\% to 100\%. The remaining pair has just two disagreements
 and saves nothing. Mean savings range from 4.53 to 22.50 rounds across
 groups (\zcref{tab:study,fig:groups}) and from 8.37 to 28.79 across
 Arena pairs, with a median of 21.57.
+
+\begin{figure}[!ht]
+  \centering
+  \input{figures/groups}
+  \caption{Mean rounds (a) and the probability of saving at
+    least ten rounds (b). We average sharp bounds across comparisons,
+    keeping each rule and its joint distribution of serial stops and
+  verdicts. Dots on the right show probabilities under uniform sampling.}
+  \label{fig:groups}
+\end{figure}
 
 \paragraph{Does a larger saving imply a better model?}
 On the same seven large binary tasks, the forest gains 2.94
 percentage points of mean accuracy over logistic regression. Boosting
 trails the forest by 0.28 points. Mean savings are similar (18.78 and
 18.44 rounds), but approvals differ sharply (48.78\% and 12.09\%).
-These approval rates average over populations. Power at a given gain
-can still vary with the tie count (\zcref{fig:power}).
+These rates average over different populations, whereas power in
+\zcref{fig:power} varies even at a fixed gain.
 
 \paragraph{What would a restricted log reveal?}
 For each comparison, allow all answer sequences consistent with
@@ -119,9 +118,9 @@ batching averages 5.74. Both buy 52.43 votes on average. To see
 where the 21.12 rounds saved come from, we split the area between
 the completion curves by verdict $v$. Each verdict contributes
 \[
-  \E[(R_{\fixed}-R)\ind\{V=v\}]
+  \E\bigl[(R_{\fixed}-R)\ind\{V=v\}\bigr]
   =\sum_{r\ge0}
-  \big[\Pr(R\le r,V=v)-\Pr(R_{\fixed}\le r,V=v)\big].
+  \bigl[\Pr(R\le r,V=v)-\Pr(R_{\fixed}\le r,V=v)\bigr].
 \]
 Each draw with verdict $v$ contributes once for every deadline
 from $R$ to $R_{\fixed}-1$. Adaptive batching saves more rounds
@@ -130,13 +129,13 @@ incumbent is retained (19.43). Yet only 22.40\% of draws lead to
 approval. Retentions therefore account for 15.08 of the 21.12
 rounds saved on average.
 
-\begin{figure}[tb]
+\begin{figure}[ht]
   \centering
   \input{figures/arena}
   \caption{Two measures of the benefit of feedback in Arena.
-    \emph{Left.} The curves give the share of all draws decided by each
+    \emph{(a)} The curves give the share of all draws decided by each
     round. The shaded areas split the mean saving into 15.08 rounds from
-    retentions and 6.04 from approvals. \emph{Right.} Adaptive batching
+    retentions and 6.04 from approvals. \emph{(b)} Adaptive batching
     delivers 90\% of eventual approvals by round 7. Fixed checkpoints
   reach the same threshold in round 38.}
   \label{fig:arena}
@@ -161,14 +160,13 @@ the adaptive mean to 3.44 rounds. The two schedules can now buy
 different numbers of votes. Adaptive batching buys 54.00 on average,
 compared with 53.82 for fixed checkpoints.
 
-\begin{table}[!htb]
-  \centering
+\begin{table}
   \caption{Arena with a six-round deadline. Timely approval is a
     percentage of all draws. The ceiling removes the spending cap at
     the stated capacity. All four designs eventually approve the same
   22.40\% of draws.}
   \label{tab:arena}
-  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}
+  \begin{widetabular}{lrrrrrr}
     \toprule
     \multicolumn{2}{@{}c}{Resources} & \multicolumn{2}{c}{Mean rounds} &
     \multicolumn{3}{c}{Approval by round six (\%)}\\
@@ -181,7 +179,7 @@ compared with 53.82 for fixed checkpoints.
     8 & 0 & 29.86 & 8.81 & 0\phantom{.00} & 0.17 & 0.66\\
     8 & 3 & 10.09 & 7.11 & $<0.001$ & 0.65 & 0.66\\
     \bottomrule
-  \end{tabular*}
+  \end{widetabular}
 \end{table}
 
 With eight slots per round, six rounds cover at most 48 votes.
@@ -193,21 +191,23 @@ later. The extra allowance can close only the gap below the capacity
 ceiling in \zcref{eq:chainpower}.
 
 \paragraph{Panel size.}
-We recalibrate the test at panel limits of 16, 32, 64 and 128 in
+We recalibrate the test at panel limits of 16, 32, 64, and 128 in
 the two smaller classification groups and both WMT years.
 WMT22 mean savings rise from 2.37 to 50.89 rounds. On the smaller
-binary tasks they peak at 4.53 rounds at a limit of 64, where five
-of six comparisons already fit a census (\zcref{fig:sizes}).
-Changing the panel can change the verdict. Within each panel design
-the two schedules still agree on every draw.
+binary tasks the mean falls from 4.53 to 3.45 as the limit rises
+from 64 to 128 (\zcref{fig:sizes}). Five tasks already fit a census
+at 64. On OpenML~9952 the panel expands from a sample of 64 to all
+109 disagreements (97 wins, 12 losses). The first request grows
+from 28 to 55 units, cutting the fixed mean from 14.53 to 7.73 rounds.
+The adaptive mean falls only from 2.91 to 2.56. Changing the panel
+can change the verdict, but the two schedules agree within each design.
 
-\begin{figure}[tb]
+\begin{figure}[ht]
   \centering
   \input{figures/sizes}
   \caption{Mean rounds saved as the panel limit doubles.
-    The labels give the means at 128. Translation comparisons can fill
-    every panel. On small binary tasks, most panels already include
-  every disagreement at 64 and the mean saving falls at 128.}
+    Labels give the means at 128. All translation pairs can fill the
+  largest panel. Only one small binary task exceeds 64 disagreements.}
   \label{fig:sizes}
 \end{figure}
 

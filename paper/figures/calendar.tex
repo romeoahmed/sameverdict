@@ -1,4 +1,4 @@
-\begin{tikzpicture}[chart,x=.423mm,y=1mm]
+\begin{tikzpicture}[x=.423mm,y=1mm]
   \node[tick] at (114,32) {Slots per round};
   \node[tick] at (251,32) {Bought};
   \node[tick] at (287,32) {Shortfall};
@@ -13,11 +13,12 @@
     \fill[copper!22] (\x,16.5) rectangle (\x+17,23.5);
     \node[value,copper] at (\x+8.5,20) {17};
   }
-  \foreach \y/\start/\width in {
-    20/0/38,20/38/38,20/76/38,20/114/38,20/152/38,20/190/38,
-  5/0/125,5/125/21,5/146/21,5/167/21,5/188/20,5/208/20}{
-    \draw[white,line width=1pt] (\start,\y-3.5)--(\start,\y+3.5);
-    \node at (\start+\width/2,\y+6.6) {\width};
+  \foreach \y/\widths in {20/{38,38,38,38,38,38},5/{125,21,21,21,20,20}}{
+    \foreach \slots [remember=\endpoint as \start (initially 0)] in \widths{
+      \edef\endpoint{\inteval{\start+\slots}}
+      \draw[white,line width=1pt] (\start,\y-3.5)--(\start,\y+3.5);
+      \node at (\start+\slots/2,\y+6.6) {\slots};
+    }
   }
   \foreach \x/\shade/\key in {
   0/slate!28/{First 104 slots},84/ink/{Used after 104},172/copper!22/{Unused slots}}{

@@ -1,34 +1,35 @@
-\begin{tikzpicture}[chart]
+\begin{tikzpicture}
+  \pgfplotstableread{figures/arena.csv}\arenadata
   \pgfplotsset{
     arena/.style={
-      paper,width=55mm,height=45mm,xmin=0,xmax=40,ymin=0,ymax=102,
-      ytick={0,25,50,75,100},yticklabel={\pgfmathprintnumber{\tick}\%},
+      width=55mm,height=45mm,xmin=0,xmax=40,ymin=0,ymax=102,
+      yticklabel={\pgfmathprintnumber{\tick}\%},
       xlabel={Round},every axis plot/.append style={const plot}
     }
   }
-  \begin{axis}[arena,title={All decisions},xtick={0,10,20,30,40}]
+  \begin{axis}[arena,title={(a) All decisions},xtick distance=10,ytick distance=25]
     % At each deadline the two bands partition the gap between the CDFs.
-    \addplot[draw=none,fill=ink!12] table[x=round,y=adaptive]{figures/arena.csv} \closedcycle;
-    \addplot[draw=white,line width=.4pt,fill=copper!34] table[x=round,y=split]{figures/arena.csv} \closedcycle;
-    \addplot[draw=none,fill=white] table[x=round,y=fixed]{figures/arena.csv} \closedcycle;
-    \addplot[adaptive] table[x=round,y=adaptive]{figures/arena.csv};
-    \addplot[fixed,dash pattern=on 2.4pt off 1.15pt] table[x=round,y=fixed]{figures/arena.csv};
-    \node[ink,font=\footnotesize] at (axis cs:16,90) {Adaptive};
-    \node[copper,font=\footnotesize] at (axis cs:32,36) {Fixed};
-    \node[align=center,font=\footnotesize] at (axis cs:15,62) {Retain\\\textbf{15.08}};
-    \node[font=\footnotesize] at (axis cs:12.6,17.5) {Approve};
-    \node[value] at (axis cs:10.7,9) {6.04};
+    \addplot[draw=none,fill=ink!12] table[x=round,y=adaptive]{\arenadata} \closedcycle;
+    \addplot[draw=white,line width=.4pt,fill=copper!34] table[x=round,y=split]{\arenadata} \closedcycle;
+    \addplot[draw=none,fill=white] table[x=round,y=fixed]{\arenadata} \closedcycle;
+    \addplot[adaptive] table[x=round,y=adaptive]{\arenadata};
+    \addplot[fixed,dash pattern=on 2.4pt off 1.15pt] table[x=round,y=fixed]{\arenadata};
+    \node[ink,font=\footnotesize] at (16,90) {Adaptive};
+    \node[copper,font=\footnotesize] at (32,36) {Fixed};
+    \node[align=center,font=\footnotesize] at (15,62) {Retain\\\textbf{15.08}};
+    \node[font=\footnotesize] at (12.6,17.5) {Approve};
+    \node[value] at (10.7,9) {6.04};
   \end{axis}
-  \begin{axis}[arena,xshift=74mm,title={Among eventual approvals},
+  \begin{axis}[arena,xshift=74mm,title={(b) Among eventual approvals},
     xtick={0,7,20,30,38},ytick={0,25,50,75,90,100}]
-    \draw[slate!65,densely dotted] (axis cs:7,0) -- (axis cs:7,90)
-    (axis cs:38,90) -- (axis cs:38,0);
-    \draw[slate,densely dashed] (axis cs:0,90) -- (axis cs:40,90);
-    \addplot[adaptive] table[x=round,y=adaptive_share]{figures/arena.csv};
-    \addplot[fixed,dash pattern=on 2.4pt off 1.15pt] table[x=round,y=fixed_share]{figures/arena.csv};
-    \draw[slate,latex-latex,semithick] (axis cs:7,90) -- (axis cs:38,90)
+    \draw[slate!65,densely dotted] (7,0) -- (7,90)
+    (38,90) -- (38,0);
+    \draw[slate,densely dashed] (0,90) -- (40,90);
+    \addplot[adaptive] table[x=round,y=adaptive_share]{\arenadata};
+    \addplot[fixed,dash pattern=on 2.4pt off 1.15pt] table[x=round,y=fixed_share]{\arenadata};
+    \draw[slate,latex-latex,semithick] (7,90) -- (38,90)
     node[midway,below,heading] {31 rounds};
-    \node[ink,font=\footnotesize] at (axis cs:15,65) {Adaptive};
-    \node[copper,font=\footnotesize] at (axis cs:22,34) {Fixed};
+    \node[ink,font=\footnotesize] at (15,65) {Adaptive};
+    \node[copper,font=\footnotesize] at (22,34) {Fixed};
   \end{axis}
 \end{tikzpicture}

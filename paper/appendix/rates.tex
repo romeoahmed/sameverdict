@@ -1,8 +1,15 @@
-\section{A bound in both directions for shuffled cutoffs}
-\label{app:rates}
+\section[label=app:rates]{A bound in both directions for shuffled cutoffs}
 
-We prove \zcref{thm:rate}. Write $G_i$ for the endpoint after $i$
-requests, held fixed once the review finishes. Set
+We prove \zcref{thm:rate} by tracking the square root of the
+remaining distance after a shift for the allowance. Each round
+contracts this quantity by about $\sqrt q$. To control the error,
+we compare the adaptive path with fixed suffix lengths, where
+sampling bounds apply. Geometric decay keeps the accumulated
+error bounded even when the number of rounds grows.
+
+Write $\Pr_H$ for probability under a uniform shuffle of tally $H$.
+Let $G_i$ be the endpoint after $i$ requests, held fixed once the
+review finishes. Set
 \[
   a=\sqrt q,\quad h=e/\rho,\quad \bar h=E/\rho,\quad
   C_i(w)=a^i\sqrt{m+w},\quad \kappa=\frac{2}{1-\exp(-1)}.
@@ -19,10 +26,10 @@ We give sufficient conditions for two tail bounds. For $0\le w\le h$
 and integers $r,j\ge0$,
 \begin{align}
   [C_r(w)+\Delta_+(z)]^2<w+jE
-  &\ \Longrightarrow\ \Pr_H(R>r+j)\le\kappa\exp(-z),
+  &\quad\Longrightarrow\quad \Pr\nolimits_H(R>r+j)\le\kappa\exp(-z),
   \label{eq:upper}\\
   C_r(\bar h)>\sqrt{\bar h+Z(z)}+\Delta_-(z+1)
-  &\ \Longrightarrow\ \Pr_{H_\star}(R\le r)\le\kappa\exp(-z).
+  &\quad\Longrightarrow\quad \Pr\nolimits_{H_\star}(R\le r)\le\kappa\exp(-z).
   \label{eq:lower}
 \end{align}
 The first is uniform over regular tallies. The second needs only
@@ -51,9 +58,14 @@ We will propagate a bound from step $i$ at parameter $z+1$ to step
 $i+1$ at $z$. If each step can introduce a new failure with probability
 at most $2\exp(-z)$ and the initial bound always holds, induction gives
 failure probability at most $\kappa\exp(-z)$ at each fixed step.
-Indeed $\kappa\exp(-1)+2=\kappa$. To propagate the errors, set
-$J_c(z)=(c+\omega(z))/(1-a)$. Concavity of the square root and
-$a\omega(z+1)^2+(1-a)\xi(z)^2=\omega(z)^2$ give
+Indeed $\kappa\exp(-1)+2=\kappa$.
+
+The error terms obey a similar recursion. By concavity of the square root,
+\[
+  a\omega(z+1)+(1-a)\xi(z)
+  \le\sqrt{a\omega(z+1)^2+(1-a)\xi(z)^2}=\omega(z).
+\]
+Adding $c$ and dividing by $1-a$ gives, for $J_c(z)=(c+\omega(z))/(1-a)$,
 \begin{equation}
   aJ_c(z+1)+c+\xi(z)\le J_c(z).
   \label{eq:absorb}
@@ -61,11 +73,14 @@ $a\omega(z+1)^2+(1-a)\xi(z)^2=\omega(z)^2$ give
 
 \subsection{The last open position gives an upper bound}
 
-Give wins, losses and ties scores $1,0,\theta$, respectively.
-With $v$ wins and $j'$ ties by $t$, the true credit toward approval
-is $W(t)=v+c_m-c_{m-j'}$. Put $n=T-1$, $u=n-t$ and $g=W-S$.
-Since the decision is open at $n$, \zcref{eq:regular} applies up to
-that position. Thus
+Let $n=T-1$ and $u=n-t$. For $n>0$, compare the score $S(t)$
+from assigning weights $1,0,\theta$ to wins, losses, and ties with
+the actual approval credit $W(t)$. With $v$ wins and $j'$ ties by $t$,
+\[
+  S(t)=v+\theta j',\qquad W(t)=v+c_m-c_{m-j'},\qquad g(t)=W(t)-S(t).
+\]
+The decision is open at $n$, so \zcref{eq:regular} applies to the
+ties up to $n$ and to those between $t$ and $n$. Thus
 \[
   |g(t)-(t/n)g(n)|\le |g(t)-g(n)|+(u/n)|g(n)|
   \le A\sqrt u+(u/n)A\sqrt n\le2A\sqrt u .
@@ -74,7 +89,7 @@ The gaps are $c_m-W(t)$ and $m+1-c_m-t+W(t)$. Both start at least
 at $d$ and remain positive at $n$. Interpolating between these
 endpoints and applying \zcref{eq:sample} yields
 \[
-  \min(g_+,g_-)\ge (u/n)d-(2A+\xi(z))\sqrt u
+  \min\{g_+,g_-\}\ge (u/n)d-(2A+\xi(z))\sqrt u
   \ge \rho u-(2A+\xi(z))\sqrt u.
 \]
 
@@ -109,13 +124,13 @@ L_i(z)=C_i(\bar h)-\Delta_-(z)$ except on the stated tail. This holds
 at zero. If $L_i(z+1)\le\sqrt{\bar h}$, \zcref{eq:absorb} gives the
 next bound directly. Otherwise on the preceding good event put
 $u=\lceil L_i(z+1)^2-\bar h\rceil\le v_i$. The map
-$t\mapsto\min(m,t+X(m-t)+e)$ bounds the next endpoint even on
+$t\mapsto\min\{m,t+X(m-t)+e\}$ bounds the next endpoint even on
 finished paths. It is nondecreasing because one position removes
 at most one mark. Apply this bound at $m-u\ge G_i$. Therefore
 \[
   q(u+\bar h)\le v_{i+1}+\bar h+\xi(z)\sqrt u
 \]
-because $\rho\bar h=e+1$. Put $x=a\sqrt{u+\bar h}$ and
+because $\rho\bar h=e+1$. Set $x=a\sqrt{u+\bar h}$ and
 $y=\sqrt{v_{i+1}+\bar h}$. When $x>y$, divide
 $x(x-y)\le x^2-y^2\le \xi(z)\sqrt u$ by $x$. In either case
 $y\ge x-\xi(z)/a\ge L_{i+1}(z)$ by \zcref{eq:absorb}.
@@ -128,37 +143,66 @@ A required mark remains, proving \zcref{eq:lower}.
 
 \subsection{Taking means and inverting the bounds}
 
-Put $r_0=\log(m/E)/(-\log q)$. At $r=\lceil r_0\rceil$,
-$C_r(0)^2\le E$. Since $1/\sqrt2\le a\le\sqrt{1-\delta}$, the
-squared errors are at most a constant times $1+z$ with the constant
-depending only on $\delta,A$. Taking $w=0$ in \zcref{eq:upper}
-bounds the upper deviation from $r_0$ by $O_{\delta,A}(1+z)$
-outside probability $\kappa\exp(-z)$. In \zcref{eq:lower} the squared
-threshold is at most $C E(1+z)$ for a constant $C>1$ depending on
-$\delta$. Every integer $r<r_0-\log(C(1+z))/\delta$ satisfies
-$q^r m>CE(1+z)$. Apply \zcref{eq:lower} at the largest such
-nonnegative integer, if any. Integrating the two tails gives
-\zcref{eq:mean} by \zcref{thm:ids}.
+For the leading term in \zcref{eq:mean} we have
+\[
+  r_0=\log_{1/q}(m/E)=\frac{\log(m/E)}{-\log q},
+  \qquad -\log q\ge 1-q=\rho\ge\delta.
+\]
+At $r=\lceil r_0\rceil$ we have $C_r(0)^2=q^r m\le E$. Since
+$1/\sqrt2\le a\le\sqrt{1-\delta}$, the squared error
+$\Delta_+(z)^2$ is $O_{\delta,A}(1+z)$. In \zcref{eq:upper}, take
+$w=0$ and choose the first integer $j$ that makes the inequality strict,
+\[
+  j=1+\left\lfloor\frac{(C_r(0)+\Delta_+(z))^2}{E}\right\rfloor
+  =O_{\delta,A}(1+z).
+\]
+This bounds the upper tail uniformly over the family.
+For the lower tail on $H_\star$, the squared threshold in
+\zcref{eq:lower} is at most $CE(1+z)$ for a constant $C>1$ depending
+only on $\delta$. Every integer $r<r_0-\log(C(1+z))/\delta$ satisfies
+$C_r(\bar h)^2\ge q^r m>CE(1+z)$. Apply \zcref{eq:lower} at the largest
+such nonnegative integer, if any. Integrating the two exponential
+tail bounds gives
+\[
+  r_0-O_{\delta,A}(1)\le\E_{H_\star}[R]
+  \le\max_H\E_H[R]\le r_0+O_{\delta,A}(1).
+\]
+The minimax equality in \zcref{eq:mean} follows from \zcref{thm:ids}.
 
-For the price take $w=h$, $j=0$ and choose $z$ with
-$\kappa\exp(-z)<\min(\eta,1-\eta)$. At $t=a^r$ define
-$f(x)=x-t\sqrt{m+x^2}$. The reverse triangle inequality gives
+For the price, choose $z$ with $\kappa\exp(-z)<\min\{\eta,1-\eta\}$.
+Fix $r\ge1$, put $t=a^r$, and define $f(x)=x-t\sqrt{m+x^2}$.
+The reverse triangle inequality and $t^2=q^r$ give
 \[
   f(x)-f(y)\ge(1-t)(x-y)\quad(x\ge y),\qquad
-  f(\sqrt{\pi_r/\rho})=0 .
+  f(\sqrt{\pi_r/\rho})=0.
 \]
-Thus $\sqrt h$ a sufficiently large constant above the root ensures
-\zcref{eq:upper}, since $1-t\ge1-\sqrt{1-\delta}$.
-Likewise $\sqrt{\bar h}$ sufficiently far below it ensures
-\zcref{eq:lower}, using $\sqrt{\bar h+Z}\le\sqrt{\bar h}+\sqrt Z$.
-Rounding the allowance and shifting it by one change its square root
-by at most a constant. Hence
-$|\sqrt{e_r^\star}-\sqrt{\pi_r}|=O_{\delta,A,\eta}(1)$.
-Squaring gives \zcref{eq:price}.
+Take $w=h$ and $j=0$ in \zcref{eq:upper}. In \zcref{eq:lower} use
+$\sqrt{\bar h+Z(z)}\le\sqrt{\bar h}+\sqrt{Z(z)}$.
+The resulting sufficient conditions on the allowance are
+\[
+  \begin{aligned}
+    f(\sqrt h)&>\Delta_+(z)
+    &&\Longrightarrow\quad e_r^\star\le e,\\
+    f(\sqrt{\bar h})&<-\Delta_-(z+1)-\sqrt{Z(z)}
+    &&\Longrightarrow\quad e_r^\star>e.
+  \end{aligned}
+\]
+The first condition puts the probability of finishing by round $r$
+above $1-\eta$ at every tally. The second puts it below $1-\eta$
+at $H_\star$, even for a reviewer free to choose IDs (\zcref{thm:ids}).
+
+Since $1-t\ge1-\sqrt{1-\delta}>0$, moving a bounded distance
+to either side of the root suffices. At $e=e_r^\star$ the second
+condition must fail, so $\sqrt{e_r^\star+1}\ge\sqrt{\pi_r}-O_{\delta,A,\eta}(1)$.
+If $e_r^\star>0$, the first must fail at $e=e_r^\star-1$, giving
+$\sqrt{e_r^\star-1}\le\sqrt{\pi_r}+O_{\delta,A,\eta}(1)$.
+An increment of one changes the square root by at most one.
+Hence $|\sqrt{e_r^\star}-\sqrt{\pi_r}|=O_{\delta,A,\eta}(1)$,
+which gives \zcref{eq:price} upon squaring.
 
 For the million-vote example use $\rho=1/2$, $A=0$, $r=7$.
 At $e=3{,}308$, \zcref{eq:lower} with $z=1.17$ bounds success on
 $H_\star$ strictly below 99\%. At $e=4{,}386$, \zcref{eq:upper}
-with $z=5.76$, $w=h$ and $j=0$ bounds failure below 1\% at every
+with $z=5.76$, $w=h$, and $j=0$ bounds failure below 1\% at every
 tally. The checks use rational upper bounds on the errors and lower
 Taylor sums for positive exponentials.

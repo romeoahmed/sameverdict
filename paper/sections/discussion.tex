@@ -1,15 +1,22 @@
+\clearpage
 \section{Related work}
 
 \paragraph{Stopping a fixed review.}
-Curtailed sampling plans stop once the remaining observations cannot
-affect the decision~\cite{shah1972}. Corlay and Enttsel give this
+Curtailment stops a sampling plan or a fixed-sample likelihood ratio
+test once the remaining observations cannot affect the
+decision~\cite{shah1972,eisenberg1980}. Corlay and Enttsel give this
 principle for arbitrary fixed-budget decisions in adaptive
-sensing~\cite[Proposition 2]{corlay2026}. In multi-agent voting,
-Liu et al.\ order agents by estimated reliability and query an initial
-quorum in parallel, then one agent at a time~\cite[Section 3.3]{liu2026}.
-For an odd binary majority in that order, these are the optimal fixed
-checkpoints at zero allowance. We also use the vote split at each
-checkpoint to choose how many votes to request next.
+sensing~\cite[Proposition 2]{corlay2026}. We minimize the serial stop
+over possible continuations to find the next safe endpoint.
+
+\paragraph{Validity under early stopping.}
+Sequential model evaluation~\cite{arviv2026} and risk-limiting
+audits~\cite{broadrick2023} can use error guarantees to choose
+stopping boundaries. Confidence sequences give simultaneous coverage
+over time, even when sampling without
+replacement~\cite[Section 5]{waudbysmith2024}. Such guarantees alone
+do not require agreement with a given fixed-sample test. We preserve
+each decision of that test, including each error.
 
 \paragraph{Buying information.}
 Stochastic Boolean function evaluation minimizes expected inspection
@@ -17,30 +24,39 @@ cost for functions such as voting rules~\cite{hellerstein2024,nielsen2025}.
 Sequential batch testing can charge for groups of tests
 jointly~\cite{tan2025}. Parallel query models can compare rounds
 with the best verification strategy for a realization~\cite{erlebach2021}.
-Our cap uses the serial bill on each input. This constrains even
-a reviewer free to choose IDs (\zcref{thm:ids}).
+Our cap uses the cost of a specified serial order on each input.
+At zero allowance this reference order can determine the purchased
+set even for a reviewer free to choose IDs (\zcref{thm:ids}).
 
-\paragraph{Evaluation under uncertainty.}
-In sequential model evaluation~\cite{arviv2026} and risk-limiting
-audits~\cite{broadrick2023}, an error guarantee can guide the design
-of the stopping rule. We fix the full-panel rule and preserve all
-its decisions, including its errors. Berger and Sidik
-compare conditional and unconditional procedures for matched
-pairs~\cite{berger2003}. Here the target is a fixed finite batch,
-and the randomness for size control comes from selecting a subset.
-\zcref{thm:timely} gives the minimum capacity needed to reach a
-specified power by a deadline.
+\paragraph{Limited rounds of feedback.}
+Agarwal et al.~\cite{agarwal2017} ask how many queries it takes to
+identify the most biased coins in a given number of rounds.
+We fix a purchase limit on every input and ask
+how many rounds it takes to decide. A close baseline comes from
+multi-agent voting. Liu et al.\ order agents by estimated reliability,
+query an initial quorum in parallel, and then ask one agent at a
+time~\cite[Section 3.3]{liu2026}. For an odd binary majority in that
+order, this gives the optimal fixed checkpoints at zero allowance.
+The split within the quorum tells us when we can do better.
+
+\paragraph{From ranking to a paired decision.}
+Chatbot Arena can allocate votes adaptively across model pairs to
+estimate a ranking~\cite[Section 5]{chiang2024}. We take one pair
+and one evaluation set as given. For paired outcomes, Berger and
+Sidik~\cite{berger2003} compare conditional and unconditional tests.
+Here the randomness for size control comes from sampling a finite
+population. The choice of size guarantee affects the minimum capacity
+for timely approval (\zcref{thm:timely,tab:design}).
 
 \clearpage
 \section{Discussion and conclusion}
 
 \paragraph{What would we reserve for six rounds?}
-Return to the 512 disagreements in \zcref{sec:test}. We require
-overall size control at 5\% with zero margin. To achieve 80\% power
-by round six whenever the challenger saves at least 64 errors, we
-need at least 228 slots, even with unrestricted spending. Can the
-228-label test in \zcref{tab:design} guarantee a verdict by then
-with those same slots and an allowance of 20 extra labels?
+With 512 disagreements, a zero margin, and overall size at most 5\%,
+we need at least 228 slots for 80\% power by round six whenever
+the challenger saves at least 64 errors (\zcref{thm:timely,tab:design}).
+Can those same slots guarantee either
+verdict by then with an allowance of 20 extra labels?
 
 \begin{figure}[ht]
   \centering
@@ -52,43 +68,42 @@ with those same slots and an allowance of 20 extra labels?
   \label{fig:calendar}
 \end{figure}
 
-The answer depends on when the slots are available. The test needs
-a lead of 19. Without ties it takes 124 wins to approve or 105 losses
-to retain, so $d=105$. Cross out the first 104 slots as in
-\zcref{eq:slots}. With 38 slots per round, this leaves ten slots
-in round three and 38 in each later round. On the worst order we
-can use at most $E=21$ of the remaining slots per round, reaching
-only $104+10+3\cdot21=177$ labels. Using all 38 in a late round
-requires 37 extra labels. Moving capacity to the first round lets
-the team keep the allowance at 20 and still meet the deadline
-(\zcref{fig:calendar}).
+The answer depends on timing. A lead of 19 requires 124 wins to
+approve or 105 losses to retain without ties, so $d=105$. Cross out
+the first 104 slots as in \zcref{eq:slots}. With 38 slots per round,
+ten remain in round three and 38 in each later round. On the worst
+order we can use at most $E=21$ per round after the first 104,
+reaching only $104+10+3\cdot21=177$ labels. Using all 38 in a late
+round requires 37 extra labels. Moving capacity to round one keeps
+the allowance at 20 and meets the deadline (\zcref{fig:calendar}).
 
 \paragraph{Selection and order serve different purposes.}
-Exactness and the spending cap require neither random sampling nor
-random order. The sign test needs a uniform subset for its stated
-guarantee. The shuffle calculation additionally needs uniform order
-within that subset. Sorting a random panel by difficulty can leave the
-decision and power unchanged while invalidating the deadline estimate.
-When order cannot be controlled, use the hard deadline. For later
-replay, keep the serial stop and verdict to bound the savings.
-Under uniform order, adding the tie count recovers the conditional law.
+The verdict and spending guarantees hold in any order. The sign test
+requires a uniform subset, and the shuffle bounds additionally require
+uniform order. Sorting a random panel by difficulty preserves power
+but can invalidate the deadline estimate. When order is uncontrolled,
+use the hard deadline and log the serial stop and verdict to bound
+savings. Under uniform order, adding the tie count recovers the
+conditional distribution of rounds.
 
-\paragraph{Rounds, cost and statistical scope.}
-The replay holds each answer fixed when batch sizes change. It cannot
-measure stragglers, changing annotator behavior or the time required
-to recruit a large batch. Each WMT unit uses two published scores,
-which may themselves be averages over raters. The classification
-results cover a single fold of selected tasks. Segment choice can
-affect translation evaluation~\cite{lo2023}. Singh et al.~\cite{singh2025}
-document uneven model exposure in Arena. Our 128-battle threshold
-favors frequently sampled pairs. We estimate
-neither a ranking of the systems nor performance on future data.
-The 5\% guarantee is per fixed null comparison. It gives no
-simultaneous guarantee across the 158 comparisons.
+\paragraph{When do fewer rounds save time?}
+If a batch of $b$ units takes $\tau_0+\tau_1 b$ time, a review of
+$J$ units takes $\tau_0 R+\tau_1 J$. At zero allowance both prefix
+schedules buy $J=T(x)$ units, so feedback saves exactly
+$\tau_0(R_{\fixed}-R)$ on that input. The replay holds answers fixed
+and measures rounds. It cannot tell us how batch size affects
+recruitment, the slowest reply, or annotator behavior.
+
+\paragraph{Scope of the evidence.}
+We use one classification fold per task and two published scores per
+WMT segment, possibly averages over raters. Segment selection can
+affect results~\cite{lo2023}. Exposure in Arena is uneven~\cite{singh2025},
+and our threshold favors frequent pairs. The study describes these
+populations only. The 5\% guarantee applies separately to each fixed
+null comparison and gives no simultaneous guarantee across all 158.
 
 \paragraph{When would we use feedback?}
-If the team can afford the full panel and has enough slots, buying it
-all at once takes a single round. If each review must stay within its
-serial bill, the choice changes after every reply. The earliest point
-at which the verdict could become final tells us exactly how many
-labels we can already request together.
+With enough money and slots, one request buys the entire panel.
+If we must match the serial bill, ask how soon the verdict could
+become final. Every label up to that point is already necessary,
+so we can request them together as capacity permits.

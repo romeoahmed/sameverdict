@@ -1,13 +1,12 @@
-\section{Counting, data and verification}
-\label{app:evidence}
+\section[label=app:evidence]{Counting, data, and verification}
 
 \subsection{Counting ordered samples without drawing them}
 
-At length $t$, store wins, ties, the number of requests and the paid
+At length $t$, store wins, ties, the number of requests, and the paid
 endpoint $j$. Losses follow by subtraction. A decisive state records
-the first stop, verdict, round count and paid endpoint. At an open
+the first stop, verdict, round count, and paid endpoint. At an open
 state with $t=j$, issue the next request and update $j$. Then advance
-by $k=\min(g_+,g_-,j-t)$. No intervening answer can decide the rule
+by $k=\min\{g_+,g_-,j-t\}$. No intervening answer can decide the rule
 or trigger another request. An increment of $a$ wins and $z$ ties
 has multiplicity $\binom ka\binom{k-a}z$. Add the resulting counts
 at equal states. Each word follows exactly one path, and every
@@ -34,13 +33,13 @@ first $m$ letters,
 \]
 Use zero for negative indices and divide $C_N$ by
 $\binom Nw\binom{N-w}z$. At $e=2$ and 3 the worst six-round
-populations are $(286,32,194)$ and $(290,29,193)$ respectively.
+populations are $(286,32,194)$ and $(290,29,193)$, respectively.
 
 \subsection{Source selection}
 
-The OpenML task IDs are 43, 3917, 9952, 9957, 10093 and 146820
-for binary classification, 6, 28, 2074, 9960, 9985 and 14969 for
-multiclass, and 219, 3904, 7592, 9977, 14952, 14965 and 167120
+The OpenML task IDs are 43, 3917, 9952, 9957, 10093, and 146820
+for binary classification, 6, 28, 2074, 9960, 9985, and 14969 for
+multiclass, and 219, 3904, 7592, 9977, 14952, 14965, and 167120
 for the larger binary tasks. We use scikit-learn 1.10.0~\cite{pedregosa2011}.
 We impute numeric features by the training median and one-hot encode
 nominal features, ignoring unseen categories. Logistic regression
@@ -60,30 +59,30 @@ final unpaired system contributes no comparisons.
 We use the training file of Arena Human Preference 55K at
 \href{https://huggingface.co/datasets/lmarena-ai/arena-human-preference-55k/tree/18c298340948c0e7f7727399fd459cca6ce0ca6f}{revision \texttt{18c2983}}.
 After fixing model sides by name, we count a win if the challenger
-was preferred, a loss if the incumbent was preferred and a tie if
+was preferred, a loss if the incumbent was preferred, and a tie if
 neither was preferred. In all three studies, counts and weighted
 probabilities remain integers or fractions until export. We round
 each displayed mean independently.
 
 \clearpage
-\subsection{What the formalization covers}
+\subsection[label=sec:verification]{What the formalization covers}
 
-\newcommand{\sourcefile}[2]{%
+\NewDocumentCommand{\sourcefile}{mm}{%
   \href{https://github.com/romeoahmed/sameverdict/blob/d35e99951a7a709b137a8df592807788bba3578c/#1}{#2}%
 }
-\newcommand{\lean}[3]{\sourcefile{formal/SameVerdict/#1.lean\#L#2}{\texttt{#3}}}
+\NewDocumentCommand{\lean}{mmm}{\sourcefile{formal/SameVerdict/#1.lean\#L#2}{\texttt{#3}}}
 
 \zcref{tab:lean} links the results to proofs in Lean~\cite{moura2021}
-and Mathlib~\cite{mathlib2020}, both at version 4.37.1. Round $i$ uses
+and Mathlib~\cite{mathlib2020}, both at version 4.37.1. These proofs
+use only Lean's standard axioms. Round $i$ uses
 \texttt{S.width}$(i-1)$ and the cap is $P(T(x))+e$. Competitors may
 idle, while greedy advances at every open prefix.
 
-\begin{table}[htb]
-  \centering
+\begin{table}[ht]
   \caption{\sourcefile{formal/README.md}{Proof index} for \texttt{SameVerdict} at revision \texttt{d35e999}.}
   \label{tab:lean}
   \small
-  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lll@{}}
+  \begin{widetabular}{lll}
     \toprule
     Result & Claim & Lean declaration\\
     \midrule
@@ -105,24 +104,24 @@ idle, while greedy advances at every open prefix.
     & Sharp correction & \lean{Rounds/Majority}{253}{Cutoff.majority\_offset\_iff}\\
     \zcref{tab:certificate} & Finite certificate & \lean{Rounds/Table}{84}{Words.majorityTable}\\
     \zcref{thm:rate} & Choice of IDs & \lean{Rounds/Optimality}{59}{Order.minimax}\\
-    \eqref{eq:mean} & Worst mean & \lean{Rounds/Mean}{289}{Cutoff.worstMean\_bounds}\\
-    \eqref{eq:price} & Required allowance & \lean{Rounds/Budget}{269}{Cutoff.budget\_estimate}\\
+    \zcref{eq:mean} & Worst mean & \lean{Rounds/Mean}{289}{Cutoff.worstMean\_bounds}\\
+    \zcref{eq:price} & Required allowance & \lean{Rounds/Budget}{269}{Cutoff.budget\_estimate}\\
     \addlinespace
     \zcref{prop:price} & Deadline price & \lean{Price}{51}{Audit.required\_le\_iff}\\
-    \eqref{eq:slots} & Available slots & \lean{Rounds/Calendar}{484}{Decision.calendar\_price\_iff}\\
-    \eqref{eq:reserve} & Protected deadline & \lean{Rounds/Calendar}{289}{Cutoff.by\_deadline\_iff}\\
+    \zcref{eq:slots} & Available slots & \lean{Rounds/Calendar}{484}{Decision.calendar\_price\_iff}\\
+    \zcref{eq:reserve} & Protected deadline & \lean{Rounds/Calendar}{289}{Cutoff.by\_deadline\_iff}\\
     \zcref{thm:log} & Attainable rounds & \lean{Rounds/Quotas}{204}{Cutoff.unit\_rounds\_at\_stop\_iff}\\
-    \eqref{eq:replay} & Replay counts & \lean{Counting/Replay}{186}{Cutoff.replay\_count}\\
-    \eqref{eq:tv} & Optimal allocation & \lean{Counting/Allocation}{158}{Allocation.optimal}\\
+    \zcref{eq:replay} & Replay counts & \lean{Counting/Replay}{186}{Cutoff.replay\_count}\\
+    \zcref{eq:tv} & Optimal allocation & \lean{Counting/Allocation}{158}{Allocation.optimal}\\
     \addlinespace
-    \eqref{eq:sign} & Conditional size & \lean{Sign/Test}{206}{Level.margin\_iff}\\
-    \eqref{eq:power} & Approval count & \lean{Sign/Sampling}{100}{Cutoff.approvals\_eq}\\
+    \zcref{eq:sign} & Conditional size & \lean{Sign/Test}{206}{Level.margin\_iff}\\
+    \zcref{eq:power} & Approval count & \lean{Sign/Sampling}{100}{Cutoff.approvals\_eq}\\
     \zcref{tab:design} & Minimum size criterion & \lean{Sign/Panels}{93}{Cutoff.panel\_minimum}\\
-    \eqref{eq:chainpower} & Timely approval & \lean{Sign/Capacity}{71}{Cutoff.byRound\_bounds}\\
+    \zcref{eq:chainpower} & Timely approval & \lean{Sign/Capacity}{71}{Cutoff.byRound\_bounds}\\
     \zcref{thm:timely} & Required capacity & \lean{Sign/Capacity}{166}{Cutoff.capacity\_iff}\\
     & Conditional validity & \lean{Sign/Capacity}{190}{Level.shorten\_valid}\\
     \bottomrule
-  \end{tabular*}
+  \end{widetabular}
 \end{table}
 
 We derive the rates in \zcref{thm:rate} and its sign test specialization

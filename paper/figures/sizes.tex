@@ -1,19 +1,16 @@
-\begin{tikzpicture}[chart]
-  \begin{semilogxaxis}[paper,width=90mm,height=53mm,log basis x=2,
+\begin{tikzpicture}
+  \pgfplotstableread{figures/sizes.csv}\sizes
+  \NewDocumentCommand{\series}{mmm}{%
+    \addplot[#1] table[x=budget,y=#2]{\sizes}
+    node[right=2mm] {#3}
+    node[anchor=east,xshift=36mm,heading] {\lastvalue{\sizes}{#2}};
+  }
+  \begin{semilogxaxis}[width=90mm,height=53mm,log basis x=2,
       xlabel={Panel limit},ylabel={Mean rounds saved},
-      xmin=15,xmax=128,ymin=0,ymax=54,xtick={16,32,64,128},
-    xticklabels={16,32,64,128},ytick={0,10,20,30,40,50}]
-    \newcommand{\seriesend}[2]{%
-      node[right=2mm] {#1}
-      node[anchor=east,xshift=36mm,heading] {#2}%
-    }
-    \addplot[ink,line width=1.1pt,mark=*,mark size=1.95pt]
-    table[x=budget,y=wmt22]{figures/sizes.csv} \seriesend{WMT22}{50.89};
-    \addplot[copper,dashed,line width=1pt,mark=square*,mark size=1.6pt]
-    table[x=budget,y=wmt23]{figures/sizes.csv} \seriesend{WMT23}{41.95};
-    \addplot[slate,line width=1pt,mark=triangle*,mark size=2.45pt]
-    table[x=budget,y=multiclass]{figures/sizes.csv} \seriesend{Multiclass}{19.67};
-    \addplot[black,densely dotted,line width=1pt,mark=o,mark size=2pt]
-    table[x=budget,y=binary]{figures/sizes.csv} \seriesend{Binary}{3.45};
+    xmin=15,xmax=128,ymin=0,ymax=54,xtick=data,ytick distance=10]
+    \series{ink,line width=1.1pt,mark=*,mark size=1.95pt}{wmt22}{WMT22}
+    \series{copper,dashed,line width=1pt,mark=square*,mark size=1.6pt}{wmt23}{WMT23}
+    \series{slate,line width=1pt,mark=triangle*,mark size=2.45pt}{multiclass}{Multiclass}
+    \series{black,densely dotted,line width=1pt,mark=o,mark size=2pt}{binary}{Binary}
   \end{semilogxaxis}
 \end{tikzpicture}

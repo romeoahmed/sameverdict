@@ -2,8 +2,18 @@
 \definecolor{copper}{HTML}{A24420}
 \definecolor{slate}{HTML}{49586C}
 
+% The two opening diagrams share wins after eight votes, rounds, and batch endpoints.
+\newcommand{\voteexamples}{4/4/{8,12,14,15},7/8/{8,...,15}}
+
+% Label the endpoint from the same column as the plotted series.
+\NewDocumentCommand{\lastvalue}{O{2}mm}{%
+  \pgfplotstablegetrowsof{#2}%
+  \pgfplotstablegetelem{\inteval{\pgfplotsretval-1}}{#3}\of#2%
+  \pgfmathprintnumber[verbatim,fixed,fixed zerofill,precision=#1]{\pgfplotsretval}%
+}
+
 \tikzset{
-  chart/.style={font=\small},
+  every picture/.append style={font=\small},
   guide/.style={draw=slate!22,line width=.35pt},
   tick/.style={font=\footnotesize,text=slate},
   heading/.style={font=\small\bfseries},
@@ -12,12 +22,13 @@
   adaptive/.style={color=ink,line width=1.1pt}
 }
 \pgfplotsset{
-  paper/.style={
-    scale only axis,axis lines*=left,axis line style={slate!60},
+  compat=1.18,table/col sep=comma,
+  every axis/.append style={
+    scale only axis,axis lines*=left,axis line style={slate!75},
     tick align=outside,major tick length=2pt,tick style={slate!65},
-    tick label style={tick},label style={font=\small},title style={heading},
-    ymajorgrids,grid style={guide},minor tick num=0,
-    table/col sep=comma,clip=false
+    tick label style={tick},title style={heading},
+    log ticks with fixed point={fixed,precision=0},
+    ymajorgrids,grid style={guide},clip=false
   }
 }
 
@@ -25,8 +36,13 @@
 \AssignSocketPlug{caption/label}{bold}
 \AddToHook{cmd/@makecaption/before}{\small}
 \AddToHook{env/table/begin}{%
-  \small
   \setlength{\belowcaptionskip}{\abovecaptionskip}%
   \setlength{\abovecaptionskip}{0pt}%
-  \renewcommand{\arraystretch}{1.14}%
+}
+
+\NewDocumentEnvironment{widetabular}{m}{%
+  \renewcommand{\arraystretch}{1.15}%
+  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}#1@{}}%
+  }{%
+  \end{tabular*}%
 }

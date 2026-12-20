@@ -1,23 +1,23 @@
-\begin{tikzpicture}[chart,x=3.45mm,y=3.45mm]
-  \foreach \shift/\wins/\rounds/\jumps in {
-    0/4/4/{0/8,8/12,12/14,14/15},
-  71/7/8/{0/8,8/9,9/10,10/11,11/12,12/13,13/14,14/15}}{
-    \begin{scope}[xshift=\shift mm]
-      \node[heading] at (7.5,17) {\wins--\the\numexpr8-\wins\relax\ after eight votes};
+\begin{tikzpicture}[x=3.45mm,y=3.45mm]
+  \foreach \wins/\rounds/\ends [count=\panel from 0] in \voteexamples{
+    \begin{scope}[xshift=\panel*71mm]
+      \node[heading] at (7.5,17) {(\ifnum\panel=0 a\else b\fi) \wins--\inteval{8-\wins} after eight votes};
       \foreach \t in {0,4,8,12,15}{
         \draw[guide] (0,\t) -- (\t,\t);
         \node[below,tick] at (\t,0) {\t};
         \node[left,tick] at (0,\t) {\t};
       }
-      \draw[slate!60] (0,15.4) |- (15.4,0);
+      \draw[slate!75] (0,15.4) |- (15.4,0);
       \draw[slate!70,dashed] (0,0)--(15,15);
       \node at (7.5,-2.8) {Answers read $t$};
-      \ifnum\shift=0
+      \ifnum\panel=0
       \node[rotate=90] at (-3.2,7.5) {Earliest stop $b_x(t)$};
       \fi
-      \foreach \t/\next in \jumps{
+      \foreach \next [remember=\next as \t (initially 0)] in \ends{
         \draw[adaptive] (\t,\t) |- (\next,\next);
       }
+      \draw[adaptive,-latex] (0,2) -- (0,5.8);
+      \draw[adaptive,-latex] (1,8) -- (3.5,8);
       \foreach \t in {0,...,15}{
         \pgfmathtruncatemacro{\stop}{\wins==4 ? 8+floor(\t/2) : min(15,max(8,\t+1))}
         \fill[slate] (\t,\stop) circle[radius=1.65pt];

@@ -1,10 +1,9 @@
-\section{The finite majority bound}
-\label{app:majority}
+\section[label=app:majority]{The finite majority bound}
 
-This appendix proves \zcref{thm:majority}. We first reduce all
-binary tallies to the two adjacent to the decision boundary. Then
-we control the remaining work after a deterministic number of
-rounds. A finite set of integer inequalities supplies the constants.
+We prove \zcref{thm:majority} by insertion, showing that a one-vote
+majority maximizes the chance of missing any deadline. We then bound
+the unread suffix length and compare its contents with independent
+fair bits. This reduces both bounds to finite integer inequalities.
 
 \subsection{Which tally is hardest?}
 
@@ -40,12 +39,10 @@ If it was marked the remaining mean is $B(p,b)$. Otherwise it is
 $B(p+1,b-1)\le B(p,b-1)\le B(p,b)$ by induction on $b$.
 At $b=0$ the last letter is always marked.
 
-At full length the score is the actual miss indicator. The two
-inequalities show that on either side of the cutoff, the worst tail
-occurs with exactly the required number of marks. For odd majority
-the two cases coincide by exchanging signs. Summing the tails gives
-the mean comparison. The lower bound on the mean in
-\zcref{thm:majority} now follows from \zcref{thm:rate}.
+At full length the score indicates a miss. On either side of the cutoff
+the worst tail therefore occurs with exactly $a$ marks. For odd majority
+the two cases agree by symmetry. Summing the tails gives the mean
+comparison, and \zcref{thm:rate} gives the matching lower bound.
 
 \paragraph{Scope of the reduction.}
 With more than two signs one can still bound every tail by the
@@ -61,12 +58,11 @@ tally.
 
 \subsection{Reaching a short suffix}
 
-Return to the one-vote majority and the suffix map $U_e$ of
-\zcref{eq:suffix}. For a suffix of length
-$u$ let $f_e(u)=\min\{i:X(U_e^i(u))=0\}$. Iteration after completion
-cannot restore a mark. Thus $R=f_e(m)$. Both $U_e$ and $f_e$ increase
-weakly with length and decrease weakly with allowance. While a mark
-remains, each step removes at least $E$ positions or finishes. Hence
+For a one-vote majority, iterate the suffix map in \zcref{eq:suffix}.
+The first step with no marks left is
+$f_e(u)=\min\{i:X(U_e^i(u))=0\}$, so $R=f_e(m)$.
+Both maps are nondecreasing in length and nonincreasing in allowance.
+While marks remain, each step removes at least $E$ positions or finishes. Hence
 \[
   f_e(u)\le\lceil u/E\rceil,\qquad
   f_e(u+sE)\le f_e(u)+s .
@@ -95,7 +91,7 @@ $u/2$. By \zcref{eq:sample},
 $U_0(u)\le u/2+\sqrt{\lambda u/2}$ except with probability at most
 $2\exp(-\lambda)$. If the previous square root of the unread length
 is bounded by a deterministic $c$, test this at
-$u=\min(m,\lfloor c^2\rfloor)$. Monotonicity and squaring bound
+$u=\min\{m,\lfloor c^2\rfloor\}$. Monotonicity and squaring bound
 the next square root by $c/\sqrt2+\sqrt\lambda/2$.
 
 Use $\lambda=9+t+j-i$ in rounds $i=2,\ldots,j$. The sum of failure
@@ -117,12 +113,16 @@ Finally $U_e^j(m)\le\pos{U_0^j(m)-e}$ for $j\ge1$, and the
 first step bounds every later length. This proves \zcref{eq:envelope}.
 
 On $V_j\le H+35tE$ we have $R\le j+f_e(H)+35t$.
-For the tail use $t=0$. For the mean, charge 35 rounds for each
-crossed layer in \zcref{eq:envelope} and sum. For $r\ge0$,
-\begin{align}
-  \Pr(R>j+r)&\le 1/2000+\Pr(f_e(H)>r),\label{eq:transfer}\\
-  \E R&\le j+r+\E\pos{f_e(H)-r}+35/1000.\nonumber
-\end{align}
+For the tail use $t=0$. For the mean, each crossed layer costs at most
+35 rounds, and the bounds in \zcref{eq:envelope} sum to $1/1000$.
+Thus for $r\ge0$,
+\begin{equation}
+  \begin{aligned}
+    \Pr(R>j+r)&\le \Pr(f_e(H)>r)+\frac{1}{2000},\\
+    \E[R]&\le j+r+\E\bigl[\pos{f_e(H)-r}\bigr]+\frac{35}{1000}.
+  \end{aligned}
+  \label{eq:transfer}
+\end{equation}
 Both suffix terms use the unconditional law of the last $H$ positions.
 
 \subsection{Finite counts and the integer correction}
@@ -144,7 +144,7 @@ expectation.
 
 For a score $\phi$ write $C_\phi(u,y)$ for the sum of $\phi(f_e(u))$
 over binary words of length $u$ with $y$ marks. If $y=0$ the value is
-$\phi(0)$. Otherwise put $d'=\min\{u,\min(y,u+1-y)+e\}$ and
+$\phi(0)$. Otherwise set $d'=\min\bigl\{u,\min\{y,u+1-y\}+e\bigr\}$ and
 $\phi_1(n)=\phi(n+1)$. Removing the first $d'$ letters gives
 \begin{equation}
   C_\phi(u,y)=\sum_{z=0}^{u-d'}\binom{d'}{y-z}C_{\phi_1}(u-d',z).
@@ -152,14 +152,13 @@ $\phi_1(n)=\phi(n+1)$. Removing the first $d'$ letters gives
 \end{equation}
 The mean under fair bits is $2^{-u}\sum_y C_\phi(u,y)$.
 
-\begin{table}[tb]
-  \centering
+\begin{table}
   \caption{The 27 pairs of finite checks for \zcref{eq:majority}.
     Each row bounds suffix length by $V$ and the squared likelihood
     ratio by $Q$. In the last two rows $k$ is the least integer with
   $2^kE>64$.}
   \label{tab:certificate}
-  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrccr@{}}
+  \begin{widetabular}{llrccr}
     \toprule
     Case & $b=L-j$ & $V$ & Allowance tested & $Q$ & Pairs\\
     \midrule
@@ -171,14 +170,14 @@ The mean under fair bits is $2^{-u}\sum_y C_\phi(u,y)$.
     $\lfloor64/2^b\rfloor$ & $2$ & 6\\
     $2\le E<64$, $b<k$ & $b\ge3$, $2^b E\le64$ & $2^b E$ & $E-1$ & $2$ & 11\\
     \bottomrule
-  \end{tabular*}
+  \end{widetabular}
 \end{table}
 
 Take $b=L-j$ and let $a=1$ for $E=1$ and $a=2$ otherwise.
-For fair bits of length $V$ at the allowance in \zcref{tab:certificate},
-let $P$ be the probability that $f$ exceeds $b+7$, and $D$ its mean
-positive excess over $b+a$. We use \zcref{eq:count} and clear
-denominators to verify
+For $V$ independent fair bits, let $F=f_{e'}(V)$ at the allowance
+$e'$ tested in \zcref{tab:certificate}. Set $P=\Pr(F>b+7)$ and
+$D=\E\bigl[\pos{F-(b+a)}\bigr]$. Using \zcref{eq:count} and clearing
+denominators, we verify
 \[
   QP^2\le(93/10000)^2,\qquad QD^2\le(49/20-a)^2 .
 \]
@@ -194,12 +193,12 @@ $H\le m/2$. If $L=0$, one round suffices. If $j=1$ then
 $H\le2^bE$, so for $b\le2$ at most $2^b\le b+2$ suffix rounds
 are needed.
 \begin{itemize}
-  \item For $E=1$ use $j=\max(1,L-10)$. When $j>1$, $b=10$ and
+  \item For $E=1$ use $j=\max\{1,L-10\}$. When $j>1$, $b=10$ and
     $512<x\le1024$. Substitution gives the stated lengths.
     Using $H\le6x/5+6B_j^2$ and $2n+1\le w(n)\le2n+3$, we get
     $3H+2\le m$ for $j=2,3$ and $9H+8\le m$ for $j\ge4$.
     These give the two smaller ratios.
-  \item For $2\le E<64$ take $j=\max(1,L-k)$. At $b=k$,
+  \item For $2\le E<64$ take $j=\max\{1,L-k\}$. At $b=k$,
     $x\le128$ gives $H\le292$ and $e\ge\lfloor64/2^b\rfloor$.
     At $b<k$ we have $j=1$.
   \item For $E\ge64$ take $j=L$. Since $x\le E$ and

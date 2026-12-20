@@ -1,20 +1,20 @@
-\begin{tikzpicture}[chart]
-  \begin{axis}[paper,width=119mm,height=48mm,
+\begin{tikzpicture}
+  \begin{axis}[width=119mm,height=48mm,
       xlabel={Ties among the 512 disagreements},ylabel={Power},
-      xmin=0,xmax=448,ymin=0,ymax=102,xtick={0,64,128,192,256,320,384,448},
-    ytick={0,20,40,60,80,100},yticklabel={\pgfmathprintnumber{\tick}\%}]
+      xmin=0,xmax=448,ymin=0,ymax=102,xtick distance=64,
+    ytick distance=20,yticklabel={\pgfmathprintnumber{\tick}\%}]
     \draw[slate,densely dotted,line width=.95pt]
-    (axis cs:0,80) -- (axis cs:448,80);
+    (0,80) -- (448,80);
     \addplot[ink,line width=1.1pt] table[x=ties,y=large]{figures/power.csv};
     \addplot[slate,dashed,line width=1pt] table[x=ties,y=small]{figures/power.csv};
-    \node[ink] at (axis cs:96,94) {232 labels};
-    \node[slate] at (axis cs:350,73) {80\% target};
-    \node[slate] at (axis cs:174,47) {64 labels};
-    \fill[ink] (axis cs:2,80.268) circle[radius=2.1pt];
-    \draw[ink] (axis cs:2,80.268) -- (axis cs:24,67)
+    \node[ink] at (96,94) {232 labels};
+    \node[slate] at (350,73) {80\% target};
+    \node[slate] at (174,47) {64 labels};
+    \fill[ink] (2,80.268) circle[radius=2.1pt];
+    \draw[ink] (2,80.268) -- (24,67)
     node[right,font=\footnotesize] {Minimum \textbf{80.27\%}};
-    \fill[slate] (axis cs:12,22.923) circle[radius=2.1pt];
-    \draw[slate] (axis cs:12,22.923) -- (axis cs:34,10)
+    \fill[slate] (12,22.923) circle[radius=2.1pt];
+    \draw[slate] (12,22.923) -- (34,10)
     node[right,font=\footnotesize] {Minimum \textbf{22.92\%}};
   \end{axis}
 \end{tikzpicture}

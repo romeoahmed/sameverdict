@@ -1,15 +1,11 @@
-\begin{tikzpicture}[chart,x=4.15mm,y=1.84mm]
-  \pgfplotstableread[col sep=comma]{figures/capacity.csv}\reservations
+\begin{tikzpicture}[x=4.15mm,y=1.84mm]
   \foreach \v in {0,5,10,15,20,25}{
     \draw[guide] (.35,\v) -- (30.6,\v);
     \node[left,tick] at (.35,\v) {\v};
   }
-  \foreach \i in {1,...,30}{
-    \pgfmathtruncatemacro{\rowindex}{\i-1}
-    \foreach \key/\shade in {all/slate!35,both/copper!85,last/ink}{
-      \pgfplotstablegetelem{\rowindex}{\key}\of\reservations
-      \fill[\shade] (\i-.4,0) rectangle (\i+.4,\pgfplotsretval);
-    }
+  \csvreader{figures/capacity.csv}{all=\everyround,both=\both,last=\last}{
+    \foreach \slots/\shade in {\everyround/slate!35,\both/copper!85,\last/ink}
+    \fill[\shade] (\thecsvrow-.4,0) rectangle (\thecsvrow+.4,\slots);
   }
   \foreach \i in {1,6,10,15,20,25,30}
   \node[below,tick] at (\i,0) {\i};

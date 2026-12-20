@@ -1,5 +1,4 @@
-\section{The value of feedback in a random order}
-\label{sec:shuffle}
+\section[label=sec:shuffle]{The value of feedback in a random order}
 
 Fix a tally and put its answers in a uniformly random order.
 The tally is known to the analyst alone. The reviewer must still
@@ -14,10 +13,10 @@ last winning vote. Its distribution gives
 \[
   \Pr(T\le t)=\frac{\binom tk}{\binom mk},
   \qquad
-  \E T=m-\frac{\binom m{k+1}}{\binom mk}=\frac{k(m+1)}{k+1}.
+  \E[T]=m-\frac{\binom m{k+1}}{\binom mk}=\frac{k(m+1)}{k+1}.
 \]
 Here we summed $\Pr(T>t)$ over $0\le t<m$. At zero allowance,
-\zcref{eq:worst} gives $\E R_{\fixed}=(k^2+1)/(k+1)$. The reviewer
+\zcref{eq:worst} gives $\E[R_{\fixed}]=(k^2+1)/(k+1)$. The reviewer
 typically needs almost every vote. Even the best fixed checkpoints
 save only the wait for the first $k-1$ replies.
 
@@ -26,15 +25,15 @@ save only the wait for the first $k-1$ replies.
   $L=\lceil\log_2(m/(e+1))\rceil$, the following bounds hold at every
   binary tally.
   \begin{equation}
-    \E R<L+2.5,\qquad \Pr(R>L+7)<0.01 .
+    \E[R]<L+2.5,\qquad \Pr(R>L+7)<0.01.
     \label{eq:majority}
   \end{equation}
   A one-vote majority maximizes every tail probability and has
-  $\E R=L+O(1)$. Seven is the smallest integer correction valid for
+  $\E[R]=L+O(1)$. Seven is the smallest integer correction valid for
   the probability bound uniformly in $m$ and $e$.
 \end{theorem}
 
-\begin{figure}[tb]
+\begin{figure}
   \centering
   \input{figures/majority}
   \caption{A one-vote majority with no extra purchases. At 1,023 votes,
@@ -51,14 +50,13 @@ this rules out a correction of six. The 99th percentile is exactly
 (\zcref{fig:majority,tab:majority}). Buying the whole panel in one
 round is attractive if the team can risk overspending on easier inputs.
 
-\begin{table}[tb]
-  \centering
+\begin{table}
   \caption{A uniform shuffle of 512 winning and 511 losing votes.
     The first three policies buy the same votes on every draw.
     The last policy may exceed the serial bill. The 99th percentile
   is the first round by which at least 99\% of orders finish.}
   \label{tab:majority}
-  \begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+  \begin{widetabular}{lrrrr}
     \toprule
     & & \multicolumn{3}{c}{Rounds}\\
     \cmidrule(l){3-5}
@@ -70,13 +68,13 @@ round is attractive if the team can risk overspending on easier inputs.
     \addlinespace
     Whole panel & 1,023.00 & 1.00 & 1 & 1\\
     \bottomrule
-  \end{tabular*}
+  \end{widetabular}
 \end{table}
 
 \paragraph{Why the logarithm?}
 Mark the winning votes and let $X(u)$ count marks among the last
 $u$ positions. With $u$ unread votes we need $X(u)$ more marks
-or $u+1-X(u)$ more unmarked votes. Writing $[a]_+=\max(a,0)$,
+or $u+1-X(u)$ more unmarked votes. Writing $a_+=\max\{a,0\}$,
 the next unread length is
 \begin{equation}
   U_e(u)=\pos{\max\{u-X(u),X(u)-1\}-e}.
@@ -95,36 +93,59 @@ leaves a short suffix on which exact counts give the constants in
 \zcref{eq:majority}. \zcref{app:majority} proves the finite bound
 and the reduction to one tally.
 
-\subsection{Two quotas and a credit for ties}
-\label{sec:cutoffs}
+\subsection[label=sec:cutoffs]{Two quotas and a credit for ties}
 
-Each comparison yields a win, a loss or a tie for the challenger.
-Approve the challenger if it wins at least $c_h$ times when the
-\emph{full} panel contains $h$ non-ties. We use \emph{monotone} cutoffs,
-with $0\le c_h\le h+1$ and $c_{h+1}-c_h\in\{0,1\}$. A cutoff of
-$h+1$ forces retention at that count. Assume the rule is nonconstant.
+Each comparison yields a win, a loss, or a tie for the challenger.
+With $h$ non-ties in the \emph{full} panel, approve exactly when the
+challenger wins at least $c_h$ times. We use \emph{monotone cutoffs}
+with $c_0\in\{0,1\}$ and $c_{h+1}-c_h\in\{0,1\}$ for $0\le h<m$.
+Thus $c_h\in\{0,\ldots,h+1\}$, with $h+1$ forcing retention.
+Assume the rule is nonconstant.
 
-After $t$ answers with $w$ wins, $\ell$ losses and $z$ ties, the two
+After $t$ answers with $w$ wins, $\ell$ losses, and $z$ ties, the two
 remaining quotas are
 \begin{equation}
   g_+=c_{m-z}-w,\qquad g_-=m-z+1-c_{m-z}-\ell .
   \label{eq:gaps}
 \end{equation}
-A win reduces the first by one, a loss the second. A tie reduces
-exactly one of them. Approval is certain when $g_+\le0$, even if
-all unread votes are losses. Retention is certain when $g_-\le0$,
-even if they are wins. Otherwise both extremes are possible.
-Consequently $g_++g_-=m+1-t$ and
+A win reduces $g_+$ by one and a loss reduces $g_-$ by one.
+A tie reduces $g_+$ by one if it lowers the cutoff and $g_-$ by one
+otherwise. If $g_+\le0$, approval is certain even if all unread votes
+are losses. If $g_-\le0$, retention is certain even if they are wins.
+Otherwise both verdicts are possible. Thus $g_++g_-=m+1-t$ and
 \[
-  b_x(t)=t+\min(g_+,g_-)\quad(t<T),\qquad
-  d=\min(c_m,m+1-c_m).
+  b_x(t)=t+\min\{g_+,g_-\}\quad(t<T),\qquad
+  d=\min\{c_m,m+1-c_m\}.
 \]
-These formulas implement the policy with two counters and the row
-of a cutoff table.
+The following loop specializes \zcref{thm:greedy} to this rule.
+It needs only the prefix length and two counts, since $\ell=t-w-z$.
 
-Write $\rho=d/(m+1)$ and $q=1-\rho$. A tie earns one unit of
-approval credit if it lowers the cutoff. Suppose for some
-$\theta\in[0,1]$ and $A\ge0$ that every interval of ties satisfies
+\begin{center}
+  \small
+  \begin{tabular}{@{}p{\linewidth}@{}}
+    \toprule
+    \textbf{Greedy batching} \hfill Cutoffs $c_0,\ldots,c_m$, prices $p_j$, allowance $e$, capacities $k_i$\\
+    \midrule
+    Set $t,w,z\gets 0$.\\
+    \textbf{For} $i=1,2,\ldots$\\
+    \quad Compute $g_+,g_-$ from \zcref{eq:gaps}.\\
+    \quad \textbf{If} $g_+\le0$, return \emph{approve}. \quad \textbf{If} $g_-\le0$, return \emph{retain}.\\
+    \quad $b\gets t+\min\{g_+,g_-\}$\\
+    \quad $j\gets\min\{t+k_i,F_e(b)\}$\\
+    \quad Buy positions $t+1,\ldots,j$ together and wait for all replies.\\
+    \quad Add the new wins to $w$ and ties to $z$, then set $t\gets j$.\\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+With unit prices, $F_e(b)=\min\{m,b+e\}$, so choosing the next
+request takes constant time given the counts and cutoff table.
+With arbitrary prices, a binary search of the prefix costs suffices.
+Processing the replies takes linear time in the batch size.
+
+Write $\rho=d/(m+1)$ and $q=1-\rho$. As the tie count rises from $i$
+to $j$, ties contribute $c_{m-i}-c_{m-j}$ units of approval credit.
+Suppose that for some $\theta\in[0,1]$ and $A\ge0$,
 \begin{equation}
   |c_{m-i}-c_{m-j}-\theta(j-i)|\le A\sqrt{j-i}
   \quad(0\le i\le j\le H_0,\ c_{m-j}\le m-j),
@@ -140,11 +161,10 @@ satisfies it with $\theta=1/2$.
   of tallies. Include the binary tally $H_\star$ with exactly $d$
   copies of the sign with smaller initial quota, breaking a tie in
   favor of wins. Let $\E_H$ average over shuffles of $H$ and $R_B$
-  count rounds under a legal policy $B$. Then
+  count rounds under a legal policy $B$. For $0\le e<m$ and $E=e+1$,
   \begin{equation}
-    \min_B\max_H\E_H R_B=\max_H\E_H R
-    =\frac{\log(m/E)}{-\log q}+O_{\delta,A}(1)
-    \quad (E=e+1,\ 0\le e<m).
+    \min_B\max_H\E_H[R_B]=\max_H\E_H[R]
+    =\log_{1/q}(m/E)+O_{\delta,A}(1).
     \label{eq:mean}
   \end{equation}
   For $0<\eta<1$, let $e_r^\star$ be the least allowance with which
@@ -156,12 +176,12 @@ satisfies it with $\theta=1/2$.
     \label{eq:price}
   \end{equation}
   The optimizations allow reviewers to choose IDs. The constants
-  are independent of the panel size, allowance and deadline.
+  are independent of the panel size, allowance, and deadline.
 \end{theorem}
 
 \paragraph{Why the same calculation gives both answers.}
-In the idealized recurrence $u'=qu-e$ for the remaining distance,
-adding $e/\rho$ gives $u'+e/\rho=q(u+e/\rho)$. Taking square roots
+The idealized update $u'=qu-e$ for the remaining distance becomes
+$u'+e/\rho=q(u+e/\rho)$ after a shift. Taking square roots
 turns fluctuations of order $\sqrt u$ into bounded errors. Each
 subsequent step scales them by $\sqrt q<1$. For the upper bound we
 measure distance to $T-1$, the last open position. For the lower
@@ -169,25 +189,26 @@ bound on $H_\star$ we use $m$, since the last required sign is
 typically near the end. \zcref{app:rates} compares both paths at
 deterministic lengths.
 
-A final batch suffices once at most $E$ answers separate us from the
-serial stop. This gives the scale $q^r m\approx E$.
-Solving instead for the allowance that makes the ideal distance
-zero gives $q^r(m+e/\rho)=e/\rho$, or $e=\pi_r$.
+Once the serial stop is within $E$ answers, one more batch suffices.
+The distance scale $q^r m=E$ gives the leading term
+$r=\log_{1/q}(m/E)$ in \zcref{eq:mean}.
+For a fixed deadline, setting the ideal distance to zero gives
+$q^r(m+e/\rho)=e/\rho$, or $e=\pi_r$.
 The error in $\sqrt e$ remains bounded. This explains why the
 estimate is most informative when the required allowance is large.
 
 \paragraph{A seven-round deadline.}
-For $1{,}000{,}001$ votes, the leading estimate is
-$m/[2(2^7-1)]\approx3{,}937$. To finish within seven rounds on
+For a majority vote on $m=1{,}000{,}001$ ballots, \zcref{eq:price} gives
+$\pi_7=m/[2(2^7-1)]\approx3{,}937$. To finish within seven rounds on
 99\% of shuffles at \emph{every tally}, an allowance of at least
 3,309 extra votes is necessary and 4,386 suffice (\zcref{app:rates}).
 Covering \emph{every order} requires an allowance of 71,428 by
 \zcref{eq:worst}. Actual excess spending depends on the last batch.
 
 \paragraph{Why the tie condition matters.}
-Take $m=2k-1$ and set $c_{m-t}=m+1-\max(k,t+1)$ for $0\le t<m$,
+Take $m=2k-1$ and set $c_{m-t}=m+1-\max\{k,t+1\}$ for $0\le t<m$,
 with $c_0=1$. These cutoffs have the required unit steps.
-On an all-tie panel the smaller gap is $\max(k,t+1)-t$ until the
+On an all-tie panel the smaller gap is $\max\{k,t+1\}-t$ until the
 last answer. Thus every shuffle follows the worst path even with
 equal initial quotas. A random order alone cannot give a logarithmic
 bound for every cutoff table.

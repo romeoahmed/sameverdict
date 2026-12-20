@@ -1,7 +1,7 @@
-\DocumentMetadata{lang=en-US}
+\DocumentMetadata{language=en-US}
 \documentclass[a4paper,11pt]{article}
 
-\usepackage[american]{babel}
+\usepackage{babel}
 \usepackage[width=148mm,top=25mm,bottom=29mm]{geometry}
 \usepackage{amsmath}
 \usepackage{fontspec}
@@ -10,47 +10,48 @@
 \setmonofont{NewCMMono10-Book.otf}
 \usepackage{microtype}
 \usepackage{keytheorems}
+
 \usepackage{booktabs}
+\usepackage{csvsimple}
 \usepackage{pgfplots}
-\pgfplotsset{compat=1.18}
 \input{figures/style}
 
 \usepackage{csquotes}
 \usepackage[style=numeric-comp,sorting=none,giveninits=true,maxbibnames=5,minbibnames=3]{biblatex}
 \addbibresource{references.bib}
-\renewcommand*{\bibfont}{\small}
+\renewcommand*{\bibfont}{\footnotesize}
 \AtBeginBibliography{\urlstyle{rm}\raggedright}
-\DeclareFieldFormat{doi}{%
-  \mbox{\mkbibacro{DOI}\addcolon\space\href{https://doi.org/#1}{\nolinkurl{#1}}}%
-}
-\setlength{\bibitemsep}{.2\baselineskip}
+% Keep the DOI label and link together, using the bibliography style inside the box.
+\savefieldformat{doi}
+\DeclareFieldFormat{doi}{\mbox{\restorefieldformat{doi}\printtext[doi]{#1}}}
+
 \usepackage{hyperref}
 \usepackage{zref-clever}
-\hypersetup{
-  colorlinks,allcolors=ink,
-  pdftitle={SameVerdict: Fewer Rounds with the Same Labels},
-  pdfauthor={Yuxuan Wang, Chunyan Chen, Yingzhuo Zi, Chen'en Yang, Yingcong Ye}
-}
 \zcsetup{cap}
 \input{notation}
 
-\pagestyle{headings}
-\newcommand{\runninghead}[1]{\markright{\normalfont\small\color{slate}SameVerdict\quad\textit{#1}}}
-\renewcommand{\sectionmark}[1]{}
-\widowpenalty=10000
-\clubpenalty=10000
+\newcommand{\papername}{SameVerdict}
+\newcommand{\papersubtitle}{Fewer Rounds with the Same Labels}
+\newcommand{\paperauthors}{Yuxuan Wang, Chunyan Chen, Yingzhuo Zi, Chen'en Yang, Yingcong Ye}
+\hypersetup{
+  colorlinks,allcolors=ink,
+  pdftitle={\papername: \papersubtitle},
+  pdfauthor={\paperauthors}
+}
+
+\pagestyle{myheadings}
+\NewDocumentCommand{\runninghead}{m}{\markright{\normalfont\small\color{slate}\papername\quad\textit{#1}}}
 
 \begin{document}
 \thispagestyle{empty}
-\enlargethispage{\baselineskip}
-\runninghead{Fewer Rounds with the Same Labels}
+\runninghead{\papersubtitle}
 
 \begin{center}
-  {\huge\bfseries SameVerdict\par}
+  {\huge\bfseries \papername\par}
   \smallskip
-  {\Large Fewer Rounds with the Same Labels\par}
+  {\Large \papersubtitle\par}
   \bigskip
-  Yuxuan Wang \quad Chunyan Chen \quad Yingzhuo Zi \quad Chen'en Yang \quad Yingcong Ye\par
+  {\large \paperauthors\par}
   \smallskip
   Great Bay University\par
   \medskip
@@ -59,23 +60,26 @@
 
 \begin{abstract}
   \noindent
-  A serial model comparison can stop as soon as the remaining labels
-  cannot change the verdict. Which labels can we request in parallel
-  without buying any that the serial review would skip?
-  For a fixed order, requesting all labels through the earliest
-  possible stop minimizes the number of rounds on every input.
-  If every answer sequence is possible and only counts matter,
-  adaptive batching and optimal fixed checkpoints have the same
-  worst-case round count.
-  Yet for a one-vote majority among $m$ votes in uniformly random
-  order, adaptive batching reduces the mean from $m/2+O(1)$ rounds
-  to $\log_2 m+O(1)$. We determine how many extra labels a deadline
-  requires and derive sharp bounds on round savings from serial stops
-  and verdicts alone. For each of 95 Arena model pairs, we average
-  over all ordered samples of 64 archived votes. The mean falls from
-  26.86 rounds with fixed checkpoints to 5.74 with adaptive batching.
-  Both buy exactly the same votes on every draw. Retaining the
-  incumbent accounts for 15.08 of the 21.12 rounds saved.
+  A serial model comparison stops as soon as the remaining labels
+  cannot change the verdict. Can we request labels in parallel while
+  preserving the verdict and never exceeding the serial bill?
+  With a fixed order and unlimited capacity, requesting all labels
+  through the earliest possible stop minimizes rounds on every input.
+  If all answer sequences are feasible, only counts matter, and prices
+  are positive, even a policy free to choose whom to ask must buy
+  exactly the labels the serial review would buy. Adaptive
+  batching and optimal fixed checkpoints then tie in the worst case.
+  Yet for a one-vote majority among $m$ uniformly shuffled votes,
+  feedback cuts the mean from $m/2+O(1)$ rounds to $\log_2 m+O(1)$.
+  We bound savings from serial logs and determine the capacity needed
+  to reach a target power by a deadline. Lean 4 proofs cover the
+  scheduling guarantees and finite probability bounds. We replay 158
+  comparisons spanning classification, translation, and human preferences.
+  For each of 95 Arena model pairs, we average over all ordered samples
+  of 64 votes. The mean falls from 26.86 rounds with fixed checkpoints
+  to 5.74 with adaptive batching. Feedback saves more rounds when the
+  challenger is approved, but approval occurs on only 22.40\% of draws.
+  Retentions account for 15.08 of the 21.12 rounds saved on average.
 \end{abstract}
 
 \input{sections/introduction}
@@ -89,9 +93,8 @@
 \input{sections/discussion}
 
 \clearpage
-\section*{Author contributions}
-\addcontentsline{toc}{section}{Author contributions}
-\runninghead{Author contributions}
+\renewcommand{\sectionmark}{\runninghead}
+\section[unnumbered=true]{Author contributions}
 Roles follow the \href{https://credit.niso.org/}{CRediT taxonomy}.
 
 \begin{flushleft}
@@ -115,44 +118,30 @@ Roles follow the \href{https://credit.niso.org/}{CRediT taxonomy}.
   labeling costs in the preliminary study).
 \end{flushleft}
 
-\section*{Use of generative AI}
-\addcontentsline{toc}{section}{Use of generative AI}
+\section[unnumbered=true]{Use of generative AI}
 We used OpenAI Codex to help review the literature, develop mathematical
-arguments, formalize selected proofs in Lean 4, design experiments,
+arguments, formalize proofs in Lean 4 (\zcref{sec:verification}), design experiments,
 write code, and analyze the results. We also used it to draft and
 revise the manuscript and prepare the figures. We take full
 responsibility for the accuracy and integrity of this work.
 
-\section*{\refname}
-\addcontentsline{toc}{section}{\refname}
 \runninghead{\refname}
-\printbibliography[heading=none]
+\printbibliography[heading=bibintoc]
 
 \clearpage
 \appendix
+\section[unnumbered=true]{Appendix}
 \renewcommand{\sectionmark}[1]{\runninghead{Appendix \thesection\quad #1}}
-\section*{Appendix}
-\addcontentsline{toc}{section}{Appendix}
-\runninghead{Appendix}
-\newcommand{\appendixentry}[1]{%
+\NewDocumentCommand{\appendixentry}{m}{%
   \par\noindent\hyperref[app:#1]{\ref*{app:#1}\quad\nameref*{app:#1}\dotfill\pageref*{app:#1}}\par%
 }
-\appendixentry{order}
-\appendixentry{rates}
-\appendixentry{majority}
-\appendixentry{paths}
-\appendixentry{statistics}
-\appendixentry{design}
-\appendixentry{evidence}
-
-\input{appendix/ordering}
-\input{appendix/rates}
-\input{appendix/majority}
-\input{appendix/paths}
-\input{appendix/statistics}
-\clearpage
-\input{appendix/design}
-\clearpage
-\input{appendix/evidence}
+\NewDocumentCommand{\appendixfile}{m}{\clearpage\input{appendix/#1}}
+\NewDocumentCommand{\printappendices}{>{\SplitList{,}}m}{%
+  \ProcessList{#1}{\appendixentry}
+  \subsection*[label=app:symbols]{Notation}
+  \input{appendix/symbols}
+  \ProcessList{#1}{\appendixfile}
+}
+\printappendices{ordering,rates,majority,paths,statistics,design,evidence}
 
 \end{document}

@@ -16,14 +16,13 @@ we need all four?
 \begin{figure}[ht]
   \centering
   \input{figures/votes}
-  \caption{Both orders give the same 8--7 verdict and require all 15
-    votes. Each box is one adaptive request. The best fixed schedule
-    takes eight rounds in either order. Filled circles favor replacement
-  and open circles favor retention.}
+  \caption{All three schedules buy all 15 votes in both orders.
+    Each box marks one adaptive request. Filled circles favor replacement
+  and open circles favor retention. Replacement wins 8--7 either way.}
   \label{fig:votes}
 \end{figure}
 
-Changing only the order of the votes doubles the number of rounds
+Changing only the order of the votes doubles the adaptive round count
 in \zcref{fig:votes}. With 1,023 voters the gap is much larger.
 Alternating votes take just ten rounds. A run of 511 votes for one
 side, followed by 511 for the other and a final vote for the first
@@ -31,21 +30,16 @@ side, takes 512. Both counts are optimal if we must respect the order
 and never pay more than a serial review would cost.
 
 \paragraph{What is the cost of waiting?}
-An evaluation team might release a batch of annotation tasks, wait
-for the answers and use them to decide how many tasks to release
-next. Each request and its replies count as one round. The team pays
-for the entire batch when it makes the request. We count rounds,
-whose duration may depend on batch size.
+An evaluation team releases a batch of annotation tasks, waits for
+the replies, and uses them to choose the next batch size. Each such
+exchange takes one round. The team pays for the entire batch when it
+makes the request, even if the first reply settles the question.
 
-In an earlier study, a sequential test and a fixed-sample test
-sometimes disagreed on whether to adopt a new policy, even when
-offered the same examples in the same order.\footnote{See the
-  \href{https://github.com/romeoahmed/sameverdict/blob/2c7717eef97fbe4ec6de479aa07b97c0ce3c0339/docs/prospective.md\#L82-L98}{archived comparison of sequential and fixed-sample audits}
-(KnowWhen v0.3.0, \S3).}
-To isolate the effect of batching, we hold the decision rule fixed.
-
-Under classical curtailed inspection~\cite{shah1972,corlay2026}, a
-serial reviewer stops as soon as all completions agree. We require
+On the same data, a sequential test can approve the challenger while
+a fixed-sample test at the same level retains the incumbent.
+To isolate the effect of batching, we fix the full-panel
+decision rule. Under classical curtailed inspection~\cite{shah1972,eisenberg1980},
+a serial reviewer stops as soon as all completions agree. We require
 the full-panel verdict and the serial bill on \emph{every} input.
 Averages can hide large costs. Buying all 1,023 votes costs about
 one extra vote on average for a uniformly shuffled 512--511 split,
@@ -53,11 +47,11 @@ but 511 extra on a unanimous vote.
 
 \paragraph{How much is feedback worth?}
 A fixed schedule checks for a verdict at positions chosen in advance.
-An adaptive schedule can also use the replies to choose its next
+An adaptive schedule also uses the replies to choose its next
 checkpoint. Our rule asks \emph{How soon could the decision become
 final?} Buying through that position minimizes rounds on each input
 in the given order. Suppose every answer sequence is feasible, only
-counts matter and prices are positive. Even a reviewer free to choose
+counts matter, and prices are positive. Even a reviewer free to choose
 whom to ask must buy exactly the serial set to stay within the serial
 bill on every input.
 
@@ -70,16 +64,26 @@ are 511.00 and 11.60 rounds. We give a sharp integer correction to
 the logarithmic 99\% deadline and extend the rate calculation to
 asymmetric decisions with ties.
 
-\paragraph{What can an evaluation team use?}
-A log may say who won and how many labels the reviewer bought.
-The two rows in \zcref{fig:votes} show what it leaves out. We derive
-the range of round counts consistent with such a record. For the
-paired tests we study, adding the number of ties recovers the
-conditional distribution under exchangeable order.
+\paragraph{How should a team plan a review?}
+Tracking the earliest possible stop tells us how to batch requests
+(\zcref{sec:batching,sec:feedback,sec:shuffle}) and how much extra
+spending a deadline requires (\zcref{sec:deadline}). A log of winners
+and serial stops cannot distinguish the two orders in \zcref{fig:votes}.
+We bound the savings compatible with such a log and show when recording
+ties recovers the distribution of rounds (\zcref{sec:logs}).
 
-For a new comparison, we connect the capacity needed by a deadline
-to the power of the test. In one design a verdict arrives within six
-rounds on over 99\% of draws, yet a challenger saving 64 errors in
-512 disagreements can still have less than a one-in-four chance of
-approval. We then measure the effect of feedback on 158 comparisons
-in classification, translation and human preferences.
+For a new comparison, the question is whether a real improvement
+will be detected in time. In \zcref{sec:test}, a verdict arrives
+within six rounds on over 99\% of draws, yet a challenger saving
+64 errors in 512 disagreements can have less than a one-in-four
+chance of approval. We study both outcomes across 158 comparisons
+(\zcref{sec:study}).
+
+\paragraph{Verification.}
+We formalized the scheduling guarantees, finite probability bounds,
+and test design criteria in Lean 4, including the integer checks for
+the sharp majority deadline (\zcref{sec:verification}). The
+\texttt{sameverdict} package uses only the Python standard library.
+It checks the requests, charges, and verdict against trusted answers
+for the purchased labels. Lean does not verify the Python code or
+the empirical results.

@@ -1,8 +1,12 @@
-\section{Buying by identity}
-\label{app:order}
+\section[label=app:ordering]{Buying by identity}
 
-We prove \zcref{thm:ids} and give its population version. Fix any
-independent random seed of a reviewer whose decisions and cap are
+The two parts of \zcref{thm:ids} use different ways to fill in
+unobserved answers. To force a purchase, we keep two assignments
+indistinguishable until the reviewer buys a particular ID. To compare
+round counts under a shuffle, we reorder each assignment so that the
+reviewer reads a prefix.
+
+Fix any independent random seed of a reviewer whose decisions and cap are
 valid for every input. Write $z$ for the public assignment and $y$
 for the answers in query order. Use a fixed ordering within each
 committed batch. After stopping, append the unused IDs in public order.
@@ -69,7 +73,7 @@ comparison.
 \subsection{Uniform placement and arbitrary allowance}
 
 Assume now that $p_1\le\cdots\le p_m$. After $t$ replies in query
-order put $b=b_y(t)$. Some purchased IDs may lie outside $[b]$.
+order set $b=b_y(t)$. Some purchased IDs may lie outside $[b]$.
 Keep those answers in place and copy each into a vacant position
 inside $[b]$. Fill the remaining $b-t$ vacancies with the rest of a
 fastest certificate. This public assignment preserves every reply
@@ -85,8 +89,8 @@ Since $\phi$ preserves verdict and is a bijection, averaging proves
 \zcref{thm:ids}. For any nonempty finite family $\mathcal H$ of
 histograms and any loss $\ell(v,r)$ nondecreasing in $r$,
 \[
-  \min_A\max_{H\in\mathcal H}\E_H\ell(D,R_A)
-  =\max_{H\in\mathcal H}\E_H\ell(D,R).
+  \min_A\max_{H\in\mathcal H}\E_H[\ell(D,R_A)]
+  =\max_{H\in\mathcal H}\E_H[\ell(D,R)].
 \]
 Here $\E_H$ uses uniform placements. Charging one for a late decision
 or a verdict outside a desired set covers timely approval.
@@ -109,8 +113,9 @@ uniform assignments. Conditional on the drawn IDs and panel counts,
 that average obeys the uniform-placement comparison above. This proves
 minimax optimality over assignments even with access to the drawn IDs.
 
-The price order matters. For an OR with prices $(1,3,1,1)$, capacity
-two and $e=2$, public greedy takes three rounds on all zeros. Buying
+\paragraph{Why price order matters.}
+For an OR with prices $(1,3,1,1)$, capacity
+two, and $e=2$, public greedy takes three rounds on all zeros. Buying
 $(1,3)$, then $(2,4)$ if necessary, always takes at most two.
 The second batch implies a public stop of at least two, so its total
 bill of six is legal.

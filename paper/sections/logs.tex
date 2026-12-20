@@ -1,7 +1,6 @@
-\section{What an old review can tell us}
-\label{sec:logs}
+\section[label=sec:logs]{What an old review can tell us}
 
-Suppose the 64-vote test above approved a model at vote 60.
+Suppose the 64-vote test in \zcref{sec:deadline} approved a model at vote 60.
 The log contains just the verdict and the stop. Would batching have
 helped? With no extra spending and unlimited capacity, fixed
 checkpoints take $60-26+1=35$ rounds. Greedy batching could take anywhere
@@ -13,11 +12,12 @@ saving would be zero.
 
 Fix the rule and let the missing answers vary freely. For the cutoffs
 in \zcref{eq:gaps}, let $s$ be the stop and $q$ the initial quota of
-the recorded verdict. Set $n=m+1$, $p=n-q$ and $h=n-s$. The other
-verdict needs $p$ votes without ties. We have $q\le s$ and $d=\min(p,q)$.
+the recorded verdict. Set $n=m+1$ and $p=n-q$. The opposite quota
+starts at $p$ and ends at $\Delta=n-s$, since each reply reduces
+one quota by one. We have $q\le s$ and $d=\min\{p,q\}$.
 
 One compatible input maximizes $b_x(t)$ at every $t\le s$. Its path
-is $\min(s,B_+(t))$. Before clipping at $s$, the path and its
+is $\min\{s,B_+(t)\}$. Before clipping at $s$, the path and its
 greedy endpoints, starting at $u_0=0$, are
 \begin{equation}
   B_+(t)=\min\{t+d,\lfloor(n+t)/2\rfloor\},\quad
@@ -29,18 +29,18 @@ sum of the remaining quotas. With zero allowance and unlimited
 capacity, $u_i=B_+(u_{i-1})$.
 
 \begin{theorem}[note=Reading a serial record,label=thm:log]
-  Assume unit prices, zero allowance and unlimited capacity. Over
+  Assume unit prices, zero allowance, and unlimited capacity. Over
   all inputs consistent with the recorded stop and verdict, greedy
   batching attains exactly the integer round counts in the interval
   \begin{equation}
-    \min\{i:u_i\ge s\}\ \le R\le\
-    \max\left\{\left\lceil\frac qh\right\rceil,
-    \left\lceil\frac qp\right\rceil+p-h\right\}.
+    \min\{i:u_i\ge s\}\le R\le
+    \max\left\{\left\lceil\frac q\Delta\right\rceil,
+    \left\lceil\frac qp\right\rceil+p-\Delta\right\}.
     \label{eq:log}
   \end{equation}
 \end{theorem}
 
-\begin{figure}[!ht]
+\begin{figure}[ht]
   \centering
   \input{figures/stops}
   \caption{An approval at vote 60 guarantees a saving of at least
@@ -53,28 +53,28 @@ capacity, $u_i=B_+(u_{i-1})$.
 \paragraph{Which order takes the most rounds?}
 Suppose $q>p$. To reach zero first, the initially larger quota has
 to meet the other quota. Let their common remaining value at a
-meeting be $w$, so $h\le w\le p$. The slowest path through this
+meeting be $w$, so $\Delta\le w\le p$. The slowest path through this
 meeting starts with $p$ purchases. It then advances by $w$ at a
 time up to position $n-w$, shortening the last such step if needed,
 and buys one at a time thereafter. Its round count is
 \[
   1+\left\lceil\frac{n-w-p}{w}\right\rceil+s-(n-w)
-  =\left\lceil\frac qw\right\rceil+w-h.
+  =\left\lceil\frac qw\right\rceil+w-\Delta.
 \]
-Since $q/w+w-h$ is convex, it attains its maximum at $w=h$ or
-$w=p$. The same endpoint maximizes its ceiling.
+The convex function $q/w+w-\Delta$ attains its maximum at $w=\Delta$
+or $w=p$. Taking ceilings preserves this ordering.
 When $q\le p$ no meeting is needed, and fixed checkpoints are
 attainable. For the record in \zcref{fig:stops},
-$(q,p,h)=(39,26,5)$ gives the two candidates 8 and 23.
+$(q,p,\Delta)=(39,26,5)$ gives the two candidates 8 and 23.
 \zcref{app:paths} proves attainability, fills the intermediate
-counts by adjacent swaps and extends the bounds to prices,
-allowances and capacity limits.
+counts by adjacent swaps, and extends the bounds to prices,
+allowances, and capacity limits.
 
 \paragraph{From one record to a distribution.}
-Choose the fastest compatible order for every record, or choose the
-slowest for every record. For given prices, capacity and allowance,
-each choice attains one extreme of the completion probability at
-all deadlines. Averaging the endpoints gives sharp mean bounds.
+For fixed prices, capacities, and allowance, choosing the fastest
+compatible order for each record maximizes the completion probability
+at every deadline. Choosing the slowest minimizes it (\zcref{eq:guarantee}).
+Averaging the endpoints gives sharp mean bounds.
 A known tally can narrow them.
 
 Passing every deadline check need not make a distribution possible.
@@ -95,13 +95,14 @@ $n-s$. Hence the numbers of wins $a$ and losses $\ell$ are
   \ell=s-z-a .
   \label{eq:hist}
 \end{equation}
-Given a record $\mathcal E=(s,v,z)$ of positive probability, all
-orders of these counts that first decide at $s$ are equally likely.
+Let $\mathcal E$ be the event that the log records $(s,v,z)$, with
+$\Pr(\mathcal E)>0$. Conditional on $\mathcal E$, all orders of
+these counts that first decide at $s$ are equally likely.
 Let $K_{\mathcal E}(r,j)$ count those for which greedy batching
 takes $r$ rounds and buys $j$ units. Then
 \begin{equation}
   \Pr(R=r,J=j\mid\mathcal E)
-  =\frac{K_{\mathcal E}(r,j)}{\sum_{i,k}K_{\mathcal E}(i,k)} .
+  =\frac{K_{\mathcal E}(r,j)}{\sum_{i,k}K_{\mathcal E}(i,k)}.
   \label{eq:replay}
 \end{equation}
 Greedy commits to $J$ units before reply $s$. Qualifying prefixes
@@ -112,4 +113,6 @@ For a four-of-seven majority, approval at six implies three wins in
 the first five. Six of ten orders split the first four evenly, giving
 two rounds with probability $3/5$ and three with probability $2/5$.
 The tie count is redundant here but can matter for the sign test
-(\zcref{app:allocation}). Omitting slow runs can bias either replay.
+(\zcref{app:allocation}). Both replay methods require care when
+aggregating records, since a log that omits slow reviews can
+overstate how often a deadline is met.

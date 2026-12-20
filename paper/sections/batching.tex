@@ -1,23 +1,24 @@
-\section{How many labels can we request at once?}
-\label{sec:batching}
+\section[label=sec:batching]{How many labels can we request at once?}
 
-Fix an ordered panel of $m$ units. A unit can be one annotation or two
-scores that must be purchased together. An input $x$ lists the answers
-in panel order. The rule $D$ assigns a verdict to every feasible input.
-Write $y\sim_t x$ when the first $t$ answers agree. All minima over
-inputs below range over feasible completions. The serial stop is
+Fix an ordered panel of $m$ units, each purchased as a whole.
+A unit might be a single annotation or a pair of scores. For each
+feasible list $x$ of answers in panel order, the rule $D$ specifies a
+verdict $D(x)$. For feasible inputs, write $y\sim_t x$ if the first
+$t$ answers agree. The \emph{serial stop} is
 \begin{equation}
   T(x)=\min\{t: D(y)=D(x)\text{ for all }y\sim_t x\}.
   \label{eq:stop}
 \end{equation}
 Here $0\le t\le m$. A prefix with $t<T(x)$ is \emph{open}. It has two
 completions with different verdicts, so no exact reviewer can stop
-there. A constant decision requires no labels.
+there. A constant decision requires no labels. The
+\hyperref[app:symbols]{notation guide} collects the symbols used across sections.
 
 \subsection{The largest safe batch}
 
-A policy chooses a nonempty block of the next unread units using only
-the replies it has received. It must return $D(x)$ for every $x$.
+A \emph{prefix policy} uses the replies so far to decide whether to
+stop or request a nonempty block of the next unread units. It is
+legal if it returns $D(x)$ and respects the resource limits on every input.
 For now, each unit costs one, batches have unlimited capacity, and we
 permit no extra purchases. Every legal policy must therefore stop
 at exactly $T(x)$. The policy does not know this position in advance.
@@ -43,13 +44,13 @@ In a majority vote with an odd number of voters, suppose the two sides
 need $a$ and $b$ more votes to win. With $u$ votes left, $a+b=u+1$.
 The largest safe batch has size
 \[
-  \min(a,b)=\frac{u+1-|a-b|}{2}.
+  \min\{a,b\}=\frac{u+1-|a-b|}{2}.
 \]
 With the score tied, we can buy $(u+1)/2$ votes at once.
 When either side needs just one vote, the next batch must be a
 singleton. \zcref{fig:paths} shows how this difference accumulates.
 
-\begin{figure}[htb]
+\begin{figure}[ht]
   \centering
   \input{figures/paths}
   \caption{How the first split determines the next request.
@@ -59,7 +60,7 @@ singleton. \zcref{fig:paths} shows how this difference accumulates.
   \label{fig:paths}
 \end{figure}
 
-\subsection{Prices, capacity and an allowance}
+\subsection{Prices, capacity, and an allowance}
 
 Fix positive integer prices $p_j$ and round capacities $k_i$ in advance.
 The first $t$ units cost $P(t)=\sum_{j=1}^t p_j$.
@@ -108,14 +109,14 @@ verdict is fixed on each input. For $e>0$ the last batch may overshoot
 $T$. Among policies with the same allowance, the fastest one can
 spend more than a slower alternative.
 
-\paragraph{Computing the next request.}
-The evaluator can signal a verdict when the decision is final
-and otherwise report the size of the next batch. More generally,
-a summary of the replies suffices to reproduce the greedy requests
-if and only if two reachable open histories with the same summary,
-length and round always give the same $J_i$. Include any remembered
-summaries in this comparison. Necessity follows because the next
-request must be identical. Sufficiency follows by induction.
-For an arbitrary rule the minimization in \zcref{eq:endpoint} may be
-expensive. For the voting rules below two running counts suffice once
-the cutoff table is known.
+\paragraph{What must the scheduler know?}
+Once the reviewer signals that the decision is still open, the
+scheduler need only know the next endpoint. A summary of the replies
+suffices exactly when any two reachable open histories with the same
+round, prefix length, and scheduler state give the same $J_i$.
+The state includes any earlier summaries the scheduler retains.
+If the endpoints differ, one request cannot serve both histories.
+If they agree, induction reproduces every greedy request.
+Computing \zcref{eq:endpoint} can be expensive for a general rule.
+For the voting rules in \zcref{sec:cutoffs}, two running counts and
+a cutoff table suffice.

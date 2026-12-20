@@ -1,26 +1,27 @@
-\begin{tikzpicture}[chart]
-  \begin{axis}[paper,width=116mm,height=52mm,
+\begin{tikzpicture}
+  \pgfplotstableread{figures/stops.csv}\stopsdata
+  \begin{axis}[width=116mm,height=52mm,
       xlabel={Serial stop on approval},ylabel={Rounds},
       xmin=38,xmax=65,ymin=0,ymax=40,xtick={39,44,48,52,56,60,64},
-    ytick={0,10,20,30,40}]
-    \fill[slate!8] (axis cs:59.5,0) rectangle (axis cs:60.5,40);
-    \addplot[fixed] table[x=stop,y=fixed]{figures/stops.csv};
+    ytick distance=10]
+    \fill[slate!8] (59.5,0) rectangle (60.5,40);
+    \addplot[fixed] table[x=stop,y=fixed]{\stopsdata};
     \addplot[only marks,mark=*,mark size=1pt,color=ink,
       error bars/.cd,y dir=plus,y explicit,
     error mark=none,error bar style={ink!60,line width=1pt}]
-    table[x=stop,y=first,y error=spread]{figures/stops.csv};
+    table[x=stop,y=first,y error=spread]{\stopsdata};
     \addplot[only marks,mark=*,mark size=1pt,color=ink]
-    table[x=stop,y=last]{figures/stops.csv};
+    table[x=stop,y=last]{\stopsdata};
     \addplot[adaptive,mark=*,mark size=2pt,line width=1.6pt]
     coordinates {(60,4) (60,23)};
-    \draw[slate,line width=.8pt] (axis cs:60,23) -- (axis cs:60,35);
-    \fill[copper] (axis cs:60,35) circle[radius=2pt];
-    \node[copper] at (axis cs:46,27) {Fixed checkpoints};
-    \node[ink] at (axis cs:44.4,13.3) {Greedy range};
-    \node[value,copper,anchor=south east] at (axis cs:60,35) {35};
-    \node[value,ink,anchor=south east] at (axis cs:60,23) {23};
-    \node[value,ink,anchor=north east] at (axis cs:60,4) {4};
-    \draw[slate] (axis cs:60,28) -- (axis cs:58.4,28)
+    \draw[slate,line width=.8pt] (60,23) -- (60,35);
+    \fill[copper] (60,35) circle[radius=2pt];
+    \node[copper] at (46,27) {Fixed checkpoints};
+    \node[ink] at (44.4,13.3) {Greedy range};
+    \node[value,copper,anchor=south east] at (60,35) {35};
+    \node[value,ink,anchor=south east] at (60,23) {23};
+    \node[value,ink,anchor=north east] at (60,4) {4};
+    \draw[slate] (60,28) -- (58.4,28)
     node[left,slate,font=\footnotesize] {\textbf{12} saved};
   \end{axis}
 \end{tikzpicture}

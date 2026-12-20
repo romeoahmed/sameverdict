@@ -1,9 +1,10 @@
-\section{Calibration and the credit for a tie}
-\label{app:statistics}
+\section[label=app:statistics]{Calibration and the credit for a tie}
 
-This appendix justifies using \zcref{thm:rate} for the conditional
-test. A tie can act like either sign in a single request. We must
-bound its cumulative effect over \emph{every interval} of tie counts.
+To apply \zcref{thm:rate}, we must show that a block of ties earns
+roughly half its length in approval credit, wherever the block begins.
+A bound on the cutoff in each row separately is too coarse for short
+blocks. We locate the null population with the largest tail, compare
+rows two draws apart, and combine short blocks to cover any interval.
 Throughout, $U=N-m$ and the level $0<\alpha<1$ are fixed.
 
 \subsection{The maximizing null population}
@@ -84,18 +85,21 @@ direction. Suppress $k$ in the notation and put $t=h-k+1$ to get
 
 \paragraph{Shifting by two rows.}
 For a boundary urn $(w,r)=(r+k,r)$ let
-$M(h,a)=\binom wa\binom r{h-a}$ and use $T=T_{w,r}(h,a)$,
+$M(h,a)=\binom wa\binom r{h-a}$ and use $H=H_{w,r}(h,a)$,
 $Z=\binom nh$, $M=M(h,a)$, $P=M(h+1,a)$. Primes add one win,
-one loss, two draws and one required win. For $X=(h+2)(h+1)$,
-$Y=(n+2)(n+1)$ and $D=2a-h-k>0$,
-\begin{align}
-  XT'&=YT+\Gamma P,\qquad XZ'=YZ,\label{eq:shift}\\
-  \Gamma&=(n+2)a-(h+1)(r+1)
-  =(r+1)(D-1)+k(r+1+a).\nonumber
-\end{align}
+one loss, two draws, and one required win. For $X=(h+2)(h+1)$,
+$Y=(n+2)(n+1)$, and $D=2a-h-k>0$,
+\begin{equation}
+  \begin{aligned}
+    XH'&=YH+\Gamma P,\qquad XZ'=YZ,\\
+    \Gamma&=(n+2)a-(h+1)(r+1)
+    =(r+1)(D-1)+k(r+1+a).
+  \end{aligned}
+  \label{eq:shift}
+\end{equation}
 Indeed inserting the loss first gives the intermediate tail
-$V=T_{w,r+1}(h+1,a)$. Counting subsets with one marked draw gives
-$(h+1)V=(n+1)T+aP$ and $(h+2)T'=(n+2)V-(r+1)P$.
+$V=H_{w,r+1}(h+1,a)$. Counting subsets with one marked draw gives
+$(h+1)V=(n+1)H+aP$ and $(h+2)H'=(n+2)V-(r+1)P$.
 Eliminating $V$ gives \zcref{eq:shift}.
 Since $\Gamma\ge0$, the normalized tail does not decrease.
 Apply this with $a=c_{h+2}-1$ to a maximizing boundary urn for
@@ -139,16 +143,16 @@ and $\Gamma\le(w+1)(D+2k)$. Hence
   &\le 7tD(r+1)+2tk+2tkD\\
   &\le 8D(t+k)(r+1),
 \end{align*}
-using the bound on $kL$, $D\ge1$ and $t\le2(r+1)$. Since
+using the bound on $kL$, $D\ge1$, and $t\le2(r+1)$. Since
 $t+k=h+1$ and $a+1\le h+2$, we have
 \[
   t\Gamma P\le8DXM',\qquad tYM\le X(t+2)M'.
 \]
 
 Index the shifts by $i$ and put $t_i=t_0+2i$. Beginning with
-$T_0\le\alpha Z_0$, induction gives
+$H_0\le\alpha Z_0$, induction gives
 \[
-  t_0^2(T_i-\alpha Z_i)\le 8iD\,t_i M_i .
+  t_0^2(H_i-\alpha Z_i)\le 8iD\,t_i M_i .
 \]
 Indeed multiply the old estimate by $Y$ and apply \zcref{eq:shift}.
 The two preceding inequalities bound the inherited contribution by
