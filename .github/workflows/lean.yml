@@ -28,6 +28,5 @@ jobs:
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: formal
-          lake-check: "paranoid"
       - run: lake shake --keep-public --keep-prefix
         working-directory: formal

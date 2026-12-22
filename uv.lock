@@ -249,7 +249,7 @@ wheels = [
 
 [[package]]
 name = "sameverdict"
-version = "0.4.0.dev0"
+version = "0.4.0"
 source = { editable = "." }
 
 [package.dev-dependencies]
