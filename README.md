@@ -146,3 +146,7 @@ Open `paper/build/paper.pdf` to read the result.
 | Do the savings hold on other tasks?             | [Classification, translation and preference results](docs/experiments.md)                                        |
 
 [Lean 4 proof index](formal/README.md) · [Related work](docs/references.md) · [Development guide](AGENTS.md)
+
+## License
+
+SameVerdict is licensed under the [Apache License 2.0](LICENSE).
